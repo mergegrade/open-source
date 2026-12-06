@@ -121,3 +121,18 @@ rule sees something the judgment misses.
 GITHUB_TOKEN=... node 12-patterns.mjs                  # patterns.csv (one call per blob)
 node 13-patterns-analyze.mjs                           # results-patterns.md
 ```
+
+## H6: do score drops lead to fixes? (steps 14–15)
+
+The "drop" hypothesis behind the merge gate: a pull request that lowers a file's score leads to more later bug fixes on that file than one that raises it. The predictor is the change in the same file's score across the pull request, so the file's size, which explained most of M2, cancels out.
+
+- Sample: for each graded file, the earliest merged pull request in `prs.csv` (bots excluded) that changed it in place (same path, code file).
+- Scores: the file just before (the merge commit's first parent) and just after (the pull request's blob), both with the production engine through `POST /internal/score-file` (cached by blob, no daily cap). This path has no ESLint counts, so scores can differ slightly from a PR check; both sides are scored the same way.
+- Outcome: a fix commit (same message rule as M2) on the file in the 90 days after the merge. Controls: log lines after, log churn of the change, log commits in the 90 days before, repository.
+- Named before analysis: primary = score change per −10 points; then dropped ≥2 vs not, dropped ≥2 vs rose ≥2, and the change holding the score before.
+- Caveat: a rebase merge's `merge_commit_sha` is the last rebased commit, so its parent may already hold part of the change.
+
+```
+GITHUB_TOKEN=... INTERNAL_TOKEN=... node 14-deltas.mjs   # deltas.csv; resumable via .h6-progress.jsonl
+node 15-delta-analyze.mjs                                 # results-delta.md
+```
