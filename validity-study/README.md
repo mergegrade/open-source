@@ -89,3 +89,21 @@ npx wrangler d1 execute mergegrade-prod --remote --json --command "$(cat validit
 node 8-criteria.mjs csv criteria.json                  # criteria.csv
 node 9-criteria-analyze.mjs                            # results-criteria.md
 ```
+
+## M2c: do low scores make later changes cost more? (2026-12)
+
+M2 and M2b found no link to defect fixes beyond size and activity. Published work links code
+quality more to development time than to defects (Tornhill and Borg 2022), so M2c changes the
+outcome to maintenance cost. The unit is a merged pull request (bots excluded) that touched graded
+files in the 90 days after grading. Fixed before analysis (`cost.mjs`):
+
+- **Primary outcome:** log hours from opening to merge. Secondary: log review and discussion
+  comments, log commits in the pull request.
+- **Model:** OLS on the lowest score among the graded files it touched (per 10 points), holding the
+  touched files' mean log lines, the pull request's log changed lines and log file count, whether
+  the author is a maintainer (OWNER, MEMBER, COLLABORATOR), and the repository.
+
+```sh
+GITHUB_TOKEN=... node 10-prs.mjs                       # prs.csv (about 4,000 API calls)
+node 11-cost-analyze.mjs                               # results-cost.md
+```
