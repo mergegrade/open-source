@@ -1,6 +1,7 @@
 // M2b step 8 (operator only): reads the cached criterion judgments of the graded files.
 //   node 8-criteria.mjs sql                 # writes criteria-query.sql from blobs.csv
-//   npx wrangler d1 execute mergegrade-prod --remote --json --file validity-study/criteria-query.sql > criteria.json
+//   npx wrangler d1 execute mergegrade-prod --remote --json --command "$(cat validity-study/criteria-query.sql)" > criteria.json
+//   (--file returns only a summary, not the rows)
 //   node 8-criteria.mjs csv criteria.json   # writes criteria.csv
 import { readFileSync, writeFileSync } from "node:fs";
 import { criteriaQuery, criteriaRows, newestJudgments } from "./criteria.mjs";
