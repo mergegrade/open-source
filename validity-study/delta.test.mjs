@@ -54,14 +54,16 @@ test("a pull request becomes one row per file, and finished work is not fetched 
   const score = async (_path, source) => ({ score: source === "old" ? 80 : 71.5, lines: 40 });
   const saved = [];
   const prs = [{ repo: "o/r", number: "7", bot: "0", touched: "a.ts" }, { repo: "o/r", number: "8", bot: "1", touched: "a.ts" }];
-  const rows = await collectDeltas(get, score, prs, (e) => saved.push(e));
+  const branches = new Map([["o/r", "main"]]);
+  const rows = await collectDeltas(get, score, prs, branches, (e) => saved.push(e));
   assert.deepEqual(rows, [{ repo: "o/r", path: "a.ts", number: "7", mergedAt: "2026-06-10T00:00:00Z", before: 80, after: 71.5, linesAfter: 40, additions: 5, deletions: 3, commits: 2, fixes: 1, priorCommits: 1 }]);
   assert.equal(saved.length, 2);
 
   const done = { prs: new Map([[saved[0].pr, saved[0].changes]]), rows: new Map([["o/r\u0000a.ts", saved[1].row]]) };
   const before = calls.length;
-  assert.deepEqual(await collectDeltas(get, score, prs, () => {}, done), rows);
+  assert.deepEqual(await collectDeltas(get, score, prs, branches, () => {}, done), rows);
   assert.equal(calls.length, before);
+  assert.deepEqual(await collectDeltas(get, score, prs, new Map([["o/r", "v8"]]), () => {}, done), []);
 });
 
 test("the scorer reads scored and unscored answers and rejects other statuses", async () => {

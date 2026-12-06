@@ -126,7 +126,7 @@ node 13-patterns-analyze.mjs                           # results-patterns.md
 
 The "drop" hypothesis behind the merge gate: a pull request that lowers a file's score leads to more later bug fixes on that file than one that raises it. The predictor is the change in the same file's score across the pull request, so the file's size, which explained most of M2, cancels out.
 
-- Sample: for each graded file, the earliest merged pull request in `prs.csv` (bots excluded) that changed it in place (same path, code file).
+- Sample: for each graded file, the earliest merged pull request in `prs.csv` (bots excluded) into the study branch (`commits.csv`) that changed it in place (same path, code file).
 - Scores: the file just before (the merge commit's first parent) and just after (the pull request's blob), both with the production engine through `POST /internal/score-file` (cached by blob, no daily cap). This path has no ESLint counts, so scores can differ slightly from a PR check; both sides are scored the same way.
 - Outcome: a fix commit (same message rule as M2) on the file in the 90 days after the merge. Controls: log lines after, log churn of the change, log commits in the 90 days before, repository.
 - Named before analysis: primary = score change per −10 points; then dropped ≥2 vs not, dropped ≥2 vs rose ≥2, and the change holding the score before.

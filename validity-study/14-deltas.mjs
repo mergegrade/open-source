@@ -91,7 +91,9 @@ function loadProgress() {
   return done;
 }
 
-export async function collectDeltas(get, score, prs, save = () => {}, done = { prs: new Map(), rows: new Map() }) {
+/** `branches`: each repo's study branch (commits.csv). Pull requests merged into any other branch
+ *  are left out: H6 follows the graded file on that branch, and other branches may be gone. */
+export async function collectDeltas(get, score, prs, branches, save = () => {}, done = { prs: new Map(), rows: new Map() }) {
   const candidates = [];
   for (const pr of prs.filter((p) => p.bot !== "1")) {
     const id = `${pr.repo}#${pr.number}`;
@@ -100,7 +102,7 @@ export async function collectDeltas(get, score, prs, save = () => {}, done = { p
       done.prs.set(id, changes);
       save({ pr: id, changes });
     }
-    candidates.push(...done.prs.get(id));
+    candidates.push(...done.prs.get(id).filter((c) => c.branch === branches.get(c.repo)));
   }
   const rows = [];
   for (const c of firstChanges(candidates)) {
@@ -118,7 +120,8 @@ runIfMain(import.meta.url, async () => {
   const get = githubClient(process.env.GITHUB_TOKEN);
   const score = scoreClient(process.argv[2] ?? "https://app.mergegrade.dev", process.env.INTERNAL_TOKEN);
   const save = (entry) => appendFileSync(PROGRESS, `${JSON.stringify(entry)}\n`);
-  const rows = await collectDeltas(get, score, readCsv("prs.csv"), save, loadProgress());
+  const branches = new Map(readCsv("commits.csv").map((c) => [c.repo, c.branch]));
+  const rows = await collectDeltas(get, score, readCsv("prs.csv"), branches, save, loadProgress());
   writeCsv("deltas.csv", rows);
   const both = rows.filter((r) => r.before !== "" && r.after !== "");
   console.log(`deltas.csv: ${rows.length} files, ${both.length} scored on both sides`);
