@@ -6,6 +6,10 @@ import { StudyError } from "./errors.mjs";
 import { auc, chiSquarePValue, holm, logistic, logLikelihood, normalPValue, probability } from "./stats.mjs";
 
 const FOLDS = 5;
+/** Fewer files or fixes than this leave a criterion's subset too thin to fit: the IRLS fit then
+ *  separates and the odds ratio runs off to 0 or infinity, so the table shows a dash instead. */
+const MIN_FILES = 100;
+const MIN_FIXES = 20;
 const MIN_CONFIDENCE = 0.5;
 const PYTHON = /\.py$/;
 
@@ -33,7 +37,8 @@ function design(files, columns) {
 /** The first predictor's odds ratio with its interval and Wald p-value, or null when the model
  *  cannot be fitted (too few files, or the criterion is constant in this subset). */
 function firstEffect(files, columns) {
-  if (files.length < 50) return null;
+  const fixes = files.filter((f) => f.fixed).length;
+  if (files.length < MIN_FILES || fixes < MIN_FIXES || files.length - fixes < MIN_FIXES) return null;
   try {
     const [, effect] = logistic(design(files, columns), files.map((f) => f.fixed));
     return { n: files.length, or: Math.exp(effect.coef), low: Math.exp(effect.coef - 1.96 * effect.se), high: Math.exp(effect.coef + 1.96 * effect.se), p: normalPValue(effect.coef / effect.se) };
@@ -126,6 +131,8 @@ export function criteriaMarkdown(rows, counts) {
     "| Criterion | Files | Odds ratio (95% CI) | p | Holm p | Same-window control | Confidence ≥ 0.5 | JS/TS | Python |",
     "|---|---:|---|---:|---:|---|---|---|---|",
     ...effects.map((e) => `| ${e.hypothesis ? "★ " : ""}${e.criterion} | ${e.main?.n ?? 0} | ${cell(e.main)} | ${pValue(e.main?.p)} | ${pValue(e.holmP)} | ${cell(e.sameWindow)} | ${cell(e.confident)} | ${cell(e.javascript)} | ${cell(e.python)} |`),
+    "",
+    `A dash means the subset had fewer than ${MIN_FILES} files or ${MIN_FIXES} fixes (or non-fixes) to fit. Most judgments carry a confidence below 0.5, so that column is thin; unchecked_casts is counted by rule and has no confidence.`,
     "",
     `Mean of the nine criteria (the score without file length), same controls: ${cell(composite)}, p ${pValue(composite?.p)}.`,
     "",
