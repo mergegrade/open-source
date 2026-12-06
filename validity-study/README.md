@@ -107,3 +107,17 @@ files in the 90 days after grading. Fixed before analysis (`cost.mjs`):
 GITHUB_TOKEN=... node 10-prs.mjs                       # prs.csv (about 4,000 API calls)
 node 11-cost-analyze.mjs                               # results-cost.md
 ```
+
+## H4: exception-handling anti-patterns (2026-12)
+
+de Pádua and Shang (MSR 2018) found two of seventeen exception-handling anti-patterns linked to
+defects: empty handlers and catch-all handlers. H4 counts them by rule in each graded file
+(`patterns.mjs`; no LLM) and tests, holding log lines, log prior commits and the repository:
+any empty or comment-only handler; the number of swallowing handlers (empty or log-only); and in
+Python, bare or broad excepts. A last model adds M2b's error_handling score to see whether the
+rule sees something the judgment misses.
+
+```sh
+GITHUB_TOKEN=... node 12-patterns.mjs                  # patterns.csv (one call per blob)
+node 13-patterns-analyze.mjs                           # results-patterns.md
+```
