@@ -17,7 +17,7 @@ run on public code so anyone can repeat it. We publish the result whatever it sh
   changed before its 2026-06-01 commit, the same selection as a public grade on mergegrade.dev.
 - **Score:** the file's MergeGrade score (0–100) with the rubric of the grading day.
 - **Outcome:** a commit on the default branch in the next 90 days that touched the file and whose
-  message matches `fix`, `bug`, `revert` or `hotfix` as a word (`FIX_MESSAGE` in `lib.mjs`).
+  message matches `fix`, `bug`, `revert` or `hotfix` as a word (`FIX_MESSAGE` in `study.mjs`).
 - **Analysis:** fix rate by score quartile; relative risk of the lowest against the highest
   quartile with a 95% interval; logistic regression of "fixed" on score, log lines, log other
   commits and the repository (fixed effects).
@@ -56,7 +56,7 @@ Then anyone can repeat the rest from the published `scores.csv`:
 ```sh
 GITHUB_TOKEN=... node 4-outcomes.mjs                   # outcomes.csv: commits and fixes per file
 node 5-analyze.mjs                                     # results.md
-node --test stats.test.mjs                             # the statistics' own tests
+npm test                                               # stats and study logic tests (node --test)
 ```
 
 `commits.csv`, `scores.csv`, `outcomes.csv` and `results.md` are committed with each run.
