@@ -85,7 +85,7 @@ Fixed before analysis (`criteria.mjs`, `criteria-analysis.mjs`):
 GITHUB_TOKEN=... node 6-blobs.mjs                      # blobs.csv: each graded file's git blob
 GITHUB_TOKEN=... node 7-prior.mjs                      # prior.csv: commits in the 90 days before
 node 8-criteria.mjs sql                                # criteria-query.sql (operator only, next line too)
-npx wrangler d1 execute mergegrade-prod --remote --json --file validity-study/criteria-query.sql > criteria.json
+npx wrangler d1 execute mergegrade-prod --remote --json --command "$(cat validity-study/criteria-query.sql)" > criteria.json
 node 8-criteria.mjs csv criteria.json                  # criteria.csv
 node 9-criteria-analyze.mjs                            # results-criteria.md
 ```
