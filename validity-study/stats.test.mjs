@@ -1,7 +1,7 @@
 // node --test stats.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { invert, logistic, quantile, relativeRisk, solve } from "./stats.mjs";
+import { auc, chiSquarePValue, holm, invert, logistic, logLikelihood, normalPValue, probability, quantile, relativeRisk, solve } from "./stats.mjs";
 
 test("quantile interpolates between neighbours", () => {
   assert.equal(quantile([1, 2, 3, 4], 0.5), 2.5);
@@ -37,4 +37,20 @@ test("logistic regression recovers a known slope", () => {
   assert.ok(Math.abs(b0.coef + 1) < 0.02, `intercept ${b0.coef}`);
   assert.ok(Math.abs(b1.coef - 1) < 0.02, `slope ${b1.coef}`);
   assert.ok(b1.se > 0 && b1.se < 0.05);
+});
+
+test("AUC, p-values and Holm", () => {
+  assert.equal(auc([0.1, 0.4, 0.35, 0.8], [0, 0, 1, 1]), 0.75);
+  assert.equal(auc([1, 2], [1, 1]), null);
+  assert.ok(Math.abs(normalPValue(1.96) - 0.05) < 1e-3);
+  assert.ok(Math.abs(chiSquarePValue(3.841, 1) - 0.05) < 1e-3);
+  assert.ok(Math.abs(chiSquarePValue(16.919, 9) - 0.05) < 1e-3);
+  assert.ok(Math.abs(chiSquarePValue(2, 9) - 0.991) < 1e-3);
+  assert.deepEqual(holm([0.01, 0.04, 0.03]), [0.03, 0.06, 0.06]);
+});
+
+test("log-likelihood and fitted probability", () => {
+  const coefficients = [{ coef: 0 }, { coef: 0 }];
+  assert.equal(probability([5], coefficients), 0.5);
+  assert.ok(Math.abs(logLikelihood([[1], [2]], [1, 0], coefficients) - 2 * Math.log(0.5)) < 1e-12);
 });

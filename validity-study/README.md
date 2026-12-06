@@ -60,3 +60,32 @@ npm test                                               # stats and study logic t
 ```
 
 `commits.csv`, `scores.csv`, `outcomes.csv` and `results.md` are committed with each run.
+
+## M2b: which criteria predict fixes? (2026-12)
+
+The first run found that the total score's link to fixes is mostly file size (results.md). The
+total mixes ten criteria and includes file length, so a criterion that carries signal of its own
+could be hidden. M2b asks it directly, on the same files and outcomes, with no new grading: the
+criterion judgments of every graded file are still in MergeGrade's file cache, keyed by git blob.
+
+Fixed before analysis (`criteria.mjs`, `criteria-analysis.mjs`):
+
+- **Control for activity before grading**, not during the outcome window: commits that touched
+  the file in the 90 days up to 2026-06-01. The same-window control of the first run is kept as a
+  sensitivity check.
+- **One model per criterion:** fix ~ criterion (1–5) + log lines + log prior commits + repository.
+  file_length is left out (it is size). Holm adjustment over the nine criteria.
+- **Hypotheses:** lower error handling, analysability, cohesion and testability mean more fixes.
+  The other five criteria are exploratory.
+- **Added value:** all nine criteria against size and prior activity alone, by likelihood-ratio
+  test and 5-fold cross-validated AUC.
+- **Sensitivity:** same-window control; judgments with confidence ≥ 0.5; JS/TS and Python apart.
+
+```sh
+GITHUB_TOKEN=... node 6-blobs.mjs                      # blobs.csv: each graded file's git blob
+GITHUB_TOKEN=... node 7-prior.mjs                      # prior.csv: commits in the 90 days before
+node 8-criteria.mjs sql                                # criteria-query.sql (operator only, next line too)
+npx wrangler d1 execute mergegrade-prod --remote --json --file validity-study/criteria-query.sql > criteria.json
+node 8-criteria.mjs csv criteria.json                  # criteria.csv
+node 9-criteria-analyze.mjs                            # results-criteria.md
+```
