@@ -19,6 +19,7 @@ import argparse, csv, re, datetime, json, os, subprocess, sys, time
 
 FORK_OWNER = "Ustay-coder"
 DAILY_LIMIT = 20
+PR_GAP = 75  # seconds between PRs
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # m3/
 PAIRS = os.path.join(HERE, "pairs.tsv")
 OUT = os.path.join(HERE, "fork-prs.tsv")
@@ -147,7 +148,7 @@ def main():
                 w.writeheader()
                 w.writerows(done)
             print(f"opened {data['html_url']}  {title}", flush=True)
-            time.sleep(3)
+            time.sleep(PR_GAP)  # MergeGrade fetches each PR at once; PRs seconds apart hit its rate limit
     left = len(rows) - len(opened) - len(new)
     print(f"opened {len(new)} today; {left} PRs left ({left // 2} pairs)")
 
