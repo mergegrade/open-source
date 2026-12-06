@@ -2,7 +2,7 @@
 """M3 step 1: matched pairs of merged agent PRs and human PRs per repository.
 
 For each repository, draws merged PRs opened by the repository's agent bot and merged human PRs
-(2026-06-01..2026-11-30), keeps those that change 1-25 JavaScript/TypeScript/Python files,
+(2026-06-01..2026-11-30), keeps those that change 1-25 files MergeGrade scores (JS/TS/Python, tests and build output excluded),
 drops human PRs that carry an AI co-author trailer or an AI-tool marker, and matches each agent
 PR to the human PR with the closest number of changed code files (then closest changed lines).
 
@@ -35,7 +35,13 @@ MAX_CODE_FILES = 25
 HUMAN_POOL = 200    # human PRs examined per repository, at most
 AGENT_POOL = 100    # agent PRs examined per repository, at most
 SEED = 20261206
-CODE = re.compile(r"\.(js|jsx|mjs|cjs|ts|tsx|mts|cts|py)$")
+# MergeGrade's isScoredPath (mergegrade-app src/scoring/language.ts): the files it grades.
+CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py)$")
+EXCLUDED = re.compile(r"(^|/)(__tests__|tests?|e2e|dist|build|out|coverage|node_modules|vendor|migrations?|venv|site-packages|__pycache__)/|(^|/)\.[^/]+/|\.(test|spec|stories)\.[^/]+$|\.d\.ts$|\.min\.js$|(^|/)(test_[^/]*|[^/]*_test|conftest)\.py$")
+
+
+def scored(path):
+    return bool(CODE.search(path)) and not EXCLUDED.search(path)
 AI_TRAILER = re.compile(r"^co-authored-by:.*(claude|anthropic|copilot|cursor|devin|codex|openai|chatgpt|gemini|aider|windsurf|codeium|\[bot\])", re.I | re.M)
 AI_MARKER = re.compile(r"generated with \[?claude code|generated with cursor|devin run|codex task|copilot coding agent", re.I)
 AI_BRANCH = re.compile(r"^(devin|copilot|claude|codex|cursor)[/-]", re.I)
@@ -100,7 +106,7 @@ def details(repo, number, fresh, with_commits):
     except (urllib.error.HTTPError, RuntimeError) as e:
         print(f"{repo}#{number}: file list unavailable ({e}); treated as ineligible", file=sys.stderr, flush=True)
         files = []
-    code = [f for f in files if CODE.search(f["filename"])]
+    code = [f for f in files if scored(f["filename"])]
     row = {
         "repo": repo, "number": number, "author": pr["user"]["login"], "author_type": pr["user"]["type"],
         "merged_at": pr["merged_at"], "base_sha": pr["base"]["sha"], "head_sha": pr["head"]["sha"],
