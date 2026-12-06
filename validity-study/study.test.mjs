@@ -32,6 +32,7 @@ test("the D1 export keeps scored rows only", () => {
   const exported = [{ results: [{ repo: "a/b", sha: "s", path: "x.ts", score: 70, lines: 10, extra: 1 }, { repo: "a/b", sha: "s", path: "y.ts", score: null, lines: 5 }] }];
   assert.deepEqual(scoredRows(exported), [{ repo: "a/b", sha: "s", path: "x.ts", score: 70, lines: 10 }]);
   assert.deepEqual(scoredRows({}), []);
+  assert.deepEqual(scoredRows(exported, [{ repo: "old/name", sha: "s" }])[0].repo, "old/name");
 });
 
 const fakeFetch = (routes) => async (url) => {

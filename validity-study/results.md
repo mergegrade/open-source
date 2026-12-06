@@ -11,8 +11,14 @@
 
 Relative risk, lowest vs highest quartile: **5.76** (95% CI 3.86–8.61).
 
-Logistic regression with repository fixed effects (odds ratios):
+Logistic regression with repository fixed effects (odds ratios; below 1 means higher scores, fewer fixes):
 
-- per 10 points of score: 1.22 (95% CI 0.95–1.55) (below 1 means higher scores, fewer fixes)
+- score alone, per 10 points: 0.45 (95% CI 0.38–0.53)
+
+Holding file size and activity:
+
+- per 10 points of score: 1.22 (95% CI 0.95–1.55)
 - per e-fold of lines: 2.55 (95% CI 2.09–3.13)
 - per e-fold of other commits: 4.21 (95% CI 2.88–6.17)
+
+Other commits are counted in the same 90 days as the outcome, so this model is a strict test: a file must be both edited and fixed more than its size and activity predict.

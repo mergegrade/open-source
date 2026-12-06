@@ -29,9 +29,14 @@ export function outcomeOf(file, messages) {
 /** The commits-list query for one file in the outcome window. */
 export const windowQuery = (branch, path) => `sha=${encodeURIComponent(branch)}&path=${encodeURIComponent(path)}&since=${AS_OF}&until=${OUTCOME_END}`;
 
-/** The rows of a `wrangler d1 execute --json` result that carry a score. */
-export function scoredRows(exported) {
+/** The rows of a `wrangler d1 execute --json` result that carry a score. MergeGrade stores the
+ *  name GitHub gives today (facebook/react became react/react), so each row takes its repository
+ *  name from the commits.csv row with the same sha when there is one: step 4 looks names up there. */
+export function scoredRows(exported, commits = []) {
   const results = Array.isArray(exported) ? exported[0]?.results : undefined;
   if (!Array.isArray(results)) return [];
-  return results.filter((r) => r.score !== null).map(({ repo, sha, path, score, lines }) => ({ repo, sha, path, score, lines }));
+  const nameOf = new Map(commits.map((c) => [c.sha, c.repo]));
+  return results
+    .filter((r) => r.score !== null)
+    .map(({ repo, sha, path, score, lines }) => ({ repo: nameOf.get(sha) ?? repo, sha, path, score, lines }));
 }

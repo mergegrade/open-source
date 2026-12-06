@@ -27,12 +27,15 @@ export function quartileGroups(files) {
 }
 
 /** Odds ratios of a fix per 10 score points, per e-fold of lines and of other commits, holding
- *  the repository fixed (one indicator per repository after the first). */
+ *  the repository fixed (one indicator per repository after the first). `scoreAlone` is the
+ *  score's odds ratio with only the repository held fixed, so readers see what size and churn take. */
 export function fitModel(files) {
   const repos = [...new Set(files.map((f) => f.repo))].sort();
   const X = files.map((f) => [f.score / 10, Math.log(f.lines), Math.log1p(f.otherCommits), ...repos.slice(1).map((r) => (f.repo === r ? 1 : 0))]);
-  const [, perTenPoints, perLines, perOtherCommits] = logistic(X, files.map((f) => f.fixed));
-  return { repos: repos.length, perTenPoints, perLines, perOtherCommits };
+  const fixed = files.map((f) => f.fixed);
+  const [, perTenPoints, perLines, perOtherCommits] = logistic(X, fixed);
+  const [, scoreAlone] = logistic(X.map(([score, , , ...repo]) => [score, ...repo]), fixed);
+  return { repos: repos.length, perTenPoints, perLines, perOtherCommits, scoreAlone };
 }
 
 const oddsRatio = ({ coef, se }) => `${Math.exp(coef).toFixed(2)} (95% CI ${Math.exp(coef - 1.96 * se).toFixed(2)}–${Math.exp(coef + 1.96 * se).toFixed(2)})`;
@@ -56,11 +59,17 @@ export function resultsMarkdown(rows) {
     "",
     rr ? `Relative risk, lowest vs highest quartile: **${rr.rr.toFixed(2)}** (95% CI ${rr.low.toFixed(2)}–${rr.high.toFixed(2)}).` : "Relative risk: undefined (a quartile has no fixes).",
     "",
-    "Logistic regression with repository fixed effects (odds ratios):",
+    "Logistic regression with repository fixed effects (odds ratios; below 1 means higher scores, fewer fixes):",
     "",
-    `- per 10 points of score: ${oddsRatio(model.perTenPoints)} (below 1 means higher scores, fewer fixes)`,
+    `- score alone, per 10 points: ${oddsRatio(model.scoreAlone)}`,
+    "",
+    "Holding file size and activity:",
+    "",
+    `- per 10 points of score: ${oddsRatio(model.perTenPoints)}`,
     `- per e-fold of lines: ${oddsRatio(model.perLines)}`,
     `- per e-fold of other commits: ${oddsRatio(model.perOtherCommits)}`,
+    "",
+    "Other commits are counted in the same 90 days as the outcome, so this model is a strict test: a file must be both edited and fixed more than its size and activity predict.",
     "",
   ].join("\n");
 }
