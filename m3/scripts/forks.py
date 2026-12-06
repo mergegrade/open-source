@@ -15,7 +15,7 @@ m3/fork-prs.tsv, so running the script again on a later day continues where it s
 
 Uses the gh CLI for authentication. Never merges anything.
 """
-import argparse, csv, datetime, json, os, subprocess, sys, time
+import argparse, csv, re, datetime, json, os, subprocess, sys, time
 
 FORK_OWNER = "Ustay-coder"
 DAILY_LIMIT = 20
@@ -35,7 +35,8 @@ def gh(method, path, body=None, ok=(200, 201)):
     for attempt in range(5):
         p = subprocess.run(cmd, input=json.dumps(body) if body is not None else None,
                            capture_output=True, text=True)
-        head, _, text = p.stdout.partition("\r\n\r\n")
+        parts = re.split(r"\r?\n\r?\n", p.stdout, maxsplit=1)
+        head, text = parts[0], (parts[1] if len(parts) > 1 else "")
         status = int(head.split()[1]) if head.startswith("HTTP") else 0
         data = json.loads(text) if text.strip() else None
         if status in ok:
