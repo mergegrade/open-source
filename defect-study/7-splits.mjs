@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { writeCsv } from "../validity-study/csv.mjs";
 import { runIfMain } from "../validity-study/main.mjs";
 import { parseRepoList } from "../validity-study/study.mjs";
-import { DAY, WINDOWS, nearestControls, parseLog, pathIndex, seededRandom, shrankEnough, shrinkCandidates, splitFamily, windowCounts } from "./e7.mjs";
+import { DAY, WINDOWS, massChange, nearestControls, parseLog, pathIndex, seededRandom, shrankEnough, shrinkCandidates, splitFamily, windowCounts } from "./e7.mjs";
 import { isCodePath, isTestPath } from "./szz.mjs";
 
 const SINCE = "2022-06-01";
@@ -64,7 +64,7 @@ function findSplits(dir, commits) {
       const linesBefore = lineCount(dir, `${c.sha}^:${f.path}`);
       if (linesBefore === null || !shrankEnough(f, linesBefore)) continue;
       const added = (tryGit(dir, ["show", "--no-renames", "--name-status", "--format=", c.sha]) ?? "").split("\n").filter((l) => l.startsWith("A\t")).map((l) => l.slice(2));
-      if (added.length === 0) continue;
+      if (added.length === 0 || massChange(added)) continue;
       const family = splitFamily(f.path, added, commitPatches(dir, c.sha, [f.path, ...added]), lineCount(dir, `${c.sha}:${f.path}`) !== null);
       if (!family.isSplit) continue;
       seenSources.add(f.path);
@@ -92,11 +92,15 @@ function controlsFor(dir, commits, index, event, excluded) {
   const candidates = pool.flatMap((x) => {
     const lines = lineCount(dir, `${event.sha}^:${x.path}`);
     if (lines === null || lines < 400 || !end || lineCount(dir, `${end}:${x.path}`) === null) return [];
-    const pre = windowCounts(index, [x.path], event.t, WINDOWS.pre);
-    return [{ path: x.path, lines, preFixes: pre.fixes, preCommits: pre.commits }];
+    return [{ path: x.path, lines, ...priorActivity(index, x.path, event.t) }];
   });
-  const pre = windowCounts(index, [event.source], event.t, WINDOWS.pre);
-  return nearestControls({ lines: event.linesBefore, preFixes: pre.fixes, preCommits: pre.commits }, candidates);
+  return nearestControls({ lines: event.linesBefore, ...priorActivity(index, event.source, event.t) }, candidates);
+}
+
+/** What controls are matched on: fixes and commits in the 180 days before, fixes in the 180 before that. */
+function priorActivity(index, path, t) {
+  const pre = windowCounts(index, [path], t, WINDOWS.pre);
+  return { preFixes: pre.fixes, preCommits: pre.commits, pre2Fixes: windowCounts(index, [path], t, WINDOWS.pre2).fixes };
 }
 
 const windowsOf = (index, before, after, t) => Object.fromEntries(Object.entries(WINDOWS).map(([name, w]) => [name, windowCounts(index, name.startsWith("pre") ? before : after, t, w)]));

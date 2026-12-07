@@ -87,3 +87,27 @@ length changes. Code: `e7.mjs`, `did.mjs`, `e7-report.mjs`, `7-splits.mjs`, `8-e
   30 splits, or pre-trend p < 0.05 → no conclusion. Anything else → inconclusive.
 - **Secondary (reported, not used for the reading):** the same ratio for all commits (does split
   code get less attention?) and for the first 30 days.
+
+### E7 amendment 1 and 2 (2026-12-07, after run 1, before run 2)
+
+**Run 1 failed the preregistered split-validity gate.** Of 25 splits drawn at random (seed
+20261207) from run 1's 1,524, only 2 (8%) were behaviour-preserving splits; the rest were folder
+renames, package moves and mass reorganizations (`e7-run1-sample.csv`). By the preregistered rule
+run 1 is not read as a result. Its files are kept as `e7-run1/`, `e7-run1-*.csv` and
+`results-e7-run1.md` (ratio 0.55, pre-trend 1.28, p 0.002, so it would also have stopped on the
+pre-trend check).
+
+These changes were made after seeing run 1's estimate, which is why they are listed here:
+
+1. **Detection (fixes the gate failure):** the source file must remain at its path after the commit
+   (a source that disappears was moved); a receiving file must take at least 50% of its own
+   significant added lines from the source; the family has at most 10 files; commits that add more
+   than 15 files are skipped as reorganizations; generated, vendored, docs, examples and fixtures
+   paths and `.d.ts` files are not source. A new random 20 of run 2's splits are judged with the
+   same 85% gate.
+2. **Controls (addresses the pre-trend failure):** controls are also matched on defect fixes in
+   days 361–181 before, so they follow the same trajectory into the split. The pre-trend check
+   and every threshold stay as preregistered.
+
+Run 2's reading is final for E7 on these repositories; no further amendment will be read as a
+confirmation. If run 2 also fails the pre-trend check, E7 stops with no conclusion.

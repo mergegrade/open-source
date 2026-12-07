@@ -6,7 +6,9 @@ import { isCodePath, isTestPath, patchLines } from "./szz.mjs";
 import { isDefectFix } from "./szz.mjs";
 
 export const DAY = 86_400;
-export const SPLIT = { minLines: 400, minDrop: 0.4, minMoved: 0.5, minFamilyLines: 10 };
+export const SPLIT = { minLines: 400, minDrop: 0.4, minMoved: 0.5, minFamilyLines: 10, minFromSource: 0.5, maxAdded: 15, maxFamily: 10 };
+/** Generated, vendored and documentation paths: their "splits" are copies, not refactors. */
+const NOT_SOURCE = /(^|\/)(node_modules|vendor(ed)?|dist|build|generated|__generated__|docs?|examples?|fixtures?)\/|\.d\.ts$|\.min\.js$/i;
 /** Windows in days around the split, [start, end). The first 30 days after are the split's own
  *  aftermath and are reported apart, not in the main estimate. */
 export const WINDOWS = { pre2: [-360, -180], pre: [-180, 0], early: [0, 30], post: [30, 210] };
@@ -45,7 +47,7 @@ export function windowCounts(index, paths, t0, [from, to]) {
   return { fixes, commits: seen.size };
 }
 
-const studied = (path) => isCodePath(path) && !isTestPath(path);
+const studied = (path) => isCodePath(path) && !isTestPath(path) && !NOT_SOURCE.test(path);
 
 /** Files a commit cut by at least SPLIT.minDrop of a SPLIT.minLines file, before line counts
  *  are known: deleted minus added must reach the drop on the smallest qualifying file. */
@@ -56,20 +58,34 @@ export const shrinkCandidates = (commit) =>
 export const shrankEnough = (file, linesBefore) => linesBefore >= SPLIT.minLines && file.deleted - file.added >= SPLIT.minDrop * linesBefore;
 
 /** The split's family and the share of the shrunk file's lines that moved into new files.
- *  `patches` maps each path in the commit to its unified diff. */
+ *  `patches` maps each path in the commit to its unified diff. Amendment 1 (2026-12-07): the
+ *  source must remain (a source that disappears was moved, not split), a receiving file must take
+ *  at least half of its own lines from the source (so a mass move of unrelated files that share a
+ *  few lines is not a family), and a family has at most SPLIT.maxFamily files. */
 export function splitFamily(source, newPaths, patches, sourceStillExists) {
   const removed = new Set(patchLines(patches.get(source), "-"));
-  const receivers = newPaths.filter(studied).map((p) => ({ path: p, lines: patchLines(patches.get(p), "+").filter((l) => removed.has(l)) }));
-  const moved = new Set(receivers.flatMap((r) => r.lines));
-  const family = receivers.filter((r) => r.lines.length >= SPLIT.minFamilyLines).map((r) => r.path);
-  const paths = sourceStillExists ? [source, ...family] : family;
-  return { paths, movedShare: removed.size ? moved.size / removed.size : 0, isSplit: paths.length >= 2 && removed.size > 0 && moved.size / removed.size >= SPLIT.minMoved };
+  const receivers = newPaths.filter(studied).map((p) => {
+    const added = patchLines(patches.get(p), "+");
+    return { path: p, added: added.length, lines: added.filter((l) => removed.has(l)) };
+  });
+  const family = receivers.filter((r) => r.lines.length >= SPLIT.minFamilyLines && r.lines.length >= SPLIT.minFromSource * r.added);
+  const moved = new Set(family.flatMap((r) => r.lines));
+  const paths = [source, ...family.map((r) => r.path)];
+  const movedShare = removed.size ? moved.size / removed.size : 0;
+  const isSplit = sourceStillExists && family.length >= 1 && family.length < SPLIT.maxFamily && movedShare >= SPLIT.minMoved;
+  return { paths, movedShare, isSplit };
 }
+
+/** A commit that adds many files at once is a reorganization or an import, not a split. */
+export const massChange = (addedPaths) => addedPaths.length > SPLIT.maxAdded;
 
 /** The `k` candidates closest to the split file before the split: log lines, prior fixes and
  *  prior commits, each on a log scale so a busy file is not matched with an idle one. */
 export function nearestControls(target, candidates, k = 3) {
-  const distance = (c) => Math.abs(Math.log(c.lines) - Math.log(target.lines)) + Math.abs(Math.log1p(c.preFixes) - Math.log1p(target.preFixes)) + Math.abs(Math.log1p(c.preCommits) - Math.log1p(target.preCommits));
+  const near = (a, b) => Math.abs(Math.log1p(a ?? 0) - Math.log1p(b ?? 0));
+  // Amendment 2 (2026-12-07): also the fixes 361-181 days before, so a control follows the same
+  // trajectory into the split (run 1 failed the pre-trend check).
+  const distance = (c) => Math.abs(Math.log(c.lines) - Math.log(target.lines)) + near(c.preFixes, target.preFixes) + near(c.preCommits, target.preCommits) + near(c.pre2Fixes, target.pre2Fixes);
   return [...candidates].sort((a, b) => distance(a) - distance(b) || a.path.localeCompare(b.path)).slice(0, k);
 }
 
