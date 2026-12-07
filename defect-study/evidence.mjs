@@ -29,3 +29,12 @@ export function issueRefs(message) {
   const refs = [...String(message).matchAll(/(?:GH-?|#)(\d{2,7})\b/g)].map((m) => Number(m[1]));
   return [...new Set(refs)];
 }
+
+/** Issue numbers a pull request body closes (fixes/closes/resolves #123), in order. */
+export function closingRefs(body) {
+  const refs = [...String(body ?? "").matchAll(/\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s*:?\s+(?:[\w.-]+\/[\w.-]+)?#(\d{1,7})\b/gi)].map((m) => Number(m[1]));
+  return [...new Set(refs)];
+}
+
+/** Whether a label name marks a defect (bug, regression, crash, defect), but not "not a bug". */
+export const isBugLabel = (name) => /bug|regression|defect|crash/i.test(name) && !/not[\s-]*a[\s-]*bug|non[\s-]*bug/i.test(name);

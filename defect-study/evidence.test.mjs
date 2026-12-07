@@ -19,3 +19,17 @@ test("preexisting finds lines the pull request removed and re-added", () => {
 test("issueRefs reads #, GH- and GH# references once each", () => {
   assert.deepEqual(issueRefs("Fix x (GH#64253) (#69445)\n\ncloses #69445, GH-1"), [64253, 69445]);
 });
+
+import { closingRefs, isBugLabel } from "./evidence.mjs";
+
+test("closingRefs reads closing keywords only", () => {
+  assert.deepEqual(closingRefs("Fixes #12, closes vitejs/vite#34 and see #56. Resolves: #12"), [12, 34]);
+});
+
+test("isBugLabel accepts defect labels and rejects not-a-bug", () => {
+  assert.equal(isBugLabel("type: bug"), true);
+  assert.equal(isBugLabel("regression"), true);
+  assert.equal(isBugLabel("🐞 Bug"), true);
+  assert.equal(isBugLabel("not a bug"), false);
+  assert.equal(isBugLabel("enhancement"), false);
+});
