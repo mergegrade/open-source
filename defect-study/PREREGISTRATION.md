@@ -226,6 +226,20 @@ The ≤ 20% share per operator, the seed and the size rules stay as preregistere
 are judged by Claude before check 3, as in amendment 1. The 8 invalid items of check 2 are added to
 `g2-rejected.csv`.
 
+### G2/G3 freeze (2026-12-07, after check 3 passed)
+
+Check 3 was 38/40 valid (95%, Wilson 84–99%; `runs/2026-12-07-g2-check3.md`). As amendment 2
+says, G2 is frozen as regenerated and both sets are fixed for E1 by these SHA-256 hashes:
+
+- `g2-pairs.jsonl`: 195 pairs (130 test, 65 dev),
+  `a8997157c61e7ed941850fb9c5a3c735560fd3d096e2ea919e00cbfe4b99387c`
+- `g3-pairs.jsonl`: 15 pairs (8 test, 7 dev),
+  `8f2fe930ac5521f413bc7a4709ca7b0aee2cf0c50fa3eca194ae48fbf0c79438`
+
+E1 checks both hashes before it runs and stops if either differs. Known limit: about 5% of G2
+mutants (check 3: 2 of 40, both wrong-variable with an unbound name) are not valid defects, and E1
+reports this alongside its G2 results.
+
 ## E7: does splitting a long file reduce defect fixes? (added 2026-12-07, before any E7 data)
 
 The validity study's 5.8× fix risk for low scores came mostly from file length. E7 asks whether
