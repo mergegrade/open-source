@@ -45,7 +45,9 @@ runIfMain(import.meta.url, async () => {
   const cache = new Map(readLines(CACHE).map((c) => [c.key, c]));
   const fixes = new Map(readLines("fixes.jsonl").map((f) => [f.key, f]));
   const pairs = new Map();
-  for (const c of readCsv("candidates.csv")) pairs.set(`${c.repo}#${c.pr}@${c.fixSha}`, c);
+  // candidates.csv carries multi-line patches that readCsv splits into stray rows; a real row has
+  // a full commit sha.
+  for (const c of readCsv("candidates.csv")) if (/^[0-9a-f]{40}$/.test(c.fixSha)) pairs.set(`${c.repo}#${c.pr}@${c.fixSha}`, c);
   const rows = [];
   let i = 0;
   for (const c of pairs.values()) {
