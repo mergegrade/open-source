@@ -125,3 +125,84 @@ and family (`e7-judged-exploratory.csv`, 52 kept). On the 48 kept splits with co
 is 1.21 (0.69–1.91), pre-trend 1.33 (p 0.72), first 30 days 1.72 (1.15–2.63)
 (`results-e7-judged-exploratory.md`). Neither set shows fewer defect fixes after a split; both show
 more fixes in the first month after it.
+
+## E8: does splitting a long file cause fewer defects? (added 2026-12-07, before any E8 data)
+
+E7 could not answer this: half of the detected splits were not real splits, about 50 real splits
+give an interval from 0.77 to 1.58, and developers choose when to split. E8 therefore has two
+parts. **8A** randomly assigns the file layout and is the confirmatory test. **8B** repeats E7 on
+more repositories with the fixes E7 showed were needed. It is supporting evidence only and is never
+read as a confirmation on its own.
+
+### 8A: same task, long file vs split file, assigned at random
+
+- **Hypothesis:** an AI coding agent that changes behaviour in a long file introduces defects at
+  a different rate when the same code is split into smaller files with identical behaviour.
+- **Files:** 24 source files (TS/JS or Python), 400–1,500 lines, from the 17 test repositories or
+  other permissively licensed repositories whose suite runs in under 3 minutes on the Mac. Four of
+  them are pilot files and are not analysed. Each file gets one base commit B.
+- **Split version:** made at B by a separate agent (fixed prompt in `e8/split-prompt.md`): move code into 2–5
+  modules by responsibility and keep the original path as the entry that re-exports the public
+  API. Valid only if the full suite passes, the public exports are unchanged (export list diff),
+  and a person confirms "behaviour-preserving split, no logic change". Where E7 found a real human
+  split of a file that meets the rules, the human split is used instead and reported separately.
+  If fewer than 16 analysed files have a valid split, 8A stops.
+- **Tasks:** 5 per file, 100 in total. A task comes from a later real commit F that touches the file and adds or changes tests
+  whose new assertions fail at B in both versions and pass at F (hidden tests). Task text is the
+  commit message plus its linked issue, with file paths removed. If a file has fewer than 5 such
+  commits, the rest are mutation tasks: one G2-style defect injected at the same logical spot in
+  both versions, described as an issue, with its detecting test hidden.
+- **Runs:** every task is run on both versions (paired), 2 repetitions each, in random order (seed
+  20261207). Agent: `claude-sonnet-5-5`, the same system prompt, tools (read, search, edit, run tests)
+  and a 40-step limit; a fresh worktree per run; the hidden tests are absent while the agent works.
+  Stage 1 = 100 tasks × 2 versions × 2 reps = 400 runs.
+- **Primary outcome (per run):** a *defective change* = any test that passed at B now fails
+  (regression) **or** a hidden test fails. Scoring is automatic, so it is blind to the version.
+- **Secondary:** regression and hidden-test failure separately; tokens and cost; steps; lines
+  read; diff size; the same outcome by number of modules (dose) and by human vs agent split.
+- **Analysis:** risk ratio split/long with a cluster bootstrap over files (2,000 draws, seed
+  20261207), pairs kept together. Two looks (after stage 1 and after stage 2), Pocock boundary:
+  every interval at each look is 97.1% (two-sided α 0.029 per look).
+- **Readings at each look:**
+  - *Splitting helps:* RR ≤ 0.80 and the upper end < 1.
+  - *Splitting harms:* the lower end > 1.
+  - *No meaningful effect (equivalence):* the whole interval is inside 0.80–1.25.
+  - *Otherwise inconclusive:* after stage 1, run stage 2 (another 80 tasks' worth: 2 more reps on all
+    100 tasks = 400 runs, if the budget cap allows); after stage 2, report as inconclusive.
+- **Calibration and stops:** the 4 pilot files (24 runs) fix the task wording and measure cost per run.
+  If the long-version defect rate in the pilot is below 10% or above 85%, tasks are recalibrated
+  (more mutation tasks or easier tasks) before stage 1, with the change dated here. If the pilot
+  cost per run makes 800 runs exceed the cap, the repetitions drop to fit, dated here before
+  stage 1.
+- **Budget:** LLM spend for 8A is capped at US$130, separate from the E1–E6 cap. It stops at the cap
+  and reports what it has.
+- **Limits stated in advance:** agents are not people; splits made by an agent may be better or
+  worse than human ones (hence the human-split subgroup); a task set from later real commits
+  favours files that keep changing.
+
+### 8B: E7 on more repositories (supporting evidence)
+
+- **Repositories:** the 28 E7 repositories plus about 120 more active repositories (TS/JS, Python,
+  Go, Java), picked by stars and commit activity before any outcome is counted. Splits between
+  2019-01-01 and 2024-12-31 so that two years after every split are observed.
+- **Real splits only:** every candidate (E7 run 2 rules) is judged by an LLM from the commit
+  subject, message and family diff with a fixed prompt (`e8/judge-prompt.md`); a random 40 of those it keeps are judged by a
+  person, and 85% must be real behaviour-preserving splits before anything is read. Target about
+  300 kept splits; below 150, 8B reports only descriptively.
+- **Outcome:** defect fixes linked to an issue labelled bug, or fixes whose SZZ-blamed lines are in
+  the family, counted per family commit; history is followed across renames (`--follow`).
+  Windows: pre2 (−360 to −181), pre (−180 to −1), early (0–30), year 1 (31–365), year 2 (366–730).
+- **Controls:** E7 run 2 matching plus whether the split commit also changed tests, and whether
+  the file's main author changed within 90 days.
+- **Checks:** placebo dates (the same files, a date 365 days before the split) and pure moves
+  (renames with no content change) must both give a ratio whose interval contains 1; dose
+  (share of the source removed) is reported; pre-trend as in E7.
+- **Readings:** the same thresholds as 8A (helps / harms / equivalence 0.80–1.25 / inconclusive),
+  95% intervals, year 1 is primary, year 2 secondary.
+- **Cost:** LLM judging capped at US$15. Mac disk about 20–50 GB more.
+
+### How E8 is concluded
+
+8A decides. 8B either agrees with 8A or is reported as a disagreement with likely reasons; it
+cannot reverse 8A. MergeGrade's file-length criterion stays a maintainability reason unless 8A
+reads *splitting helps*.
