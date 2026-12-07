@@ -10,7 +10,7 @@ export const language = (path) => (PY.test(path) ? "py" : JS.test(path) ? "js" :
 
 /** Test and fixture code that szz.mjs's test rule misses, and vendored or minified files: not the
  *  pull request's own logic, so not G2 sites (judged invalid in the first G2 build). */
-const NOT_LOGIC = /(^|\/)(integration|e2e|__fixtures__|fixtures?|vendor(ed)?|third_party)\/|(^|\/)fixtures?\.[cm]?[jt]sx?$|-test\.[cm]?[jt]sx?$|\.test-d\.tsx?$|\.min\.js$|@\d[^/]*\.js$/i;
+const NOT_LOGIC = /(^|\/)(integration|e2e|__fixtures__|fixtures?|vendor(ed)?|third_party|asv_bench|bench(?:marks?|marking)?|perf)\/|(^|\/)(eslint\.config\.[cm]?[jt]s|\.eslintrc(\.[cm]?[jt]s|\.json)?)$|(^|\/)fixtures?\.[cm]?[jt]sx?$|-test\.[cm]?[jt]sx?$|\.test-d\.tsx?$|\.min\.js$|@\d[^/]*\.js$/i;
 
 /** Non-test source files, the ones the size limit and mutations count. */
 export const isSource = (path) => isCodePath(path) && !isTestPath(path) && !NOT_LOGIC.test(path) && language(path) !== null;

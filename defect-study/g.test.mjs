@@ -154,3 +154,11 @@ test("amendment 1: the site patterns the first check judged invalid are refused"
   assert.match(at("for p in pats:\n    out += g(p)", 2, "wrongVar", "    out += g(p)", "    pats += g(p)"), /iterated/);
   assert.match(at("attrs = {}\nrt = getattr(dr, 'x')", 2, "wrongVar", "rt = getattr(dr, 'x')", "rt = getattr(attrs, 'x')"), /container/);
 });
+
+test("amendment 2: benchmark and lint-config files are not source; a literal default may end the line", async () => {
+  const { siteProblem } = await import("./g2.mjs");
+  for (const p of ["asv_bench/benchmarks/groupby.py", "benchmarking/run.js", "eslint.config.js", "pkg/.eslintrc.js", "scripts/perf/x.ts"]) assert.ok(!isSource(p), p);
+  assert.ok(isSource("src/benchmark_utils.py"));
+  const line = 'source = str(p.source) if p.source else p.name or ""';
+  assert.match(siteProblem({ line: 1, op: "boolean", original: line, text: line.replace(" or ", " and ") }, [line], "py", "a.py"), /literal default/);
+});

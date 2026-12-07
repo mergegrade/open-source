@@ -19,8 +19,12 @@ export function parseErrors(path, text) {
     return file.parseDiagnostics.length;
   }
   if (lang === "py") {
-    const run = spawnSync("python3", ["-I", "-c", "import ast,sys\ntry:\n ast.parse(sys.stdin.read())\nexcept SyntaxError:\n sys.exit(3)"], { input: text, encoding: "utf8" });
-    return run.status === 0 ? 0 : 1;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const run = spawnSync("python3", ["-I", "-c", "import ast,sys\ntry:\n ast.parse(sys.stdin.read())\nexcept SyntaxError:\n sys.exit(3)"], { input: text, encoding: "utf8", timeout: 30_000 });
+      if (run.status === 0) return 0;
+      if (run.status === 3) return 1;
+    }
+    throw new Error(`python3 ast.parse did not finish for ${path}`);
   }
   throw new Error(`no parser for ${path}`);
 }
@@ -42,8 +46,13 @@ except (tokenize.TokenError, SyntaxError, IndentationError):
  *  cannot be tokenized). */
 export function codeTokens(path, text) {
   if (language(path) === "py") {
-    const run = spawnSync("python3", ["-I", "-c", PY_TOKENS], { input: text, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    return run.status === 0 ? run.stdout : null;
+    // A Python process occasionally hangs at start; cut it after 30 s and try once more.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const run = spawnSync("python3", ["-I", "-c", PY_TOKENS], { input: text, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 30_000 });
+      if (run.status === 0) return run.stdout;
+      if (run.status === 3) return null;
+    }
+    throw new Error(`python3 tokenize did not finish for ${path}`);
   }
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, /x$/i.test(path) ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard, text);
   const out = [];

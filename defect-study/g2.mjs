@@ -249,7 +249,8 @@ export function siteProblem(site, lines, lang, path) {
   if (site.op === "boolean") {
     const at = [...site.original].findIndex((c, k) => c !== (site.text ?? "")[k]);
     const rest = site.original.slice(at).replace(/^\S+\s*/, "");
-    if (/^(\[\s*\]|\{\s*\}|""|''|0|null|None|undefined|false|true|False|True)\b|^(\[\s*\]|\{\s*\})/.test(rest)) return "boolean operator before a literal default";
+    // Amendment 2: the literal may end the line ("" has no word boundary after it).
+    if (/^(\[\s*\]|\{\s*\}|""|''|0|null|None|undefined|false|true|False|True)(?![\w$])/.test(rest)) return "boolean operator before a literal default";
   }
   if (site.op === "swapArgs") {
     const m = site.original.match(/\(\s*([\w$]+)\.[\w$]+\s*,\s*([\w$]+)\.[\w$]+\s*\)/);
