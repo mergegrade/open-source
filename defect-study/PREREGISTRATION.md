@@ -111,3 +111,17 @@ These changes were made after seeing run 1's estimate, which is why they are lis
 
 Run 2's reading is final for E7 on these repositories; no further amendment will be read as a
 confirmation. If run 2 also fails the pre-trend check, E7 stops with no conclusion.
+
+### E7 run 2 reading (2026-12-07)
+
+Run 2 found 110 splits (104 with controls). Its estimate: 1.16 (0.77–1.58), pre-trend 1.20 (0.70–2.28,
+p 0.69, passed), first 30 days 1.91 (1.41–2.74). **The validity gate failed again: 10 of 20 random
+splits (50%) were behaviour-preserving** (`e7-run2-sample.csv`); the others were package moves with
+shims, versioned copies and feature changes. As preregistered, E7 ends with no confirmatory
+conclusion.
+
+Exploratory only (not a test of the hypothesis): every one of the 110 was judged by its subject
+and family (`e7-judged-exploratory.csv`, 52 kept). On the 48 kept splits with controls the ratio
+is 1.21 (0.69–1.91), pre-trend 1.33 (p 0.72), first 30 days 1.72 (1.15–2.63)
+(`results-e7-judged-exploratory.md`). Neither set shows fewer defect fixes after a split; both show
+more fixes in the first month after it.
