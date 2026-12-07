@@ -13,5 +13,7 @@ stop rules are in [`PREREGISTRATION.md`](PREREGISTRATION.md), committed before a
 | 2 | `2-szz.mjs` | `prs.csv`, `candidates.csv` | `GITHUB_TOKEN` |
 | 3 | judged by hand | `labels.csv` (`repo,pr,fixSha,verdict,reason`) | — |
 | 4 | `4-e3-analyze.mjs` | `results-e3.md` | — |
+| 7 | `7-splits.mjs` (E7) | `e7/*.json`, `e7-events.csv`, `e7-units.csv` | git, disk for bare clones |
+| 8 | `8-e7-analyze.mjs` (E7) | `results-e7.md` | — |
 
 Steps 1 and 2 resume where they stopped. `npm test` runs the logic tests.

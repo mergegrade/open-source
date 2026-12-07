@@ -54,3 +54,36 @@ and (b) a logistic model of size and prior activity (McNemar, p < 0.05).
   built only from fixes before 2026-06-01.
 
 Results are recorded whatever they show.
+
+## E7: does splitting a long file reduce defect fixes? (added 2026-12-07, before any E7 data)
+
+The validity study's 5.8× fix risk for low scores came mostly from file length. E7 asks whether
+length itself causes defects, using splits as a natural experiment: the code stays, the file
+length changes. Code: `e7.mjs`, `did.mjs`, `e7-report.mjs`, `7-splits.mjs`, `8-e7-analyze.mjs`.
+
+- **Repositories:** the 30 of `../validity-study/repos.txt`, cloned bare and shallow since
+  2022-06-01. More (M3's 10, then new ones) only if fewer than 60 splits are found.
+- **Split:** one commit, dated 2023-06-01 to 2026-05-10 (so 210 days after it have passed), in
+  which a non-test source file of ≥ 400 lines loses ≥ 40% of them net, and files added in the same
+  commit receive ≥ 50% of its removed significant lines (same `significant` rule as SZZ). The
+  family is the file (if it remains) plus each new file that received ≥ 10 lines; it must have ≥ 2
+  files (a move to one file is a rename, not a split). One split per source path. Twenty splits
+  are checked at random to be behaviour-preserving refactors; the gate is 85%, and splits judged
+  otherwise are listed in `e7-judged.csv` with `kept` = 0.
+- **Controls:** at the split's parent, 40 random non-test source files of the same repository
+  with ½–2× the file's size in bytes, ≥ 400 lines, not split or part of a split family within 210
+  days, still present when the after window ends; the 3 nearest on log lines, log(1 + fixes) and
+  log(1 + commits) in the 180 days before.
+- **Outcome:** defect-fix commits (`isDefectFix`) touching the unit, each commit counted once
+  across the family. Exposure is lines × days (lines before for the before windows, the family's
+  lines just after the split for the after windows).
+- **Windows:** before = 180 days before; after = days 31–210; first 30 days reported apart;
+  pre-trend = days 361–181 before against the 180 before.
+- **Estimate:** conditional Poisson (unit fixed effects) as a binomial model of "after" with the
+  log exposure ratio as offset; exp(split coefficient) is the difference-in-differences rate
+  ratio. 95% interval and p from 2,000 resamples of whole events (seed 20261207).
+- **Reading:** ratio ≤ 0.75 with the interval below 1 and pre-trend p > 0.05 → supported. Interval
+  including 1 with upper end < 1.1 → null (length itself not shown to cause defects). Fewer than
+  30 splits, or pre-trend p < 0.05 → no conclusion. Anything else → inconclusive.
+- **Secondary (reported, not used for the reading):** the same ratio for all commits (does split
+  code get less attention?) and for the first 30 days.
