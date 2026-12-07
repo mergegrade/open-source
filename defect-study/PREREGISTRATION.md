@@ -199,6 +199,14 @@ read as a confirmation on its own.
   (share of the source removed) is reported; pre-trend as in E7.
 - **Readings:** the same thresholds as 8A (helps / harms / equivalence 0.80–1.25 / inconclusive),
   95% intervals, year 1 is primary, year 2 secondary.
+- **Pre-filter (added before any 8B data):** before LLM judging, candidates of the kinds that failed
+  E7 run 2 are dropped automatically: a source left as a compatibility shim (re-exports only), versioned
+  copies (`v1`/`v2`, `legacy`, `old` paths), moves into another package or top-level directory, and
+  commits whose family diff deletes more significant lines than it moves.
+- **Intervals:** the bootstrap resamples repositories, not splits (repositories differ in language and size).
+- **Power, stated in advance:** at about 300 kept splits 8B can detect a change of roughly 30% or more;
+  detecting 20% needs about 550 and showing equivalence within 0.80–1.25 about 600. With fewer than
+  600, a result inside the margin is reported as "no large effect", not as equivalence.
 - **Cost:** LLM judging capped at US$15. Mac disk about 20–50 GB more.
 
 ### How E8 is concluded
