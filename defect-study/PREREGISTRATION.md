@@ -167,7 +167,7 @@ read as a confirmation on its own.
   - *Splitting helps:* RR ≤ 0.80 and the upper end < 1.
   - *Splitting harms:* the lower end > 1.
   - *No meaningful effect (equivalence):* the whole interval is inside 0.80–1.25.
-  - *Otherwise inconclusive:* after stage 1, run stage 2 (another 80 tasks' worth: 2 more reps on all
+  - *Otherwise inconclusive:* after stage 1, run stage 2 (2 more reps on all
     100 tasks = 400 runs, if the budget cap allows); after stage 2, report as inconclusive.
 - **Calibration and stops:** the 4 pilot files (24 runs) fix the task wording and measure cost per run.
   If the long-version defect rate in the pilot is below 10% or above 85%, tasks are recalibrated
