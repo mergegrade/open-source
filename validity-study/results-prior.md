@@ -19,3 +19,19 @@ Adding the score to size and prior activity: likelihood-ratio χ² 0.03 on 1 df,
 - + log lines: 0.913
 - + log prior-90-day commits: 0.933
 - + total score: 0.932
+
+## Files with a full 90-day lookback
+
+A file added during the prior window had fewer days to collect prior commits, so its prior churn is not comparable with an old file's. lookback.csv (step 17) marks the files that existed at their path when the window opened.
+
+| Files | Count | With a fix | Rate |
+|---|---:|---:|---:|
+| full lookback, no prior commits | 1001 | 36 | 3.6% |
+| full lookback, 1+ prior commits | 491 | 201 | 40.9% |
+| added in the prior window | 118 | 69 | 58.5% |
+
+Refit on the 1492 files with a full lookback (237 fixes):
+
+- score per 10 points, holding log lines + log prior commits: 0.99 (0.76–1.28), p 0.941
+- adding the score: likelihood-ratio χ² 0.01 on 1 df, p 0.942
+- cross-validated AUC: repository 0.822 → + lines 0.917 → + prior commits 0.934 → + score 0.934

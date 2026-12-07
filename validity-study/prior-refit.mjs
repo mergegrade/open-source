@@ -10,7 +10,7 @@ const FOLDS = 5;
 
 /** outcomes.csv joined with prior.csv, as numbers. A file missing from prior.csv is an error:
  *  dropping it silently would change the sample between M2 and this refit. */
-export function toPriorFiles(outcomes, prior) {
+export function toPriorFiles(outcomes, prior, fullLookback = null) {
   const priorByFile = new Map(prior.map((r) => [fileKey(r), Number(r.priorCommits)]));
   return outcomes.map((r) => {
     const priorCommits = priorByFile.get(fileKey(r));
@@ -22,7 +22,24 @@ export function toPriorFiles(outcomes, prior) {
       logPrior: Math.log1p(priorCommits),
       logOther: Math.log1p(Number(r.commits) - Number(r.fixes)),
       fixed: Number(r.fixed),
+      priorCommits,
+      fullLookback: fullLookback ? fullLookback.has(fileKey(r)) : true,
     };
+  });
+}
+
+/** Files by lookback (existed when the prior window opened, or added during it) and by whether
+ *  they had any prior commit: count and fix rate. Answers whether "no prior churn" mixes new files
+ *  with old, untouched ones. */
+export function lookbackGroups(files) {
+  const groups = [
+    ["full lookback, no prior commits", (f) => f.fullLookback && f.priorCommits === 0],
+    ["full lookback, 1+ prior commits", (f) => f.fullLookback && f.priorCommits > 0],
+    ["added in the prior window", (f) => !f.fullLookback],
+  ];
+  return groups.map(([label, test]) => {
+    const members = files.filter(test);
+    return { label, n: members.length, fixes: members.filter((f) => f.fixed).length };
   });
 }
 
@@ -77,8 +94,30 @@ export function priorRefit(files) {
 
 const ratio = ({ coef, se }) => `${Math.exp(coef).toFixed(2)} (${Math.exp(coef - 1.96 * se).toFixed(2)}–${Math.exp(coef + 1.96 * se).toFixed(2)}), p ${normalPValue(coef / se).toFixed(3)}`;
 
-/** The results page. */
-export function priorMarkdown(r) {
+const rate = (g) => (g.n ? `${((g.fixes / g.n) * 100).toFixed(1)}%` : "–");
+
+/** The full-lookback section: groups, then the same refit on files that existed for the whole window. */
+function lookbackSection(groups, full) {
+  return [
+    "## Files with a full 90-day lookback",
+    "",
+    "A file added during the prior window had fewer days to collect prior commits, so its prior churn is not comparable with an old file's. lookback.csv (step 17) marks the files that existed at their path when the window opened.",
+    "",
+    "| Files | Count | With a fix | Rate |",
+    "|---|---:|---:|---:|",
+    ...groups.map((g) => `| ${g.label} | ${g.n} | ${g.fixes} | ${rate(g)} |`),
+    "",
+    `Refit on the ${full.n} files with a full lookback (${full.fixes} fixes):`,
+    "",
+    `- score per 10 points, holding log lines + log prior commits: ${ratio(full.priorWindow)}`,
+    `- adding the score: likelihood-ratio χ² ${full.added.statistic.toFixed(2)} on 1 df, p ${full.added.p.toFixed(3)}`,
+    `- cross-validated AUC: repository ${full.auc.repository.toFixed(3)} → + lines ${full.auc.size.toFixed(3)} → + prior commits ${full.auc.sizePrior.toFixed(3)} → + score ${full.auc.sizePriorScore.toFixed(3)}`,
+    "",
+  ];
+}
+
+/** The results page; `lookback` (groups and the full-lookback refit) is added when step 17 has run. */
+export function priorMarkdown(r, lookback = null) {
   return [
     "# M2 refit with prior activity: results",
     "",
@@ -102,5 +141,6 @@ export function priorMarkdown(r) {
     `- + log prior-90-day commits: ${r.auc.sizePrior.toFixed(3)}`,
     `- + total score: ${r.auc.sizePriorScore.toFixed(3)}`,
     "",
+    ...(lookback ? lookbackSection(lookback.groups, lookback.full) : []),
   ].join("\n");
 }

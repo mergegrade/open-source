@@ -98,7 +98,12 @@ with the prior-90-day commits from step 7 instead: fix ~ score + log lines + log
 repository, a likelihood-ratio test of adding the score, and 5-fold cross-validated AUC as each
 block is added. No new grading or GitHub calls.
 
+A file added during the prior window has fewer days to collect prior commits, so step 17 marks
+which graded files existed at their path when the window opened (from a clone; commits and trees
+only), and step 16 then adds a refit on those files alone.
+
 ```sh
+node 17-lookback.mjs <clones-dir>                      # lookback.csv; <clones-dir>/<owner>__<name>
 node 16-prior-refit.mjs                                # results-prior.md
 ```
 
