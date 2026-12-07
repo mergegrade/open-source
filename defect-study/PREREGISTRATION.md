@@ -203,6 +203,29 @@ The ≤ 20% share per operator, the seed and the sizes stay as preregistered.
 narrower set that remains, its size is checked against the 120-pair minimum, and the owner decides
 before E1 uses it. The gate is not lowered.
 
+### G2 amendment 2 (2026-12-07, after check 2; written before regenerating)
+
+**Check 2 failed: 32 of 40 valid (80%)** (`g2-check40b.csv`, `runs/2026-12-07-g2-check2.md`). Four
+of the invalid items were benchmark or lint-config code (9, 17, 18, 21). The other four were
+conspicuous (15, 20, 38, 39). One of those, item 20, slipped through a bug in amendment 1's
+literal-default rule. The owner chose to fix both and run a final third check (thread, 2026-12-07
+08:43 UTC, "3차 진행").
+
+1. **File scope.** Benchmark and performance directories are not source: `asv_bench/`,
+   `bench/`, `benchmark/`, `benchmarks/`, `benchmarking/` and `perf/`. Neither are lint configuration
+   files: `eslint.config.*` and `.eslintrc*`.
+2. **Bug fix.** The literal-default check for the boolean operator now also matches a literal that
+   ends the line. It previously required a word boundary, so `x or ""` slipped through.
+3. **Check 3 is the third and final check.** It is a new blind 40, drawn from the regenerated G2,
+   excluding all 80 items already seen (seed 20261209). The gate stays at ≥ 90%.
+   - **If check 3 passes,** G2 is frozen as regenerated.
+   - **If it fails,** G2 is reference-only for E1: reported, but not used for E1's pass or stop. There
+     are no further amendments. E1 is then judged on G1 and G3 and reported as underpowered.
+
+The ≤ 20% share per operator, the seed and the size rules stay as preregistered. Newly drawn mutants
+are judged by Claude before check 3, as in amendment 1. The 8 invalid items of check 2 are added to
+`g2-rejected.csv`.
+
 ## E7: does splitting a long file reduce defect fixes? (added 2026-12-07, before any E7 data)
 
 The validity study's 5.8× fix risk for low scores came mostly from file length. E7 asks whether
