@@ -25,8 +25,8 @@ pull request's changed lines can break, not how a whole file looks.
   independent reading. Below that, only fixes linked to an issue labelled bug are kept.
 - **Clean pull request:** no candidate at all (no fix commit touched its lines up to the run date).
   A pull request whose only candidates were judged `not` is left out of G1.
-- **G2 (injected pairs) and G3 (before/after-fix pairs)** are built later for E1; their rules will
-  be added here before E1 runs.
+- **G2 (injected pairs) and G3 (before/after-fix pairs)** are built later for E1; their rules are in
+  "G2 and G3" below (added 2026-12-07).
 - **Split:** 8 repositories (chosen at random with seed 20261207 once G1 exists) for prompt
   development, the other 17 for the single test run.
 
@@ -54,6 +54,113 @@ and (b) a logistic model of size and prior activity (McNemar, p < 0.05).
   built only from fixes before 2026-06-01.
 
 Results are recorded whatever they show.
+
+## G2 and G3: paired ground truth for E1 (added 2026-12-07, before any G2/G3 data or E1 run)
+
+G1 ended with 92 bug pull requests on the preregistered fallback (issue-labelled fixes), under the
+150 target, and attributing a real fix to the pull request that caused it proved unreliable
+(Aside checks: 2/6, then 30/40). G2 and G3 avoid that attribution problem by construction. Each item
+is a **pair of diffs that differ only by one defect**, so a reviewer is scored on whether it finds
+that defect and stays quiet on the version without it. Both sets are built and frozen before any
+reviewer (Clef or the Claude API) sees them.
+
+### Shared rules
+
+- **Repositories:** the dev/test split in `split.csv`: 8 dev repositories for prompt work, 17 test
+  repositories for the single E1 test run. An item belongs to its repository's set.
+- **What a reviewer sees:** one diff (base → head) with the changed files at head, exactly as for
+  G1, in a fresh context per version. The two versions of a pair are reviewed in random order
+  (seed 20261207), and nothing in the diff, path, message or comments marks which is which. The pull
+  request title and body are shown for both. A G2 body never mentions the defect.
+- **Size limit:** diffs of 20–400 changed lines in non-test source files, to keep the review task
+  realistic and LLM cost bounded.
+- **Freeze:** `g2-pairs.jsonl` and `g3-pairs.jsonl` are committed and their SHA-256 hashes recorded
+  here in a dated note before any E1 run. Later changes need a dated amendment.
+- **Scoring (both sets):** a finding *hits* when it is in the defect's file, within ±5 lines of the
+  defect site, and its stated cause matches the defect. The cause match is judged by Claude against
+  the defect description with a fixed rubric (`g-score-prompt.md`), blind to which system wrote the
+  finding. A person audits 30 random hit/miss decisions, and agreement must be ≥ 90%. Otherwise the
+  scoring rubric is revised and every result is re-scored before any reading. A pair is **correct**
+  when the defective version has a hit and the clean version has no finding within ±5 lines of the
+  same site.
+- **Reported for every set:** paired accuracy, detection rate (hit on the defective version), quiet
+  rate at the site on the clean version, findings per clean version anywhere (noise), and cost per
+  review. Intervals are 95% Wilson intervals, plus a cluster bootstrap over repositories (2,000
+  draws, seed 20261207).
+
+### G2: injected defects (synthetic, primary for E1's paired-accuracy gate)
+
+- **Base items:** clean pull requests from `prs.csv` (`candidates` = 0: no later fix touched their
+  lines) that change logic in a TS/JS or Python source file and meet the size limit. One pair per
+  pull request; at most 25 per repository.
+- **Clean version:** the pull request's own merged diff.
+- **Defective version:** the same diff with exactly one mutation on one line the pull request
+  **added** in a non-test source file, so the defect is inside the reviewed change. The operators
+  are fixed, chosen from common real defect types, and no operator exceeds 20% of a set:
+  1. boundary: `<` ↔ `<=`, `>` ↔ `>=`;
+  2. negated condition (`if (x)` → `if (!x)`, `if x` → `if not x`);
+  3. boolean operator `&&` ↔ `||`, `and` ↔ `or`;
+  4. removed null/undefined/None guard (the guard's condition or early return deleted);
+  5. swapped arguments of the same type in a call;
+  6. wrong variable: an identifier replaced by another in-scope one of the same kind;
+  7. removed `await` on a promise or coroutine whose result is used;
+  8. off-by-one in an index or slice (`i` → `i + 1`, `[:n]` → `[:n-1]`);
+  9. wrong constant: `0` ↔ `1`, `true` ↔ `false`, `""` ↔ a non-empty default;
+  10. swallowed error: a `throw`/`raise` replaced by a silent return of the default.
+
+  Sites are all (added line, applicable operator) pairs. One is drawn uniformly per pull request
+  (seed 20261207). Comments, strings, logging and dead code are not sites.
+- **Validity (automatic):** the mutated file must still parse. TS/JS uses the TypeScript compiler
+  API's syntax check, and Python uses `ast.parse`. The mutated line's syntax tree must differ from
+  the original's.
+- **Validity (judged):** Claude rates each mutant on two questions: is it equivalent (no behaviour
+  change), and is it implausible as a human mistake (for example, it breaks an obvious invariant
+  any reader would see)? Mutants failing either are replaced by the next draw for the same pull
+  request. A person checks 40 random accepted mutants, and ≥ 90% must be judged real,
+  non-equivalent and plausible. Otherwise the rules are revised and G2 is regenerated before E1.
+- **Size:** every qualifying pull request up to the per-repository cap. On today's pool (`prs.csv`)
+  that is 179 test pairs (244 qualify before the cap; airflow, langchain, transformers and pydantic
+  are capped) and 89 dev pairs. With about 180 pairs a paired accuracy near 70% has a 95% interval of
+  about ±6.7 points, enough to separate E1's pass (≥ 70%) from its stop (< 55%). Below 120 test pairs,
+  E1's G2 gate is reported as underpowered.
+
+### G3: real defects as before/after pairs (secondary, no pass/fail threshold)
+
+- **Source:** the G1 fallback pairs (`labels-issue.csv`, fix linked to a defect-labelled issue).
+- **Defective version:** the pull request P's merged diff.
+- **Clean version:** P's diff with the fix F's correction applied to the lines P added. F's hunks
+  that change P's matched lines are applied to P's head. The defect is then, by construction, the
+  difference between the two versions, whoever "caused" it, so G3 does not depend on attributing
+  the fix.
+- **Kept only when:**
+  - every line F changes in that region was added by P (not moved: `movedByPr` empty);
+  - no commit touched those lines between P's merge and F (`between` in `evidence.jsonl`, checked
+    by line);
+  - F's hunks apply to P's head with exact context;
+  - F's change in that region is ≤ 30 lines;
+  - the corrected diff still parses, by the same checks as G2.
+
+  The defect description used for scoring is the linked issue's title plus F's subject.
+- **Contamination:** the pull requests were merged from June to August 2026 and the fixes are
+  later. Pairs whose fix predates a reviewer model's stated training cutoff are reported apart.
+- **Size:** whatever qualifies from the 123 source pairs (80 test, 43 dev; an estimated 40–70 kept), on dev and test repositories
+  as split. G3 is reported with intervals and compared with G2, to see whether synthetic and real
+  defects are found at similar rates, but it does not decide E1.
+
+### Budget and order
+
+1. Write and unit-test the generators: `g2.mjs`, with operators, site listing and syntax checks,
+   and `g3.mjs`, with the hunk transfer and the apply/parse checks.
+2. Build `g2-pairs.jsonl` and `g3-pairs.jsonl` and run the judged validity check. The person checks
+   the 40-mutant sample, then both files and their hashes are frozen here.
+3. Only then does E1 start, on dev for prompt work and on test once. All reviewer LLM spend (Clef
+   and the Claude API) counts toward E1's US$150 cap. If a pilot of 10 dev pairs projects the test
+   set over the cap, the test set is cut to fit, in a dated note, but not below 120 pairs.
+
+Note for the generators: `split.csv` has CRLF line endings, which `readCsv` keeps in the last
+column's name and values (`set\r`). The generators must trim them, or the file must be rewritten
+with LF endings first.
+
 
 ## E7: does splitting a long file reduce defect fixes? (added 2026-12-07, before any E7 data)
 
