@@ -34,7 +34,17 @@ export function unifiedPatch(before, after) {
 }
 
 runIfMain(import.meta.url, async () => {
-  const get = github(process.env.GITHUB_TOKEN);
+  // A request that hangs is cut after 30 s and retried (the API occasionally never answers).
+  const timed = async (url, init) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+      } catch (err) {
+        if (attempt >= 4) throw err;
+      }
+    }
+  };
+  const get = github(process.env.GITHUB_TOKEN, timed);
   const sets = splitSets(readCsv("split.csv"));
   const pool = new Map(readLines("pool.jsonl").map((p) => [`${p.repo}#${p.number}`, p]));
   const fixes = new Map(readLines("fixes.jsonl").map((f) => [f.key, f]));

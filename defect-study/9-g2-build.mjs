@@ -10,7 +10,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { readCsv, writeCsv } from "../validity-study/csv.mjs";
 import { runIfMain } from "../validity-study/main.mjs";
 import { seededRandom } from "./e7.mjs";
-import { OPERATORS, capPer, fileSites, shuffle, siteOrder } from "./g2.mjs";
+import { OPERATORS, capPer, fileSites, shuffle, siteOrder, siteProblem } from "./g2.mjs";
 import { fileAt } from "./gfetch.mjs";
 import { addedLines, isSource, language, replaceAdded, replaceFileLine, sourceChanged, splitSets } from "./gpairs.mjs";
 import { github, readLines } from "./io.mjs";
@@ -31,7 +31,17 @@ function prSites(pr) {
 }
 
 runIfMain(import.meta.url, async () => {
-  const get = github(process.env.GITHUB_TOKEN);
+  // A request that hangs is cut after 30 s and retried (the API occasionally never answers).
+  const timed = async (url, init) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+      } catch (err) {
+        if (attempt >= 4) throw err;
+      }
+    }
+  };
+  const get = github(process.env.GITHUB_TOKEN, timed);
   const sets = splitSets(readCsv("split.csv"));
   const rejected = new Set(existsSync("g2-rejected.csv") ? readCsv("g2-rejected.csv").map((r) => r.id) : []);
   const pool = new Map(readLines("pool.jsonl").map((p) => [`${p.repo}#${p.number}`, p]));
@@ -71,6 +81,7 @@ runIfMain(import.meta.url, async () => {
         if (head === null) continue;
         const lines = head.split("\n");
         if (lines[site.line - 1] !== site.original) continue; // the merge moved the line: not this site
+        if (siteProblem(site, lines, language(site.file), site.file)) continue; // amendment 1
         const mutated = replaceFileLine(head, site.line, site.text);
         if (!codeDiffers(site.file, head, mutated) || !stillParses(site.file, head, mutated)) continue;
         chosen = { site, id };

@@ -136,3 +136,21 @@ test("arithmetic operands, version tuples and fixtures files are not mutated", (
   assert.ok(!ops("    if sys.version_info >= (3, 15):", "py").some((o) => o.startsWith("boundary:")));
   assert.ok(!isSource("code/core/src/shared/open-service/fixtures.ts"));
 });
+
+test("amendment 1: the site patterns the first check judged invalid are refused", async () => {
+  const { siteProblem, guardOperand, isGeneratedFile } = await import("./g2.mjs");
+  const at = (code, line, op, original, text, lang = "py", path = "a.py") => siteProblem({ line, op, original, text }, code.split("\n"), lang, path);
+  assert.ok(isGeneratedFile("m.py", "# This file was automatically generated from modular_x.py.\nx = 1"));
+  assert.equal(guardOperand("        if name_and_version:", "py"), "name_and_version");
+  assert.equal(guardOperand("    if (this.reportFile) {", "js"), "this.reportFile");
+  assert.match(at("if nv:\n    name, version = nv", 1, "negate", "if nv:", "if not (nv):"), /guard/);
+  assert.equal(at("if count > 3:\n    total += 1", 1, "negate", "if count > 3:", "if not (count > 3):"), null);
+  assert.match(at("if bad:\n    raise X(msg)", 2, "swallow", "    raise X(msg)", "    return None"), /outside/);
+  assert.equal(at("try:\n    go()\nexcept E as e:\n    raise X(msg) from e", 4, "swallow", "    raise X(msg) from e", "    return None"), null);
+  assert.match(at("let m = f(x) || [];", 1, "boolean", "let m = f(x) || [];", "let m = f(x) && [];", "js", "a.ts"), /literal default/);
+  assert.match(at("q = select(M.a, M.b)", 1, "swapArgs", "q = select(M.a, M.b)", "q = select(M.b, M.a)"), /same object/);
+  assert.match(at("  private queued = false", 1, "constant", "  private queued = false", "  private queued = true", "js", "a.ts"), /class field/);
+  assert.match(at("  category,", 1, "wrongVar", "  category,", "  suggestions,", "js", "a.ts"), /shorthand/);
+  assert.match(at("for p in pats:\n    out += g(p)", 2, "wrongVar", "    out += g(p)", "    pats += g(p)"), /iterated/);
+  assert.match(at("attrs = {}\nrt = getattr(dr, 'x')", 2, "wrongVar", "rt = getattr(dr, 'x')", "rt = getattr(attrs, 'x')"), /container/);
+});
