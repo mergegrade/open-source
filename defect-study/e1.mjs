@@ -100,6 +100,12 @@ ${Object.entries(D1).map(([id, text], i) => `${i + 1}. ${id}: does the change in
 
 Report only defects that the added or changed lines introduce and that you can point to. For each, give the file, the new-file line number (the L<n> label), the category id above, and the cause in one sentence. If you find none, return an empty list. ${SCOPE}`;
 
+/** v2 (prompt work on dev, 2026-12-07): v1 flagged the same spot in 19 of 65 clean versions, so
+ *  v2 asks for defects only, each with a concrete input or state that makes it fail. */
+export const CLAUDE_SYSTEM_V2 = `${CLAUDE_SYSTEM_V1}
+
+Be strict. Report a finding only when you can name a concrete input, call or state under which the changed code behaves wrongly, and the code as written cannot be correct for it. Do not report risks, style, missing tests, unclear intent or things that depend on code you cannot see. When in doubt, leave it out: a missed defect costs less here than a false report.`;
+
 /** The user message for the Claude reviewer: title, body and the numbered source diffs. */
 export function claudeUserMessage(title, body, files) {
   const diffs = reviewedFiles(files).map((f) => `### ${f.filename}\n${numberedPatch(f.patch)}`).join("\n\n");

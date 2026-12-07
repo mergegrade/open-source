@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { runIfMain } from "../validity-study/main.mjs";
-import { CLAUDE_SYSTEM_V1, FINDINGS_SCHEMA, addedWindows, claudeUserMessage, clefFindings, clefRequest, costOf, reviewedFiles } from "./e1.mjs";
+import { CLAUDE_SYSTEM_V1, CLAUDE_SYSTEM_V2, FINDINGS_SCHEMA, addedWindows, claudeUserMessage, clefFindings, clefRequest, costOf, reviewedFiles } from "./e1.mjs";
 import { seededRandom } from "./e7.mjs";
 import { shuffle } from "./g2.mjs";
 import { appendLine, readLines } from "./io.mjs";
@@ -23,7 +23,7 @@ const FROZEN = {
 };
 const CLAUDE_MODEL = "claude-opus-5-5";
 const CLEF_URL = "http://localhost:8799";
-const SYSTEM_PROMPTS = { v1: CLAUDE_SYSTEM_V1 };
+const SYSTEM_PROMPTS = { v1: CLAUDE_SYSTEM_V1, v2: CLAUDE_SYSTEM_V2 };
 /** Clef's yes threshold per prompt version (v2's is set from dev, recorded in runs/2026-12-07-e1.md). */
 const CLEF_THRESHOLD = { v1: 0.5, v2: 0.5, v3: 0.5 };
 
