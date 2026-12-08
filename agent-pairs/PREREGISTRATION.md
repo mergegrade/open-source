@@ -83,3 +83,40 @@ the within-cell SD of the log measure; pass counts per task and side.
 - **Decision rule (input tokens, clean over messy):** ratio ≤ 0.95 with upper bound < 1 →
   "agents spend less on better-scored code"; upper bound ≤ 1.02 and lower bound ≥ 0.95 → "no
   meaningful effect"; otherwise inconclusive. Reported whatever it shows, with pass rates beside it.
+
+## Amendment 1 (2026-12-08, after the pilot, before any main run)
+
+**Pilot deviations (environment only, no change to measures or analysis).**
+
+- The first `1-make-pairs.mjs` pass failed because the Mac checkout of mergegrade-app lacked
+  `@anthropic-ai/sdk`, so `tsc` failed on the base. Pairs were made from a fresh clone
+  (`~/projects/mergegrade-x1-app`, `npm ci`) at the same base commit 422449e.
+- Child `claude` processes failed to authenticate when they inherited the parent session's
+  environment. The scripts were run under `env -i` with only PATH, HOME and the needed
+  variables. No run was retried for a reason other than a harness error; there were none.
+- Pilot cost: 54 runs, 32.9 minutes of agent time, US$9.81 at API list price (run on the
+  Claude Code subscription). Pair score gaps: A 82.2/71.8, B 73.1/52.4, C 78.5/65.6.
+
+**What the pilot showed.** Every run passed (54/54), so pass rate cannot separate the sides
+and the tasks were too easy to make an agent explore. Revisits were almost always 0. Input
+tokens messy/clean 0.952 (0.818–1.107); reads 0.845 (0.770–0.927), i.e. fewer reads on the
+messy side. Within-cell SD of log input tokens 0.194; implied between-task SD of the log ratio
+≈ 0.12.
+
+**Main experiment, sized now.**
+
+- Precision: with between-task SD 0.12 and within-cell SD 0.194, a 95% CI half-width of 5%
+  needs about 46 tasks at 5 repetitions per side. Main design: **12 pairs × 4 tasks = 48
+  tasks, 5 repetitions per side = 480 runs.**
+- Repositories: at least 4 — mergegrade-app, mergegrade-analyzer, and two public TypeScript
+  repositories from the X2 set, taken in alphabetical order, the first two whose `npm test`
+  runs in under 2 minutes on the base commit. At most 4 pairs per repository.
+- Both directions: 6 pairs degrade a well-scored file (as in the pilot) and 6 pairs start from
+  a low-scored file (score < 70) and let Claude Code refactor it with behaviour, exports and
+  tests unchanged. The pair rules from the pilot stay (lines and comment lines ±10%, same
+  exports, tests and `tsc` pass, score gap ≥ 10).
+- Harder tasks: each reference patch changes at least 15 lines in at least 2 functions of the
+  pair file, and the task text names behaviour, not the function to change. A task is replaced,
+  before any main run, if one calibration run on the clean side uses fewer than 3 turns.
+- Analysis and decision rule as fixed above; direction is reported as a secondary split. The
+  pilot's 54 runs are not pooled into the main analysis.
