@@ -240,6 +240,24 @@ E1 checks both hashes before it runs and stops if either differs. Known limit: a
 mutants (check 3: 2 of 40, both wrong-variable with an unbound name) are not valid defects, and E1
 reports this alongside its G2 results.
 
+### E1 scoring amendment 1 (2026-12-08, after the first scoring audit; test results unread)
+
+**The first audit of 30 scoring decisions gave 24/30 agreement (80%), against the ≥ 90% gate**
+(`e1-audit30.csv`; second reader: Aside, an AI assistant, run by the owner). All 6 disagreements
+were on Clef findings, whose cause is only a D1 category label. The scorer prompt
+(`g-score-prompt.md`) had an exception that counted a fitting category as naming the cause. The
+audit prompt did not.
+
+The owner chose the strict rule (thread, 2026-12-08 00:36 UTC, "엄격으로 진행"):
+- **A finding whose cause is only a general category label never names the defect's cause, so it is
+  `no-match`.** This holds for Clef's category text and for any reviewer's bare category.
+- The scorer prompt and the audit prompt now use the same criteria text.
+- Every finding, dev and test and both systems, is re-scored blind. Revision 0's scores are kept in
+  `e1-scores-r0.jsonl`.
+- A new audit of 30 decisions is drawn (seed 20261208), excluding the 30 already audited, with the
+  same ≥ 90% gate.
+- The test results stay unread until that audit passes.
+
 ## E7: does splitting a long file reduce defect fixes? (added 2026-12-07, before any E7 data)
 
 The validity study's 5.8× fix risk for low scores came mostly from file length. E7 asks whether
