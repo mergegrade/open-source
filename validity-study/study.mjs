@@ -40,3 +40,11 @@ export function scoredRows(exported, commits = []) {
     .filter((r) => r.score !== null)
     .map(({ repo, sha, path, score, lines }) => ({ repo: nameOf.get(sha) ?? repo, sha, path, score, lines }));
 }
+
+/** Activity before grading, for M2b's control: the commits that touched a file in the 90 days up
+ *  to AS_OF. Unlike commits in the outcome window, they cannot share a cause with the outcome. */
+export const PRIOR_START = new Date(Date.parse(AS_OF) - OUTCOME_DAYS * 86_400_000).toISOString();
+export const priorQuery = (branch, path) => `sha=${encodeURIComponent(branch)}&path=${encodeURIComponent(path)}&since=${PRIOR_START}&until=${AS_OF}`;
+
+/** A key that joins rows of different steps' CSVs on the same file. */
+export const fileKey = (row) => `${row.repo}\u0000${row.path}`;

@@ -60,3 +60,79 @@ npm test                                               # stats and study logic t
 ```
 
 `commits.csv`, `scores.csv`, `outcomes.csv` and `results.md` are committed with each run.
+
+## M2b: which criteria predict fixes? (2026-12)
+
+The first run found that the total score's link to fixes is mostly file size (results.md). The
+total mixes ten criteria and includes file length, so a criterion that carries signal of its own
+could be hidden. M2b asks it directly, on the same files and outcomes, with no new grading: the
+criterion judgments of every graded file are still in MergeGrade's file cache, keyed by git blob.
+
+Fixed before analysis (`criteria.mjs`, `criteria-analysis.mjs`):
+
+- **Control for activity before grading**, not during the outcome window: commits that touched
+  the file in the 90 days up to 2026-06-01. The same-window control of the first run is kept as a
+  sensitivity check.
+- **One model per criterion:** fix ~ criterion (1–5) + log lines + log prior commits + repository.
+  file_length is left out (it is size). Holm adjustment over the nine criteria.
+- **Hypotheses:** lower error handling, analysability, cohesion and testability mean more fixes.
+  The other five criteria are exploratory.
+- **Added value:** all nine criteria against size and prior activity alone, by likelihood-ratio
+  test and 5-fold cross-validated AUC.
+- **Sensitivity:** same-window control; judgments with confidence ≥ 0.5; JS/TS and Python apart.
+
+```sh
+GITHUB_TOKEN=... node 6-blobs.mjs                      # blobs.csv: each graded file's git blob
+GITHUB_TOKEN=... node 7-prior.mjs                      # prior.csv: commits in the 90 days before
+node 8-criteria.mjs sql                                # criteria-query.sql (operator only, next line too)
+npx wrangler d1 execute mergegrade-prod --remote --json --command "$(cat validity-study/criteria-query.sql)" > criteria.json
+node 8-criteria.mjs csv criteria.json                  # criteria.csv
+node 9-criteria-analyze.mjs                            # results-criteria.md
+```
+
+## M2c: do low scores make later changes cost more? (2026-12)
+
+M2 and M2b found no link to defect fixes beyond size and activity. Published work links code
+quality more to development time than to defects (Tornhill and Borg 2022), so M2c changes the
+outcome to maintenance cost. The unit is a merged pull request (bots excluded) that touched graded
+files in the 90 days after grading. Fixed before analysis (`cost.mjs`):
+
+- **Primary outcome:** log hours from opening to merge. Secondary: log review and discussion
+  comments, log commits in the pull request.
+- **Model:** OLS on the lowest score among the graded files it touched (per 10 points), holding the
+  touched files' mean log lines, the pull request's log changed lines and log file count, whether
+  the author is a maintainer (OWNER, MEMBER, COLLABORATOR), and the repository.
+
+```sh
+GITHUB_TOKEN=... node 10-prs.mjs                       # prs.csv (about 4,000 API calls)
+node 11-cost-analyze.mjs                               # results-cost.md
+```
+
+## H4: exception-handling anti-patterns (2026-12)
+
+de Pádua and Shang (MSR 2018) found two of seventeen exception-handling anti-patterns linked to
+defects: empty handlers and catch-all handlers. H4 counts them by rule in each graded file
+(`patterns.mjs`; no LLM) and tests, holding log lines, log prior commits and the repository:
+any empty or comment-only handler; the number of swallowing handlers (empty or log-only); and in
+Python, bare or broad excepts. A last model adds M2b's error_handling score to see whether the
+rule sees something the judgment misses.
+
+```sh
+GITHUB_TOKEN=... node 12-patterns.mjs                  # patterns.csv (one call per blob)
+node 13-patterns-analyze.mjs                           # results-patterns.md
+```
+
+## H6: do score drops lead to fixes? (steps 14–15)
+
+The "drop" hypothesis behind the merge gate: a pull request that lowers a file's score leads to more later bug fixes on that file than one that raises it. The predictor is the change in the same file's score across the pull request, so the file's size, which explained most of M2, cancels out.
+
+- Sample: for each graded file, the earliest merged pull request in `prs.csv` (bots excluded) into the study branch (`commits.csv`) that changed it in place (same path, code file).
+- Scores: the file just before (the merge commit's first parent) and just after (the pull request's blob), both with the production engine through `POST /internal/score-file` (cached by blob, no daily cap). This path has no ESLint counts, so scores can differ slightly from a PR check; both sides are scored the same way.
+- Outcome: a fix commit (same message rule as M2) on the file in the 90 days after the merge. Controls: log lines after, log churn of the change, log commits in the 90 days before, repository.
+- Named before analysis: primary = score change per −10 points; then dropped ≥2 vs not, dropped ≥2 vs rose ≥2, and the change holding the score before.
+- Caveat: a rebase merge's `merge_commit_sha` is the last rebased commit, so its parent may already hold part of the change.
+
+```
+GITHUB_TOKEN=... INTERNAL_TOKEN=... node 14-deltas.mjs   # deltas.csv; resumable via .h6-progress.jsonl
+node 15-delta-analyze.mjs                                 # results-delta.md
+```
