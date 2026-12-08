@@ -90,6 +90,23 @@ node 8-criteria.mjs csv criteria.json                  # criteria.csv
 node 9-criteria-analyze.mjs                            # results-criteria.md
 ```
 
+## M2 refit: the total score with prior activity (2026-12)
+
+M2 held activity with commits in the same 90 days as the outcome, which a reviewer cannot know
+when a PR opens and which include the fixes' own neighbours. Step 16 refits the total-score model
+with the prior-90-day commits from step 7 instead: fix ~ score + log lines + log prior commits +
+repository, a likelihood-ratio test of adding the score, and 5-fold cross-validated AUC as each
+block is added. No new grading or GitHub calls.
+
+A file added during the prior window has fewer days to collect prior commits, so step 17 marks
+which graded files existed at their path when the window opened (from a clone; commits and trees
+only), and step 16 then adds a refit on those files alone.
+
+```sh
+node 17-lookback.mjs <clones-dir>                      # lookback.csv; <clones-dir>/<owner>__<name>
+node 16-prior-refit.mjs                                # results-prior.md
+```
+
 ## M2c: do low scores make later changes cost more? (2026-12)
 
 M2 and M2b found no link to defect fixes beyond size and activity. Published work links code
