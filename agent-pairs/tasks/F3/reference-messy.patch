@@ -1,0 +1,81 @@
+diff --git a/src/osv.mjs b/src/osv.mjs
+index c216423..6389906 100644
+--- a/src/osv.mjs
++++ b/src/osv.mjs
+@@ -112,6 +112,51 @@ async function getStuff(dir, python) {
+   return arr;
+ }
+ 
++/**
++ * @param {string[]} all
++ * @param {Map<string, any>} m
++ */
++function fix(all, m) {
++  const ok = [];
++  for (const id of all) {
++    if (m.has(id)) {
++      if (m.get(id)?.withdrawn) continue;
++    }
++    ok.push(id);
++  }
++  /** @type {Record<string, string>} */
++  const p = {};
++  for (const id of ok) p[id] = id;
++  const f = (/** @type {string} */ x) => {
++    while (p[x] !== x) x = p[x];
++    return x;
++  };
++  for (const id of ok) {
++    const al = m.get(id)?.aliases;
++    if (Array.isArray(al)) {
++      for (const a of al) {
++        if (p[String(a)] !== undefined) p[f(String(a))] = f(id);
++      }
++    }
++  }
++  /** @type {Record<string, number>} */
++  const g = {};
++  const rank = { critical: 0, high: 1, moderate: 2, low: 3 };
++  for (const id of ok) {
++    const s = m.has(id) ? severityOf(m.get(id)) : "moderate";
++    const k = f(id);
++    if (g[k] === undefined || rank[s] < g[k]) g[k] = rank[s];
++  }
++  const obj = { critical: 0, high: 0, moderate: 0, low: 0 };
++  for (const v of Object.values(g)) {
++    if (v === 0) obj.critical++;
++    if (v === 1) obj.high++;
++    if (v === 2) obj.moderate++;
++    if (v === 3) obj.low++;
++  }
++  return { advisories: Object.keys(g).length, ...obj, withdrawn: all.length - ok.length, duplicates: ok.length - Object.keys(g).length };
++}
++
+ /**
+  * The audit a snapshot records: the lockfiles found, how many unique packages were looked up,
+  * and their advisories by severity.
+@@ -182,17 +227,18 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+        * @param {string[]} ids
+        * @param {typeof fetch} fetcher
+        */
+-      const obj = { critical: 0, high: 0, moderate: 0, low: 0 };
+       const ids = [...set].slice(0, 300);
++      const m = new Map();
+       for (let i = 0; i < ids.length; i += 8) {
+-        const res = await Promise.all(ids.slice(i, i + 8).map((x) => advisoryDetail(x, fetcher)));
+-        for (const x of res) {
+-          obj[severityOf(x)]++;
++        const sl = ids.slice(i, i + 8);
++        const res = await Promise.all(sl.map((x) => advisoryDetail(x, fetcher)));
++        for (let k = 0; k < res.length; k++) {
++          m.set(sl[k], res[k]);
+         }
+       }
+-      return { lockfile: str, dependencies: n, scope: val, packages: list.length, advisories: set.size, ...obj };
++      return { lockfile: str, dependencies: n, scope: val, packages: list.length, ...fix([...set], m) };
+     } else {
+-      return { lockfile: str, dependencies: n, scope: val, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0 };
++      return { lockfile: str, dependencies: n, scope: val, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0, withdrawn: 0, duplicates: 0 };
+     }
+   } else {
+     return { lockfile: null, dependencies: n };

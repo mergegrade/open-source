@@ -1,0 +1,48 @@
+diff --git a/packages/math/src/point.ts b/packages/math/src/point.ts
+index c58263a..2f061d0 100644
+--- a/packages/math/src/point.ts
++++ b/packages/math/src/point.ts
+@@ -178,8 +178,20 @@ export function pointTranslate<
+  * @param b The other point to create the middle point for
+  * @returns The middle point
+  */
+-export function pointCenter<P extends LocalPoint | GlobalPoint>(a: P, b: P): P {
+-  return calc(a, b, 2, 0, 0) as P;
++export function pointCenter<P extends LocalPoint | GlobalPoint>(...a: P[]): P {
++  if (a.length === 2) {
++    return calc(a[0], a[1], 2, 0, 0) as P;
++  }
++  if (!a.length) {
++    throw new RangeError("no points");
++  }
++  let x = 0;
++  let x2 = 0;
++  for (const q of a) {
++    x += q[0];
++    x2 += q[1];
++  }
++  return [x / a.length, x2 / a.length] as P;
+ }
+ 
+ /**
+@@ -225,10 +237,17 @@ export function pointDistanceSq<P extends LocalPoint | GlobalPoint>(
+ export const pointScaleFromOrigin = <P extends GlobalPoint | LocalPoint>(
+   p: P,
+   mid: P,
+-  multiplier: number,
++  multiplier: number | [number, number],
+ ): GlobalPoint | LocalPoint => {
+-  const t = (p[0] - mid[0]) * multiplier;
+-  const u = (p[1] - mid[1]) * multiplier;
++  let t;
++  let u;
++  if (typeof multiplier === "number") {
++    t = (p[0] - mid[0]) * multiplier;
++    u = (p[1] - mid[1]) * multiplier;
++  } else {
++    t = (p[0] - mid[0]) * multiplier[0];
++    u = (p[1] - mid[1]) * multiplier[1];
++  }
+   return [mid[0] + t, mid[1] + u] as GlobalPoint | LocalPoint;
+ };
+ 

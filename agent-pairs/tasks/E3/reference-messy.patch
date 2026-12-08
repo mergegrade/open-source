@@ -1,0 +1,52 @@
+diff --git a/src/feedback/render.ts b/src/feedback/render.ts
+index 12fe8ad..7e93cd5 100644
+--- a/src/feedback/render.ts
++++ b/src/feedback/render.ts
+@@ -85,7 +85,7 @@ export function renderComment(view: PrView): string {
+         }
+         t.push(`| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${v} | ${w} |`);
+       } else {
+-        t.push(`| \`${f.path}\` | not scored | | ${f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "")} |`);
++        t.push(`| \`${f.path}\` | not scored | | |`);
+       }
+     }
+   }
+@@ -93,6 +93,14 @@ export function renderComment(view: PrView): string {
+   // The "For reviewers" box: whether the PR is ready (D-119) and the reviewer brief (D-120).
+   const x = readinessBlock(readiness(view.files, view.gate), reviewerBrief(view));
+   const out = [COMMENT_MARKER, `## ${str}`, `${a.join(" · ")} · [details](${view.detailsUrl})`, "", ...x, t.join("\n"), ""];
++  const q = new Map<string, number>();
++  for (const f of view.files) {
++    if (f.status !== "scored" || f.score == null) {
++      const k = f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "unknown reason");
++      q.set(k, (q.get(k) ?? 0) + 1);
++    }
++  }
++  if (q.size) out.push(`Not scored: ${[...q].sort((u, v) => v[1] - u[1] || u[0].localeCompare(v[0])).map(([k, n]) => `${n} ${k}`).join(", ")}.`, "");
+   out.push(...flaggedSection(view.flagged));
+   // The gate's line followed by a blank one, or nothing when no gate applies. The blank line
+   // matters: GitHub renders adjacent lines as one paragraph in some views.
+@@ -152,12 +160,21 @@ export function renderCheck(view: PrView) {
+         }
+         t.push(`| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${v} | ${w} |`);
+       } else {
+-        t.push(`| \`${f.path}\` | not scored | | ${f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "")} |`);
++        t.push(`| \`${f.path}\` | not scored | | |`);
+       }
+     }
+   }
+   if (tmp.length > 25) t.push(`| … ${tmp.length - 25} more in [details](${view.detailsUrl}) | | | |`);
+-  out.push(t.join("\n"), "", testsLine(view.tests, view.baseRef), "", repoLine(view.repoScore), "");
++  out.push(t.join("\n"), "");
++  const q = new Map<string, number>();
++  for (const f of view.files) {
++    if (f.status !== "scored" || f.score == null) {
++      const k = f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "unknown reason");
++      q.set(k, (q.get(k) ?? 0) + 1);
++    }
++  }
++  if (q.size) out.push(`Not scored: ${[...q].sort((u, v) => v[1] - u[1] || u[0].localeCompare(v[0])).map(([k, n]) => `${n} ${k}`).join(", ")}.`, "");
++  out.push(testsLine(view.tests, view.baseRef), "", repoLine(view.repoScore), "");
+   out.push(`<sub>Graded by [MergeGrade](https://mergegrade.dev)${view.publicUrl ? ` · [This repository's grade](${view.publicUrl})` : ""}. ${view.gate?.kind === "result" ? "Required gate: this check passes or fails by .quality.yml." : "Report-only: this check never blocks merging."} Rubric ${RUBRIC_VERSION}: an AI model judges each file on fixed 1-3-5 anchors, cross-checked with ESLint.${view.feedbackUrl ? ` Grade feels off? [Tell us](${view.feedbackUrl}).` : ""}</sub>`);
+   // The check's text: the fix prompt when there is one, then always the loop data, so the
+   // mergegrade-fix skill can tell "done" from "nothing to read" (D-109). The data is an HTML

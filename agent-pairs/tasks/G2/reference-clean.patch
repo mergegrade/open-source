@@ -1,0 +1,59 @@
+diff --git a/src/analyze.mjs b/src/analyze.mjs
+index 7ca74e1..5944fa0 100644
+--- a/src/analyze.mjs
++++ b/src/analyze.mjs
+@@ -40,6 +40,36 @@ export class AnalyzeInputError extends Error {
+ 
+ const ms = (/** @type {number} */ since) => Math.round(performance.now() - since);
+ 
++/** The most distinct paths a PR analysis accepts. */
++const MAX_PR_PATHS = 1000;
++
++/**
++ * Why one PR path is refused, or null: it must be a non-empty relative path without "..".
++ * @param {unknown} path
++ */
++function pathProblem(path) {
++  if (typeof path !== "string" || path === "") return "is not a non-empty string";
++  if (path.startsWith("/")) return "is absolute";
++  if (path.split("/").includes("..")) return 'has a ".." segment';
++  return null;
++}
++
++/**
++ * PR paths checked and with repeats dropped (first occurrence kept).
++ * @param {unknown[]} paths
++ * @returns {string[]}
++ * @throws {AnalyzeInputError}
++ */
++function cleanPaths(paths) {
++  for (const path of paths) {
++    const problem = pathProblem(path);
++    if (problem) throw new AnalyzeInputError(`pr path ${JSON.stringify(path)} ${problem}`);
++  }
++  const unique = [...new Set(/** @type {string[]} */ (paths))];
++  if (unique.length > MAX_PR_PATHS) throw new AnalyzeInputError(`pr mode accepts at most ${MAX_PR_PATHS} paths, got ${unique.length}`);
++  return unique;
++}
++
+ /**
+  * Everything analyzeDir and analyze call out to, as one replaceable object.
+  * @typedef {object} AnalyzerDeps
+@@ -129,7 +159,7 @@ async function duplicationOf(deps, dir, files, totalLines) {
+  */
+ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps = defaultDeps) {
+   if (mode === "pr" && !Array.isArray(paths)) throw new AnalyzeInputError("pr mode needs paths");
+-  const files = mode === "pr" ? await deps.existingSourceFiles(dir, paths ?? []) : await deps.listSourceFiles(dir);
++  const files = mode === "pr" ? await deps.existingSourceFiles(dir, cleanPaths(paths ?? [])) : await deps.listSourceFiles(dir);
+   /** @type {Record<string, number>} */
+   const timings = {};
+ 
+@@ -157,6 +187,8 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+  * @param {AnalyzerDeps} [deps]
+  */
+ export async function analyze({ repoUrl, sha, token, mode = "snapshot", paths }, deps = defaultDeps) {
++  // Checked before the checkout, so a bad request clones nothing.
++  if (mode === "pr" && Array.isArray(paths)) paths = cleanPaths(paths);
+   const started = performance.now();
+   const dir = await deps.checkout({ repoUrl, sha, token, paths: mode === "pr" ? paths : undefined });
+   try {

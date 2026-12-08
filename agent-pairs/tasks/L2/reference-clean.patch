@@ -1,0 +1,45 @@
+diff --git a/src/utils/html.ts b/src/utils/html.ts
+index f37df66..fc8935b 100644
+--- a/src/utils/html.ts
++++ b/src/utils/html.ts
+@@ -63,11 +63,19 @@ const getCallbacks = (value: unknown): HtmlEscapedCallback[] | undefined =>
+   (value as HtmlEscapedString).callbacks
+ 
+ const collectCallbacks = (value: unknown, target: HtmlEscapedCallback[]): void => {
+-  if (typeof value === 'object') {
++  if (typeof value === 'object' && value !== null) {
+     target.push(...(getCallbacks(value) || []))
+   }
+ }
+ 
++// A value part as text, the way JSX renders children: nothing for null, undefined and booleans
++const toText = (value: unknown): string => {
++  if (value === null || value === undefined || typeof value === 'boolean') {
++    return ''
++  }
++  return typeof value === 'string' ? value : String(value)
++}
++
+ const appendEscapedUnlessSafe = (output: string, value: string, isSafe: boolean): string => {
+   if (isSafe) {
+     return output + value
+@@ -95,13 +103,15 @@ export const stringBufferToString = async (
+ 
+     const part: unknown = parts[valueIndex]
+     collectCallbacks(part, callbacks)
+-    const isPartEscaped = (part as HtmlEscapedString).isEscaped
++    const isPartEscaped = (part as HtmlEscapedString | null | undefined)?.isEscaped
++    const isEscapedObject = typeof part === 'object' && part !== null && isPartEscaped
+ 
+-    const value = await (typeof part === 'object' ? (part as HtmlEscapedString).toString() : part)
++    // Escaped objects become their string; other values are converted when appended
++    const value = await (isEscapedObject ? (part as HtmlEscapedString).toString() : part)
+     collectCallbacks(value, callbacks)
+ 
+-    const isSafe = (value as HtmlEscapedString).isEscaped ?? isPartEscaped
+-    output = appendEscapedUnlessSafe(output, value as string, isSafe)
++    const isSafe = (value as HtmlEscapedString | null | undefined)?.isEscaped ?? isPartEscaped ?? false
++    output = appendEscapedUnlessSafe(output, isSafe ? (value as string) : toText(value), isSafe)
+   }
+ 
+   return raw(output, callbacks)

@@ -1,0 +1,56 @@
+diff --git a/packages/element/src/image.ts b/packages/element/src/image.ts
+index 562b489..e40dfe2 100644
+--- a/packages/element/src/image.ts
++++ b/packages/element/src/image.ts
+@@ -101,6 +101,34 @@ export const isHTMLSVGElement = (node: Node | null): node is SVGElement => {
+   return node?.nodeName.toLowerCase() === "svg";
+ };
+ 
++const px = (v: string | null) => {
++  if (!v) {
++    return null;
++  }
++  const m = v.trim().match(/^(\d+(?:\.\d+)?)([a-zA-Z]*)$/);
++  if (!m) {
++    return v;
++  }
++  const u = m[2].toLowerCase();
++  let f = 0;
++  if (u === "" || u === "px") {
++    f = 1;
++  } else if (u === "pt") {
++    f = 4 / 3;
++  } else if (u === "pc" || u === "em" || u === "rem") {
++    f = 16;
++  } else if (u === "in") {
++    f = 96;
++  } else if (u === "cm") {
++    f = 96 / 2.54;
++  } else if (u === "mm") {
++    f = 96 / 25.4;
++  } else {
++    return null;
++  }
++  return String(Math.round(Number(m[1]) * f * 100) / 100);
++};
++
+ export const normalizeSVG = (SVGString: string) => {
+   const doc = new DOMParser().parseFromString(SVGString, MIME_TYPES.svg);
+   const svg = doc.querySelector("svg");
+@@ -112,8 +140,14 @@ export const normalizeSVG = (SVGString: string) => {
+       svg.setAttribute("xmlns", SVG_NS);
+     }
+ 
+-    let width = svg.getAttribute("width");
+-    let height = svg.getAttribute("height");
++    let width = px(svg.getAttribute("width"));
++    let height = px(svg.getAttribute("height"));
++    if (width) {
++      svg.setAttribute("width", width);
++    }
++    if (height) {
++      svg.setAttribute("height", height);
++    }
+ 
+     // Do not use % or auto values for width/height
+     // to avoid scaling issues when rendering at different sizes/zoom levels

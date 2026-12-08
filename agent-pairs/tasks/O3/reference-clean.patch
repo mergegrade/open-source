@@ -1,0 +1,35 @@
+diff --git a/packages/element/src/image.ts b/packages/element/src/image.ts
+index 153493f..7e77347 100644
+--- a/packages/element/src/image.ts
++++ b/packages/element/src/image.ts
+@@ -148,8 +148,30 @@ const ensureDimensions = (svg: SVGElement, viewBox: string | null) => {
+   return dimensions;
+ };
+ 
++/** Elements removed with their contents: they can run code or embed HTML. */
++const ACTIVE_ELEMENTS = ["script", "foreignObject"];
++
++const isJavaScriptLink = (attribute: Attr) =>
++  (attribute.name === "href" || attribute.name === "xlink:href") &&
++  /^\s*javascript:/i.test(attribute.value);
++
++/** Removes scripts, foreign objects, event handlers and javascript: links. */
++const stripActiveContent = (svg: SVGElement) => {
++  for (const tag of ACTIVE_ELEMENTS) {
++    svg.querySelectorAll(tag).forEach((element) => element.remove());
++  }
++  for (const element of [svg, ...Array.from(svg.querySelectorAll("*"))]) {
++    for (const attribute of Array.from(element.attributes)) {
++      if (attribute.name.toLowerCase().startsWith("on") || isJavaScriptLink(attribute)) {
++        element.removeAttribute(attribute.name);
++      }
++    }
++  }
++};
++
+ export const normalizeSVG = (SVGString: string) => {
+   const svg = parseSVG(SVGString);
++  stripActiveContent(svg);
+ 
+   if (!svg.hasAttribute("xmlns")) {
+     svg.setAttribute("xmlns", SVG_NS);

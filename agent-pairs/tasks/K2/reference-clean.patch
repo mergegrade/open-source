@@ -1,0 +1,43 @@
+diff --git a/src/utils/accept.ts b/src/utils/accept.ts
+index a2a0024..10c2821 100644
+--- a/src/utils/accept.ts
++++ b/src/utils/accept.ts
+@@ -160,8 +160,8 @@ const parseParam = (header: string, index: number): ParsedParam => {
+     return { nextIndex: keyEnd + 1, hasNext: keyTerminator === SEMICOLON }
+   }
+ 
+-  // '=' => end of key
+-  const key = sliceTrimmedEnd(header, keyStart, keyEnd)
++  // '=' => end of key; parameter names are case-insensitive
++  const key = sliceTrimmedEnd(header, keyStart, keyEnd).toLowerCase()
+   const valueStart = skipWhitespace(header, keyEnd + 1)
+   if (header.charCodeAt(valueStart) === EQUALS) {
+     // '=' is invalid as a value, so return undefined
+@@ -171,13 +171,26 @@ const parseParam = (header: string, index: number): ParsedParam => {
+   return parseParamValue(header, key, valueStart)
+ }
+ 
++// RFC 9110 token characters; a parameter with any other name is ignored
++const TOKEN_PATTERN = /^[!#$%&'*+\-.^_`|~0-9a-z]+$/
++
++// A repeated parameter keeps its first value; a name that is not a token is ignored
++const addParam = (params: Accept['params'], key: string, value: string): void => {
++  if (!TOKEN_PATTERN.test(key)) {
++    return
++  }
++  if (!Object.prototype.hasOwnProperty.call(params, key)) {
++    params[key] = value
++  }
++}
++
+ // Adds each valid param to `params` and returns the index after the last one
+ const parseParams = (header: string, index: number, params: Accept['params']): number => {
+   let hasNext = true
+   while (hasNext && index < header.length) {
+     const param = parseParam(header, index)
+     if (param.key && param.value) {
+-      params[param.key] = param.value
++      addParam(params, param.key, param.value)
+     }
+     index = param.nextIndex
+     hasNext = param.hasNext

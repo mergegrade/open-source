@@ -1,0 +1,38 @@
+diff --git a/packages/math/src/point.ts b/packages/math/src/point.ts
+index 68fd9bb..1971b62 100644
+--- a/packages/math/src/point.ts
++++ b/packages/math/src/point.ts
+@@ -181,8 +181,13 @@ export function pointTranslate<
+  * @param b The other point to create the middle point for
+  * @returns The middle point
+  */
+-export function pointCenter<P extends LocalPoint | GlobalPoint>(a: P, b: P): P {
+-  return pointFrom((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
++export function pointCenter<P extends LocalPoint | GlobalPoint>(...points: P[]): P {
++  if (points.length === 0) {
++    throw new RangeError("pointCenter needs at least one point");
++  }
++  const sum = (axis: 0 | 1) =>
++    points.reduce((total, point) => total + point[axis], 0);
++  return pointFrom(sum(0) / points.length, sum(1) / points.length);
+ }
+ 
+ /**
+@@ -229,8 +234,15 @@ export function pointDistanceSq<P extends LocalPoint | GlobalPoint>(
+ export const pointScaleFromOrigin = <P extends GlobalPoint | LocalPoint>(
+   p: P,
+   mid: P,
+-  multiplier: number,
+-) => pointTranslate(mid, vectorScale(vectorFromPoint(p, mid), multiplier));
++  multiplier: number | [number, number],
++) => {
++  if (typeof multiplier === "number") {
++    return pointTranslate(mid, vectorScale(vectorFromPoint(p, mid), multiplier));
++  }
++  const [sx, sy] = multiplier;
++  const offset = vectorFromPoint(p, mid);
++  return pointTranslate(mid, [offset[0] * sx, offset[1] * sy] as Vector);
++};
+ 
+ /**
+  * Returns whether `q` lies inside the segment/rectangle defined by `p` and `r`.

@@ -1,0 +1,42 @@
+diff --git a/packages/excalidraw/clients.ts b/packages/excalidraw/clients.ts
+index ca250a0..3dececb 100644
+--- a/packages/excalidraw/clients.ts
++++ b/packages/excalidraw/clients.ts
+@@ -166,6 +166,18 @@ const drawSpeakingBars = (
+   });
+ };
+ 
++/** Labels for the states that fade a pointer. */
++const USER_STATE_LABELS: Partial<Record<string, string>> = {
++  [UserIdleState.IDLE]: "idle",
++  [UserIdleState.AWAY]: "away",
++};
++
++/** The name with the collaborator's state, e.g. "Ada (idle)"; active users keep the name. */
++const withUserState = (username: string, userState: string | undefined) => {
++  const label = userState ? USER_STATE_LABELS[userState] : undefined;
++  return label ? `${username} (${label})` : username;
++};
++
+ const drawUsername = (
+   { context, x, y }: Cursor,
+   username: string,
+@@ -245,7 +257,8 @@ const renderRemoteCursor = (
+     context.globalAlpha = INACTIVE_CURSOR_ALPHA;
+   }
+ 
+-  if (renderConfig.remotePointerButton.get(socketId) === "down") {
++  // A faded click ring would be misleading, so inactive pointers get none
++  if (!isInactive && renderConfig.remotePointerButton.get(socketId) === "down") {
+     strokeClickRing(cursor, 3, CLICK_RING_OUTER_COLOR);
+     strokeClickRing(cursor, 1, background);
+   }
+@@ -271,7 +284,7 @@ const renderRemoteCursor = (
+   const username = renderConfig.remotePointerUsernames.get(socketId) || "";
+ 
+   if (!isOutOfBounds && username) {
+-    drawUsername(cursor, username, background, speakingColor);
++    drawUsername(cursor, withUserState(username, userState), background, speakingColor);
+   }
+ 
+   context.restore();

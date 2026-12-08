@@ -1,0 +1,29 @@
+diff --git a/src/utils/html.ts b/src/utils/html.ts
+index f37df66..15de175 100644
+--- a/src/utils/html.ts
++++ b/src/utils/html.ts
+@@ -59,12 +59,20 @@ const htmlEntityByCharCode = new Map<number, string>(
+   }).map(([char, entity]) => [char.charCodeAt(0), entity])
+ )
+ 
+-const getCallbacks = (value: unknown): HtmlEscapedCallback[] | undefined =>
+-  (value as HtmlEscapedString).callbacks
++// A value's callbacks, each distinct function once, in first-seen order
++const getCallbacks = (value: unknown): HtmlEscapedCallback[] | undefined => {
++  const callbacks = (value as HtmlEscapedString).callbacks
++  return callbacks && [...new Set(callbacks)]
++}
+ 
+ const collectCallbacks = (value: unknown, target: HtmlEscapedCallback[]): void => {
+-  if (typeof value === 'object') {
+-    target.push(...(getCallbacks(value) || []))
++  if (typeof value !== 'object') {
++    return
++  }
++  for (const callback of getCallbacks(value) || []) {
++    if (!target.includes(callback)) {
++      target.push(callback)
++    }
+   }
+ }
+ 

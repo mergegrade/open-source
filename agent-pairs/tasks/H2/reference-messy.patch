@@ -1,0 +1,50 @@
+diff --git a/src/middleware/cors/index.ts b/src/middleware/cors/index.ts
+index cbd7cc3..777e121 100644
+--- a/src/middleware/cors/index.ts
++++ b/src/middleware/cors/index.ts
+@@ -15,7 +15,7 @@ type CORSOptions = {
+         c: Context
+       ) => Promise<string | undefined | null> | string | undefined | null)
+   allowMethods?: string[] | ((origin: string, c: Context) => Promise<string[]> | string[])
+-  allowHeaders?: string[]
++  allowHeaders?: string[] | ((origin: string, c: Context) => Promise<string[]> | string[])
+   maxAge?: number
+   credentials?: boolean
+   exposeHeaders?: string[]
+@@ -29,7 +29,7 @@ type CORSOptions = {
+  * @param {CORSOptions} [options] - The options for the CORS middleware.
+  * @param {string | string[] | ((origin: string, c: Context) => Promise<string | undefined | null> | string | undefined | null)} [options.origin='*'] - The value of "Access-Control-Allow-Origin" CORS header.
+  * @param {string[] | ((origin: string, c: Context) => Promise<string[]> | string[])} [options.allowMethods=['GET', 'HEAD', 'PUT', 'POST', 'DELETE', 'PATCH']] - The value of "Access-Control-Allow-Methods" CORS header.
+- * @param {string[]} [options.allowHeaders=[]] - The value of "Access-Control-Allow-Headers" CORS header.
++ * @param {string[] | ((origin: string, c: Context) => Promise<string[]> | string[])} [options.allowHeaders=[]] - The value of "Access-Control-Allow-Headers" CORS header.
+  * @param {number} [options.maxAge] - The value of "Access-Control-Max-Age" CORS header.
+  * @param {boolean} [options.credentials] - The value of "Access-Control-Allow-Credentials" CORS header.
+  * @param {string[]} [options.exposeHeaders=[]] - The value of "Access-Control-Expose-Headers" CORS header.
+@@ -60,6 +60,18 @@ type CORSOptions = {
+  * })
+  * ```
+  */
++const hh = async (x: CORSOptions['allowHeaders'], s: string, c: Context): Promise<string[]> => {
++  if (typeof x === 'function') {
++    return await x(s, c)
++  } else {
++    if (x) {
++      return x
++    } else {
++      return []
++    }
++  }
++}
++
+ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+   const o = {
+     origin: '*',
+@@ -134,7 +146,7 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+         c.res.headers.set('Access-Control-Allow-Methods', e.join(','))
+       }
+ 
+-      const f = o.allowHeaders
++      const f = await hh(o.allowHeaders, c.req.header('origin') || '', c)
+       if (f?.length) {
+         c.res.headers.set('Access-Control-Allow-Headers', f.join(','))
+         c.res.headers.append('Vary', 'Access-Control-Request-Headers')

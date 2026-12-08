@@ -1,0 +1,44 @@
+diff --git a/src/utils/accept.ts b/src/utils/accept.ts
+index 87f98e3..1455bc0 100644
+--- a/src/utils/accept.ts
++++ b/src/utils/accept.ts
+@@ -76,7 +76,7 @@ const getNextParam = (
+     const char = acceptHeader.charCodeAt(i)
+     if (char === 61) {
+       // '=' => end of key
+-      key = acceptHeader.slice(startIndex, ignoreTrailingWhitespace(acceptHeader, i))
++      key = acceptHeader.slice(startIndex, ignoreTrailingWhitespace(acceptHeader, i)).toLowerCase()
+       i++
+       break
+     }
+@@ -156,6 +156,21 @@ const getNextParam = (
+   ]
+ }
+ 
++const setParam = (accept: Accept, name: string, value: string): void => {
++  for (let k = 0; k < name.length; k++) {
++    const c = name[k]
++    const ok =
++      (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || "!#$%&'*+-.^_`|~".includes(c)
++    if (!ok) {
++      return
++    }
++  }
++  if (Object.prototype.hasOwnProperty.call(accept.params, name)) {
++    return
++  }
++  accept.params[name] = value
++}
++
+ const getNextAcceptValue = (
+   acceptHeader: string,
+   startIndex: number
+@@ -198,7 +213,7 @@ const getNextAcceptValue = (
+   while (i < acceptHeader.length) {
+     ;[i, param, value, hasNext] = getNextParam(acceptHeader, i)
+     if (param && value) {
+-      accept.params[param] = value
++      setParam(accept, param, value)
+     }
+     if (!hasNext) {
+       break

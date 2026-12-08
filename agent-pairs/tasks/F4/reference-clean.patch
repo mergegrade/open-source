@@ -1,0 +1,62 @@
+diff --git a/src/osv.mjs b/src/osv.mjs
+index e19d272..340e384 100644
+--- a/src/osv.mjs
++++ b/src/osv.mjs
+@@ -49,11 +49,15 @@ export function severityOf(vuln) {
+   return "moderate";
+ }
+ 
+-/** @param {Locked[]} packages */
++/**
++ * Unique packages up to MAX_PACKAGES, and how many unique ones the cap left out.
++ * @param {Locked[]} packages
++ */
+ function uniquePackages(packages) {
+   const seen = new Set();
+   const key = (/** @type {Locked} */ p) => `${p.ecosystem}:${p.name}@${p.version}`;
+-  return packages.filter((p) => !seen.has(key(p)) && seen.add(key(p))).slice(0, MAX_PACKAGES);
++  const all = packages.filter((p) => !seen.has(key(p)) && seen.add(key(p)));
++  return { unique: all.slice(0, MAX_PACKAGES), leftOut: Math.max(0, all.length - MAX_PACKAGES) };
+ }
+ 
+ /** @typedef {{ results?: { vulns?: { id: string }[] }[] }} BatchAnswer */
+@@ -129,17 +133,22 @@ export async function advisoryDetail(id, fetcher) {
+ }
+ 
+ /**
+- * Advisories by severity, from their details, DETAIL_CONCURRENCY at a time.
++ * Advisories by severity, from their details, DETAIL_CONCURRENCY at a time; those past
++ * MAX_ADVISORIES count as moderate. Also returns how many those were.
+  * @param {string[]} ids
+  * @param {typeof fetch} fetcher
+  */
+ async function severityCounts(ids, fetcher) {
+   const counts = { critical: 0, high: 0, moderate: 0, low: 0 };
++  // Past MAX_ADVISORIES an advisory is counted without its details, as moderate.
++  const undetailed = Math.max(0, ids.length - MAX_ADVISORIES);
++  counts.moderate += undetailed;
++  ids = ids.slice(0, MAX_ADVISORIES);
+   for (let i = 0; i < ids.length; i += DETAIL_CONCURRENCY) {
+     const details = await Promise.all(ids.slice(i, i + DETAIL_CONCURRENCY).map((id) => advisoryDetail(id, fetcher)));
+     for (const d of details) counts[severityOf(d)]++;
+   }
+-  return counts;
++  return { counts, undetailed };
+ }
+ 
+ /**
+@@ -173,10 +182,10 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+   // "package-lock.json + uv.lock" for a repository with both.
+   const lockfile = sources.map((s) => s.lockfile).join(" + ");
+   const scope = sources.some((s) => s.scope === "all") ? "all" : "production";
+-  const unique = uniquePackages(sources.flatMap((s) => s.packages));
++  const { unique, leftOut } = uniquePackages(sources.flatMap((s) => s.packages));
+   // A production-scoped lockfile with no runtime dependencies has nothing to look up.
+-  if (!dependencies && scope === "production") return { lockfile, dependencies, scope, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0 };
++  if (!dependencies && scope === "production") return { lockfile, dependencies, scope, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0, truncated: { packages: 0, advisories: 0 } };
+   const ids = await advisoryIds(unique, fetcher);
+-  const counts = await severityCounts([...ids].slice(0, MAX_ADVISORIES), fetcher);
+-  return { lockfile, dependencies, scope, packages: unique.length, advisories: ids.size, ...counts };
++  const { counts, undetailed } = await severityCounts([...ids], fetcher);
++  return { lockfile, dependencies, scope, packages: unique.length, advisories: ids.size, ...counts, truncated: { packages: leftOut, advisories: undetailed } };
+ }

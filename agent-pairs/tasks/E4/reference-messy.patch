@@ -1,0 +1,55 @@
+diff --git a/src/feedback/render.ts b/src/feedback/render.ts
+index 12fe8ad..f18cd88 100644
+--- a/src/feedback/render.ts
++++ b/src/feedback/render.ts
+@@ -13,7 +13,7 @@ import { readiness, readinessBlock, readinessTitle } from "./readiness";
+ import { reviewerBrief } from "./reviewer-brief";
+ import { shareDetails, type ShareContext } from "./share";
+ import { repoLine, testsLine, type PrTests, type RepoLine } from "./status-lines";
+-import { prScore, round1, type FileOutcome, type PrScore } from "./score";
++import { needsAttention, prScore, round1, type FileOutcome, type PrScore } from "./score";
+ 
+ export { testsLine, type PrTests, type RepoLine } from "./status-lines";
+ 
+@@ -81,7 +81,19 @@ export function renderComment(view: PrView): string {
+         let w = "";
+         if (f.criteria) {
+           const arr = LLM_CRITERIA.map((c) => [c.id, f.criteria![c.id]] as const).sort((x, y) => x[1] - y[1]);
+-          w = arr.slice(0, 2).map(([k, n]) => `${CRITERION_NAMES[k].toLowerCase()} ${fmt(n)}`).join(", ");
++          let c = 2;
++          if (needsAttention(f)) {
++            c = 3;
++          }
++          w = arr
++            .slice(0, c)
++            .map(([k, n]) => {
++              if (n <= 2) {
++                return `**${CRITERION_NAMES[k].toLowerCase()} ${fmt(n)}**`;
++              }
++              return `${CRITERION_NAMES[k].toLowerCase()} ${fmt(n)}`;
++            })
++            .join(", ");
+         }
+         t.push(`| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${v} | ${w} |`);
+       } else {
+@@ -148,7 +160,19 @@ export function renderCheck(view: PrView) {
+         let w = "";
+         if (f.criteria) {
+           const arr = LLM_CRITERIA.map((c) => [c.id, f.criteria![c.id]] as const).sort((x, y) => x[1] - y[1]);
+-          w = arr.slice(0, 2).map(([k, n]) => `${CRITERION_NAMES[k].toLowerCase()} ${fmt(n)}`).join(", ");
++          let c = 2;
++          if (needsAttention(f)) {
++            c = 3;
++          }
++          w = arr
++            .slice(0, c)
++            .map(([k, n]) => {
++              if (n <= 2) {
++                return `**${CRITERION_NAMES[k].toLowerCase()} ${fmt(n)}**`;
++              }
++              return `${CRITERION_NAMES[k].toLowerCase()} ${fmt(n)}`;
++            })
++            .join(", ");
+         }
+         t.push(`| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${v} | ${w} |`);
+       } else {

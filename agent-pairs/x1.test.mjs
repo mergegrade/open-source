@@ -75,3 +75,75 @@ test("pilotMarkdown prints the tables and the gate line", () => {
   assert.match(md, /\| inputTokens \| 3 \| 1\.2/);
   assert.match(md, /Go for the main experiment/);
 });
+
+import { changedLines, declaredFunction, enclosingFunction, functionNames, MAIN_PAIRS, namedFunctions, referenceProblems, referenceShape, REPOS, variantFile, generatedSide } from "./x1.mjs";
+
+test("MAIN_PAIRS: 12 pairs, 6 per direction, at most 4 per repository, at least 4 repositories, no pilot file", () => {
+  assert.equal(MAIN_PAIRS.length, 12);
+  assert.equal(MAIN_PAIRS.filter((p) => p.direction === "degrade").length, 6);
+  const per = Object.groupBy(MAIN_PAIRS, (p) => p.repo);
+  assert.ok(Object.keys(per).length >= 4);
+  assert.ok(Object.values(per).every((ps) => ps.length <= 4));
+  assert.ok(MAIN_PAIRS.every((p) => p.tasks.length === 4 && p.dir && p.base && p.repo));
+  assert.ok(!MAIN_PAIRS.some((p) => ["src/feedback/prompt.ts", "src/setup/files.ts", "src/metrics/weekly-markdown.ts"].includes(p.path)));
+  assert.equal(new Set(MAIN_PAIRS.flatMap((p) => p.tasks)).size, 48);
+  assert.equal(schedule(MAIN_PAIRS, 5, 20261209).length, 480);
+});
+
+test("generatedSide and variantFile follow the direction", () => {
+  const j = MAIN_PAIRS.find((p) => p.id === "J");
+  assert.equal(generatedSide(j), "clean");
+  assert.equal(variantFile(j), "clean.ts");
+  assert.equal(variantFile(MAIN_PAIRS.find((p) => p.id === "F")), "messy.mjs");
+  assert.equal(variantFile({ path: "src/a.ts", direction: "degrade" }), "messy.ts");
+  assert.equal(REPOS.app.base, "422449e");
+});
+
+const SRC = [
+  "export function alpha(x: number) {",   // 1
+  "  const inner = (y) => {",             // 2
+  "    return y + 1;",                    // 3
+  "  };",                                 // 4
+  "  if (x > 1) {",                       // 5
+  "    return inner(x);",                 // 6
+  "  }",                                  // 7
+  "  return x;",                          // 8
+  "}",                                    // 9
+  "export const beta = async (s: string): Promise<string> =>", // 10
+  "  s.trim();",                          // 11
+  "class K {",                            // 12
+  "  private gamma(a: number): number {", // 13
+  "    return a;",                        // 14
+  "  }",                                  // 15
+  "}",                                    // 16
+].join("\n");
+
+test("declaredFunction and functionNames find functions, arrows and methods, not control flow", () => {
+  assert.deepEqual(functionNames(SRC), ["alpha", "beta", "gamma", "inner"]);
+  assert.equal(declaredFunction("  if (x > 1) {"), null);
+  assert.equal(declaredFunction("const n = 3;"), null);
+});
+
+test("enclosingFunction respects nesting by indentation", () => {
+  const lines = SRC.split("\n");
+  assert.equal(enclosingFunction(lines, 3), "inner");
+  assert.equal(enclosingFunction(lines, 6), "alpha");
+  assert.equal(enclosingFunction(lines, 11), "beta");
+  assert.equal(enclosingFunction(lines, 14), "gamma");
+});
+
+test("changedLines and referenceShape read -U0 hunks", () => {
+  const diff = "@@ -3 +3,2 @@\n-    return y + 1;\n+    return y + 2;\n+    // two\n@@ -14,0 +15 @@\n+    a++;\n";
+  assert.deepEqual(changedLines(diff), { old: [3], now: [3, 4, 15] });
+  const after = SRC.replace("    return y + 1;", "    return y + 2;\n    // two").replace("    return a;", "    a++;\n    return a;");
+  const s = referenceShape(SRC, after, diff);
+  assert.equal(s.lines, 4);
+  assert.deepEqual(s.functions, ["gamma", "inner"]);
+  assert.deepEqual(referenceProblems(s), ["reference changes 4 lines (< 15)"]);
+  assert.deepEqual(referenceProblems({ lines: 20, functions: ["a"] }), ["reference touches 1 function(s) (< 2)"]);
+});
+
+test("namedFunctions finds function names a task text mentions", () => {
+  assert.deepEqual(namedFunctions("Make the parser accept `alpha` values; beta testers too.", ["alpha", "beta", "go"]), ["alpha", "beta"]);
+  assert.deepEqual(namedFunctions("alphabet soup", ["alpha"]), []);
+});

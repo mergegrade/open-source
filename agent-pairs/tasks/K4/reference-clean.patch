@@ -1,0 +1,31 @@
+diff --git a/src/utils/accept.ts b/src/utils/accept.ts
+index a2a0024..3314480 100644
+--- a/src/utils/accept.ts
++++ b/src/utils/accept.ts
+@@ -187,11 +187,25 @@ const parseParams = (header: string, index: number, params: Accept['params']): n
+ 
+ const createAccept = (type: string): Accept => ({ type, params: {}, q: MAX_QUALITY })
+ 
++// A type is malformed with whitespace inside, more than one '/', or a leading or trailing '/'
++const isValidType = (type: string): boolean => {
++  for (let i = 0; i < type.length; i++) {
++    if (isWhitespace(type.charCodeAt(i))) {
++      return false
++    }
++  }
++  const slashes = type.split('/').length - 1
++  if (slashes > 1) {
++    return false
++  }
++  return !type.startsWith('/') && !type.endsWith('/')
++}
++
+ const parseAcceptValue = (header: string, index: number): ParsedAcceptValue => {
+   const typeStart = skipWhitespace(header, index)
+   const typeEnd = findChar(header, typeStart, isDelimiter)
+   const type = sliceTrimmedEnd(header, typeStart, typeEnd)
+-  const accept = type ? createAccept(type) : undefined
++  const accept = type && isValidType(type) ? createAccept(type) : undefined
+ 
+   // ';' or ',' => end of type
+   if (typeEnd >= header.length) {

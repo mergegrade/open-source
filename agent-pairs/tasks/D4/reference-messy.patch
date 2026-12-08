@@ -1,0 +1,46 @@
+diff --git a/src/metrics/point-rates.ts b/src/metrics/point-rates.ts
+index a90d491..1889815 100644
+--- a/src/metrics/point-rates.ts
++++ b/src/metrics/point-rates.ts
+@@ -75,6 +75,24 @@ export interface PointRates {
+   reactions: { prs: number; withAny: number; share: number | null; plusOne: number; minusOne: number };
+   /** Answers to "Was this point useful?", overall and by criterion (most answered first). */
+   answers: AnswerShare & { byCriterion: CriterionAnswers[] };
++  previous: { from: string; to: string; points: number; rate: number | null };
++  rateChange: number | null;
++}
++
++function prev(points: PointRow[], y: number) {
++  const z = y - 28 * 86_400_000;
++  let c = 0, d = 0, e = 0;
++  for (const p of points) {
++    const t = Date.parse(p.at);
++    if (t >= z) {
++      if (t < y) {
++        c++;
++        if (p.outcome === "addressed") d++;
++        if (p.outcome === "addressed" || p.outcome === "improved" || p.outcome === "not_addressed") e++;
++      }
++    }
++  }
++  return { from: new Date(z).toISOString().slice(0, 10), to: new Date(y).toISOString().slice(0, 10), points: c, rate: percent(d, e) };
+ }
+ 
+ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: Week, answers: AnswerRow[] = []): PointRates {
+@@ -155,6 +173,8 @@ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: W
+     res.push({ criterion: k, answers: c1, notUseful: c2, share: percent(c2, c1) });
+   }
+   res.sort((a, b) => b.answers - a.answers || a.criterion.localeCompare(b.criterion));
++  const pv = prev(points, y);
++  const rt = percent(tmp.addressed, tmp.addressed + tmp.improved + tmp.not_addressed);
+   return {
+     from: new Date(y).toISOString().slice(0, 10),
+     to: week.end,
+@@ -165,5 +185,7 @@ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: W
+     byCriterion: list,
+     reactions: { prs: a1, withAny: a2, share: percent(a2, a1), plusOne: a3, minusOne: a4 },
+     answers: { answers: data.length, notUseful: m, share: percent(m, data.length), byCriterion: res },
++    previous: pv,
++    rateChange: rt === null || pv.rate === null ? null : Math.round((rt - pv.rate) * 10) / 10,
+   };
+ }

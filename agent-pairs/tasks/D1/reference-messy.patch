@@ -1,0 +1,46 @@
+diff --git a/src/metrics/point-rates.ts b/src/metrics/point-rates.ts
+index a90d491..c44bf15 100644
+--- a/src/metrics/point-rates.ts
++++ b/src/metrics/point-rates.ts
+@@ -75,6 +75,23 @@ export interface PointRates {
+   reactions: { prs: number; withAny: number; share: number | null; plusOne: number; minusOne: number };
+   /** Answers to "Was this point useful?", overall and by criterion (most answered first). */
+   answers: AnswerShare & { byCriterion: CriterionAnswers[] };
++  stale: number;
++  staleByCriterion: { criterion: string; stale: number }[];
++}
++
++function st(arr: PointRow[], lim: number) {
++  const m = new Map<string, number>();
++  for (const p of arr) {
++    if (p.outcome === null) {
++      if (Date.parse(p.at) < lim) {
++        m.set(p.criterion, (m.get(p.criterion) ?? 0) + 1);
++      }
++    }
++  }
++  const out: { criterion: string; stale: number }[] = [];
++  for (const [k, v] of m) out.push({ criterion: k, stale: v });
++  out.sort((a, b) => b.stale - a.stale || a.criterion.localeCompare(b.criterion));
++  return out;
+ }
+ 
+ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: Week, answers: AnswerRow[] = []): PointRates {
+@@ -155,6 +172,9 @@ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: W
+     res.push({ criterion: k, answers: c1, notUseful: c2, share: percent(c2, c1) });
+   }
+   res.sort((a, b) => b.answers - a.answers || a.criterion.localeCompare(b.criterion));
++  const s1 = st(arr, x - 14 * 86_400_000);
++  let s2 = 0;
++  for (const z of s1) s2 += z.stale;
+   return {
+     from: new Date(y).toISOString().slice(0, 10),
+     to: week.end,
+@@ -165,5 +185,7 @@ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: W
+     byCriterion: list,
+     reactions: { prs: a1, withAny: a2, share: percent(a2, a1), plusOne: a3, minusOne: a4 },
+     answers: { answers: data.length, notUseful: m, share: percent(m, data.length), byCriterion: res },
++    stale: s2,
++    staleByCriterion: s1,
+   };
+ }

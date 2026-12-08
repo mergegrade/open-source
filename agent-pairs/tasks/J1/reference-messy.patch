@@ -1,0 +1,57 @@
+diff --git a/src/middleware/method-override/index.ts b/src/middleware/method-override/index.ts
+index f08ee3c..906ba26 100644
+--- a/src/middleware/method-override/index.ts
++++ b/src/middleware/method-override/index.ts
+@@ -32,6 +32,16 @@ type MethodOverrideOptions = {
+ 
+ const DEFAULT_METHOD_FORM_NAME = '_method'
+ 
++const norm = (v: unknown) => {
++  if (typeof v === 'string') {
++    const m = v.trim().toUpperCase()
++    if (m === 'DELETE' || m === 'PUT' || m === 'PATCH') {
++      return m
++    }
++  }
++  return undefined
++}
++
+ /**
+  * Method Override Middleware for Hono.
+  *
+@@ -73,7 +83,7 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+       // Content-Type is `multipart/form-data`
+       if (contentType?.startsWith('multipart/form-data')) {
+         const form = await clonedRequest.formData()
+-        const method = form.get(methodFormName)
++        const method = norm(form.get(methodFormName))
+         if (method) {
+           const newForm = await newRequest.formData()
+           newForm.delete(methodFormName)
+@@ -91,7 +101,7 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+       // Content-Type is `application/x-www-form-urlencoded`
+       if (contentType?.startsWith('application/x-www-form-urlencoded')) {
+         const params = await parseBody<Record<string, string>>(clonedRequest)
+-        const method = params[methodFormName]
++        const method = norm(params[methodFormName])
+         if (method) {
+           delete params[methodFormName]
+           const newParams = new URLSearchParams(params)
+@@ -106,7 +116,7 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+     // Method override by header
+     else if (options.header) {
+       const headerName = options.header
+-      const method = c.req.header(headerName)
++      const method = norm(c.req.header(headerName))
+       if (method) {
+         const newHeaders = new Headers(c.req.raw.headers)
+         newHeaders.delete(headerName)
+@@ -120,7 +130,7 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+     // Method override by query
+     else if (options.query) {
+       const queryName = options.query
+-      const method = c.req.query(queryName)
++      const method = norm(c.req.query(queryName))
+       if (method) {
+         const url = new URL(c.req.url)
+         url.searchParams.delete(queryName)

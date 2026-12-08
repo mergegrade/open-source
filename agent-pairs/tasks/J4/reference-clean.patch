@@ -1,0 +1,65 @@
+diff --git a/src/middleware/method-override/index.ts b/src/middleware/method-override/index.ts
+index 7a57204..b7306aa 100644
+--- a/src/middleware/method-override/index.ts
++++ b/src/middleware/method-override/index.ts
+@@ -20,13 +20,13 @@ type MethodOverrideOptions = {
+     }
+   | {
+       form?: never
+-      header: string
++      header: string | string[]
+       query?: never
+     }
+   | {
+       form?: never
+       header?: never
+-      query: string
++      query: string | string[]
+     }
+ )
+ 
+@@ -125,23 +125,38 @@ const fromUrlEncoded = async (toRead: Request, toForward: Request, key: string)
+   return new Request(toForward, { body, method: method as string })
+ }
+ 
+-const fromHeader = (c: Context, headerName: string) => {
+-  const method = c.req.header(headerName)
++const asList = (names: string | string[]): string[] => (Array.isArray(names) ? names : [names])
++
++// The first non-empty value among `names`, in order
++const firstValue = (names: string[], read: (name: string) => string | undefined) => {
++  for (const name of names) {
++    const value = read(name)
++    if (value) {
++      return value
++    }
++  }
++  return undefined
++}
++
++const fromHeader = (c: Context, headerNames: string | string[]) => {
++  const names = asList(headerNames)
++  const method = firstValue(names, (name) => c.req.header(name))
+   if (!method) {
+     return
+   }
+   const headers = new Headers(c.req.raw.headers)
+-  headers.delete(headerName)
++  names.forEach((name) => headers.delete(name))
+   return new Request(c.req.raw, { headers, method })
+ }
+ 
+-const fromQuery = (c: Context, queryName: string) => {
+-  const method = c.req.query(queryName)
++const fromQuery = (c: Context, queryNames: string | string[]) => {
++  const names = asList(queryNames)
++  const method = firstValue(names, (name) => c.req.query(name))
+   if (!method) {
+     return
+   }
+   const url = new URL(c.req.url)
+-  url.searchParams.delete(queryName)
++  names.forEach((name) => url.searchParams.delete(name))
+   const { body, headers } = c.req.raw
+   return new Request(url.toString(), { body, headers, method })
+ }

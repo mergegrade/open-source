@@ -1,0 +1,85 @@
+diff --git a/src/feedback/render.ts b/src/feedback/render.ts
+index 12fe8ad..421df6b 100644
+--- a/src/feedback/render.ts
++++ b/src/feedback/render.ts
+@@ -13,7 +13,7 @@ import { readiness, readinessBlock, readinessTitle } from "./readiness";
+ import { reviewerBrief } from "./reviewer-brief";
+ import { shareDetails, type ShareContext } from "./share";
+ import { repoLine, testsLine, type PrTests, type RepoLine } from "./status-lines";
+-import { prScore, round1, type FileOutcome, type PrScore } from "./score";
++import { needsAttention, prScore, round1, type FileOutcome, type PrScore } from "./score";
+ 
+ export { testsLine, type PrTests, type RepoLine } from "./status-lines";
+ 
+@@ -64,8 +64,8 @@ export function renderComment(view: PrView): string {
+   if (view.overflow) a.push(`${view.overflow} more over the ${view.files.length}-file limit`);
+   // Lowest score first, so the files that need work lead. Unscored files sort first.
+   // Past this, the table links to the dashboard; GitHub comments are limited to 65,536 characters.
+-  const tmp = [...view.files].sort((x, y) => (x.score ?? -1) - (y.score ?? -1));
+-  const t = [`| File | Grade | vs ${view.baseRef} | Weakest |`, "|---|---|---|---|"];
++  const tmp = [...view.files].sort((x, y) => (x.score ?? -1) - (y.score ?? -1) || x.path.localeCompare(y.path));
++  const t = [`| File | Grade | Lines | vs ${view.baseRef} | Weakest |`, "|---|---|---|---|---|"];
+   for (let i = 0; i < tmp.length; i++) {
+     if (i < 25) {
+       const f = tmp[i]!;
+@@ -83,13 +83,21 @@ export function renderComment(view: PrView): string {
+           const arr = LLM_CRITERIA.map((c) => [c.id, f.criteria![c.id]] as const).sort((x, y) => x[1] - y[1]);
+           w = arr.slice(0, 2).map(([k, n]) => `${CRITERION_NAMES[k].toLowerCase()} ${fmt(n)}`).join(", ");
+         }
+-        t.push(`| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${v} | ${w} |`);
++        t.push(`| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${f.lines} | ${v} | ${w} |`);
+       } else {
+-        t.push(`| \`${f.path}\` | not scored | | ${f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "")} |`);
++        t.push(`| \`${f.path}\` | not scored | ${f.lines} | | ${f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "")} |`);
+       }
+     }
+   }
+-  if (tmp.length > 25) t.push(`| … ${tmp.length - 25} more in [details](${view.detailsUrl}) | | | |`);
++  if (tmp.length > 25) {
++    let k = 0;
++    for (let i = 25; i < tmp.length; i++) {
++      if (tmp[i]!.status === "scored") {
++        if (needsAttention(tmp[i]!)) k++;
++      }
++    }
++    t.push(`| … ${tmp.length - 25} more${k ? ` (${k} need attention)` : ""} in [details](${view.detailsUrl}) | | | | |`);
++  }
+   // The "For reviewers" box: whether the PR is ready (D-119) and the reviewer brief (D-120).
+   const x = readinessBlock(readiness(view.files, view.gate), reviewerBrief(view));
+   const out = [COMMENT_MARKER, `## ${str}`, `${a.join(" · ")} · [details](${view.detailsUrl})`, "", ...x, t.join("\n"), ""];
+@@ -131,8 +139,8 @@ export function renderCheck(view: PrView) {
+   if (g) {
+     out.push(g, "");
+   }
+-  const tmp = [...view.files].sort((x, y) => (x.score ?? -1) - (y.score ?? -1));
+-  const t = [`| File | Grade | vs ${view.baseRef} | Weakest |`, "|---|---|---|---|"];
++  const tmp = [...view.files].sort((x, y) => (x.score ?? -1) - (y.score ?? -1) || x.path.localeCompare(y.path));
++  const t = [`| File | Grade | Lines | vs ${view.baseRef} | Weakest |`, "|---|---|---|---|---|"];
+   for (let i = 0; i < tmp.length; i++) {
+     if (i < 25) {
+       const f = tmp[i]!;
+@@ -150,13 +158,21 @@ export function renderCheck(view: PrView) {
+           const arr = LLM_CRITERIA.map((c) => [c.id, f.criteria![c.id]] as const).sort((x, y) => x[1] - y[1]);
+           w = arr.slice(0, 2).map(([k, n]) => `${CRITERION_NAMES[k].toLowerCase()} ${fmt(n)}`).join(", ");
+         }
+-        t.push(`| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${v} | ${w} |`);
++        t.push(`| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${f.lines} | ${v} | ${w} |`);
+       } else {
+-        t.push(`| \`${f.path}\` | not scored | | ${f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "")} |`);
++        t.push(`| \`${f.path}\` | not scored | ${f.lines} | | ${f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "")} |`);
++      }
++    }
++  }
++  if (tmp.length > 25) {
++    let k = 0;
++    for (let i = 25; i < tmp.length; i++) {
++      if (tmp[i]!.status === "scored") {
++        if (needsAttention(tmp[i]!)) k++;
+       }
+     }
++    t.push(`| … ${tmp.length - 25} more${k ? ` (${k} need attention)` : ""} in [details](${view.detailsUrl}) | | | | |`);
+   }
+-  if (tmp.length > 25) t.push(`| … ${tmp.length - 25} more in [details](${view.detailsUrl}) | | | |`);
+   out.push(t.join("\n"), "", testsLine(view.tests, view.baseRef), "", repoLine(view.repoScore), "");
+   out.push(`<sub>Graded by [MergeGrade](https://mergegrade.dev)${view.publicUrl ? ` · [This repository's grade](${view.publicUrl})` : ""}. ${view.gate?.kind === "result" ? "Required gate: this check passes or fails by .quality.yml." : "Report-only: this check never blocks merging."} Rubric ${RUBRIC_VERSION}: an AI model judges each file on fixed 1-3-5 anchors, cross-checked with ESLint.${view.feedbackUrl ? ` Grade feels off? [Tell us](${view.feedbackUrl}).` : ""}</sub>`);
+   // The check's text: the fix prompt when there is one, then always the loop data, so the

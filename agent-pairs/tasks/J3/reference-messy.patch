@@ -1,0 +1,43 @@
+diff --git a/src/middleware/method-override/index.ts b/src/middleware/method-override/index.ts
+index f08ee3c..ceb0362 100644
+--- a/src/middleware/method-override/index.ts
++++ b/src/middleware/method-override/index.ts
+@@ -88,6 +88,12 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+           return app.fetch(request, c.env, getExecutionCtx(c))
+         }
+       }
++      if (contentType?.startsWith('application/json')) {
++        const r = await js(clonedRequest, newRequest, methodFormName)
++        if (r) {
++          return app.fetch(r, c.env, getExecutionCtx(c))
++        }
++      }
+       // Content-Type is `application/x-www-form-urlencoded`
+       if (contentType?.startsWith('application/x-www-form-urlencoded')) {
+         const params = await parseBody<Record<string, string>>(clonedRequest)
+@@ -135,6 +141,25 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+     await next()
+   }
+ 
++const js = async (a: Request, b: Request, k: string) => {
++  let d: any
++  try {
++    d = await a.json()
++  } catch {
++    return undefined
++  }
++  if (d && typeof d === 'object' && !Array.isArray(d)) {
++    const m = d[k]
++    if (typeof m === 'string' && m) {
++      delete d[k]
++      const h = new Headers(b.headers)
++      h.delete('content-length')
++      return new Request(b, { body: JSON.stringify(d), headers: h, method: m })
++    }
++  }
++  return undefined
++}
++
+ const getExecutionCtx = (c: Context) => {
+   let executionCtx: ExecutionContext | undefined
+   try {

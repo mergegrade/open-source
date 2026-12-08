@@ -1,0 +1,63 @@
+diff --git a/src/metrics/point-rates.ts b/src/metrics/point-rates.ts
+index 8a964d3..66d8af8 100644
+--- a/src/metrics/point-rates.ts
++++ b/src/metrics/point-rates.ts
+@@ -78,6 +78,16 @@ export interface PointRates {
+   reactions: { prs: number; withAny: number; share: number | null; plusOne: number; minusOne: number };
+   /** Answers to "Was this point useful?", overall and by criterion (most answered first). */
+   answers: AnswerShare & { byCriterion: CriterionAnswers[] };
++  /** The same figures per installation, by installation id. */
++  byInstallation: InstallationRates[];
++}
++
++export interface InstallationRates {
++  installationId: number;
++  points: number;
++  rate: number | null;
++  prs: number;
++  notUsefulShare: number | null;
+ }
+ 
+ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+@@ -137,11 +147,30 @@ function answerTotals(rows: readonly AnswerRow[]): PointRates["answers"] {
+   return { ...answerShare(rows), byCriterion };
+ }
+ 
++/** Points, rate, reactions and answers per installation (rows already in the window). */
++function rateByInstallation(points: readonly PointRow[], reactions: readonly ReactionRow[], answers: readonly AnswerRow[]): InstallationRates[] {
++  const ids = [...new Set([...points, ...reactions, ...answers].map((r) => r.installation_id))].sort((a, b) => a - b);
++  return ids.map((installationId) => {
++    const own = points.filter((p) => p.installation_id === installationId);
++    const outcomes = countOutcomes(own);
++    const answered = answerShare(answers.filter((a) => a.installation_id === installationId));
++    return {
++      installationId,
++      points: own.length,
++      rate: percent(outcomes.addressed, changedCount(outcomes)),
++      prs: reactions.filter((r) => r.installation_id === installationId).length,
++      notUsefulShare: answered.share,
++    };
++  });
++}
++
+ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: Week, answers: AnswerRow[] = []): PointRates {
+   const end = Date.parse(week.end);
+   const from = end - WINDOW_DAYS * DAY_MS;
+   const shown = points.filter((p) => inWindow(p.at, from, end));
+   const outcomes = countOutcomes(shown);
++  const read = reactions.filter((r) => inWindow(r.read_at, from, end));
++  const answered = answers.filter((a) => inWindow(a.at, from, end));
+   return {
+     from: isoDay(from),
+     to: week.end,
+@@ -150,7 +179,8 @@ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: W
+     outcomes,
+     rate: percent(outcomes.addressed, changedCount(outcomes)),
+     byCriterion: rateByCriterion(shown),
+-    reactions: reactionTotals(reactions.filter((r) => inWindow(r.read_at, from, end))),
+-    answers: answerTotals(answers.filter((a) => inWindow(a.at, from, end))),
++    reactions: reactionTotals(read),
++    answers: answerTotals(answered),
++    byInstallation: rateByInstallation(shown, read, answered),
+   };
+ }

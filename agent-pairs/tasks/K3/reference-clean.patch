@@ -1,0 +1,47 @@
+diff --git a/src/utils/accept.ts b/src/utils/accept.ts
+index a2a0024..cb4423c 100644
+--- a/src/utils/accept.ts
++++ b/src/utils/accept.ts
+@@ -2,6 +2,8 @@ export interface Accept {
+   type: string
+   params: Record<string, string>
+   q: number
++  /** Parameters after `q` (accept extensions); absent when there are none. */
++  extensions?: Record<string, string>
+ }
+ 
+ const SPACE = 32
+@@ -171,13 +173,21 @@ const parseParam = (header: string, index: number): ParsedParam => {
+   return parseParamValue(header, key, valueStart)
+ }
+ 
+-// Adds each valid param to `params` and returns the index after the last one
+-const parseParams = (header: string, index: number, params: Accept['params']): number => {
++// Adds each valid param to `accept.params`, and those after `q` to `accept.extensions`, and
++// returns the index after the last one
++const parseParams = (header: string, index: number, accept: Accept): number => {
+   let hasNext = true
++  let afterQuality = false
+   while (hasNext && index < header.length) {
+     const param = parseParam(header, index)
+     if (param.key && param.value) {
+-      params[param.key] = param.value
++      accept.params[param.key] = param.value
++      if (afterQuality) {
++        accept.extensions = { ...accept.extensions, [param.key]: param.value }
++      }
++      if (param.key === 'q') {
++        afterQuality = true
++      }
+     }
+     index = param.nextIndex
+     hasNext = param.hasNext
+@@ -205,7 +215,7 @@ const parseAcceptValue = (header: string, index: number): ParsedAcceptValue => {
+     return { nextIndex: skipInvalidAcceptValue(header, typeEnd + 1) }
+   }
+ 
+-  return { nextIndex: parseParams(header, typeEnd + 1, accept.params), accept }
++  return { nextIndex: parseParams(header, typeEnd + 1, accept), accept }
+ }
+ 
+ const parseQuality = (rawQuality?: string): number => {

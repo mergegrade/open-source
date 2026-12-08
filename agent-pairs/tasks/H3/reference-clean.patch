@@ -1,0 +1,49 @@
+diff --git a/src/middleware/cors/index.ts b/src/middleware/cors/index.ts
+index 5a9834e..411247b 100644
+--- a/src/middleware/cors/index.ts
++++ b/src/middleware/cors/index.ts
+@@ -98,6 +98,24 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+     }
+   })(opts.allowMethods)
+ 
++  /** A preflight asking for a method outside the allowed ones (case-insensitive). */
++  const asksForDisallowedMethod = (requested: string | undefined, allowed: string[]) => {
++    if (!requested) {
++      return false
++    }
++    const wanted = requested.toUpperCase()
++    return !allowed.some((method) => method.toUpperCase() === wanted)
++  }
++
++  /** The refusal of such a preflight: 403, no body, no CORS headers but Vary. */
++  const refusePreflight = () => {
++    const headers = new Headers()
++    if (opts.origin !== '*' || opts.credentials) {
++      headers.set('Vary', 'Origin')
++    }
++    return new Response(null, { headers, status: 403, statusText: 'Forbidden' })
++  }
++
+   return async function cors(c, next) {
+     function set(key: string, value: string) {
+       c.res.headers.set(key, value)
+@@ -117,6 +135,11 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+     }
+ 
+     if (c.req.method === 'OPTIONS') {
++      const allowMethods = await findAllowMethods(c.req.header('origin') || '', c)
++      if (asksForDisallowedMethod(c.req.header('Access-Control-Request-Method'), allowMethods)) {
++        return refusePreflight()
++      }
++
+       if (opts.origin !== '*' || opts.credentials) {
+         set('Vary', 'Origin')
+       }
+@@ -125,7 +148,6 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+         set('Access-Control-Max-Age', opts.maxAge.toString())
+       }
+ 
+-      const allowMethods = await findAllowMethods(c.req.header('origin') || '', c)
+       if (allowMethods.length) {
+         set('Access-Control-Allow-Methods', allowMethods.join(','))
+       }

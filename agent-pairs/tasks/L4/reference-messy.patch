@@ -1,0 +1,51 @@
+diff --git a/src/utils/html.ts b/src/utils/html.ts
+index 855fa16..e321dc8 100644
+--- a/src/utils/html.ts
++++ b/src/utils/html.ts
+@@ -126,6 +126,14 @@ export const escapeToBuffer = (str: string, buffer: StringBuffer): void => {
+   buffer[0] += str.substring(lastIndex, index)
+ }
+ 
++const fail = (p: number, e: unknown) => {
++  let m = String(e)
++  if (e instanceof Error) {
++    m = e.message
++  }
++  return new Error('HTML callback failed in phase ' + p + ': ' + m, { cause: e })
++}
++
+ export const resolveCallbackSync = (str: string | HtmlEscapedString): string => {
+   const callbacks = (str as HtmlEscapedString).callbacks as HtmlEscapedCallback[]
+   if (!callbacks?.length) {
+@@ -134,7 +142,13 @@ export const resolveCallbackSync = (str: string | HtmlEscapedString): string =>
+   const buffer: [string] = [str]
+   const context = {}
+ 
+-  callbacks.forEach((c) => c({ phase: HtmlEscapedCallbackPhase.Stringify, buffer, context }))
++  callbacks.forEach((c) => {
++    try {
++      c({ phase: HtmlEscapedCallbackPhase.Stringify, buffer, context })
++    } catch (e) {
++      throw fail(HtmlEscapedCallbackPhase.Stringify, e)
++    }
++  })
+ 
+   return buffer[0]
+ }
+@@ -165,7 +179,15 @@ export const resolveCallback = async (
+     buffer = [str as string]
+   }
+ 
+-  const resStr = Promise.all(callbacks.map((c) => c({ phase, buffer, context }))).then((res) =>
++  const resStr = Promise.all(
++    callbacks.map(async (c) => {
++      try {
++        return await c({ phase, buffer: buffer as [string], context })
++      } catch (e) {
++        throw fail(phase, e)
++      }
++    })
++  ).then((res) =>
+     Promise.all(
+       res
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any

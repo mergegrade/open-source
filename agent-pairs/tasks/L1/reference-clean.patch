@@ -1,0 +1,52 @@
+diff --git a/src/utils/html.ts b/src/utils/html.ts
+index f37df66..e7e21c4 100644
+--- a/src/utils/html.ts
++++ b/src/utils/html.ts
+@@ -48,7 +48,12 @@ export const raw = (value: unknown, callbacks?: HtmlEscapedCallback[]): HtmlEsca
+ // The `escapeToBuffer` implementation is based on code from the MIT licensed `react-dom` package.
+ // https://github.com/facebook/react/blob/main/packages/react-dom-bindings/src/server/escapeTextForBrowser.js
+ 
+-const htmlSpecialCharRe = /[&<>'"]/
++// HTML special characters, and C0 controls other than tab, line feed and carriage return
++// eslint-disable-next-line no-control-regex
++const controlCharRe = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g
++// eslint-disable-next-line no-control-regex
++const htmlSpecialCharRe = /[&<>'"\u0000-\u0008\u000B\u000C\u000E-\u001F]/
++const NUL_REPLACEMENT = '\uFFFD'
+ const htmlEntityByCharCode = new Map<number, string>(
+   Object.entries({
+     '"': '&quot;',
+@@ -59,6 +64,10 @@ const htmlEntityByCharCode = new Map<number, string>(
+   }).map(([char, entity]) => [char.charCodeAt(0), entity])
+ )
+ 
++// NUL becomes U+FFFD; the other invalid controls are dropped
++const cleanControlChars = (str: string): string =>
++  str.replace(controlCharRe, (char) => (char === '\u0000' ? NUL_REPLACEMENT : ''))
++
+ const getCallbacks = (value: unknown): HtmlEscapedCallback[] | undefined =>
+   (value as HtmlEscapedString).callbacks
+ 
+@@ -70,7 +79,7 @@ const collectCallbacks = (value: unknown, target: HtmlEscapedCallback[]): void =
+ 
+ const appendEscapedUnlessSafe = (output: string, value: string, isSafe: boolean): string => {
+   if (isSafe) {
+-    return output + value
++    return output + cleanControlChars(value)
+   }
+   const escapeBuffer: [string] = [output]
+   escapeToBuffer(value, escapeBuffer)
+@@ -116,8 +125,11 @@ export const escapeToBuffer = (str: string, buffer: StringBuffer): void => {
+ 
+   let copiedUpTo = 0
+   for (let i = firstMatchIndex; i < str.length; i++) {
+-    const entity = htmlEntityByCharCode.get(str.charCodeAt(i))
+-    if (!entity) {
++    const code = str.charCodeAt(i)
++    const entity =
++      htmlEntityByCharCode.get(code) ?? (controlCharRe.test(str[i]) ? cleanControlChars(str[i]) : undefined)
++    controlCharRe.lastIndex = 0
++    if (entity === undefined) {
+       continue
+     }
+ 

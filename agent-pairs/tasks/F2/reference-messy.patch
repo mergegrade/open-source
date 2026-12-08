@@ -1,0 +1,45 @@
+diff --git a/src/osv.mjs b/src/osv.mjs
+index c216423..4a2af71 100644
+--- a/src/osv.mjs
++++ b/src/osv.mjs
+@@ -73,10 +73,16 @@ export const DetailUnavailable = Object.freeze({ unavailable: true });
+  */
+ export async function advisoryDetail(id, fetcher) {
+   try {
+-    const r = await fetcher(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`);
++    let r = await fetcher(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`);
+     if (r.ok) {
+       return await r.json();
+     } else {
++      if (r.status === 429 || r.status >= 500) {
++        r = await fetcher(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`);
++        if (r.ok) {
++          return await r.json();
++        }
++      }
+       return DetailUnavailable;
+     }
+   } catch (e) {
+@@ -183,16 +189,20 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+        * @param {typeof fetch} fetcher
+        */
+       const obj = { critical: 0, high: 0, moderate: 0, low: 0 };
++      let u = 0;
+       const ids = [...set].slice(0, 300);
+       for (let i = 0; i < ids.length; i += 8) {
+         const res = await Promise.all(ids.slice(i, i + 8).map((x) => advisoryDetail(x, fetcher)));
+         for (const x of res) {
+           obj[severityOf(x)]++;
++          if (x === DetailUnavailable) {
++            u++;
++          }
+         }
+       }
+-      return { lockfile: str, dependencies: n, scope: val, packages: list.length, advisories: set.size, ...obj };
++      return { lockfile: str, dependencies: n, scope: val, packages: list.length, advisories: set.size, ...obj, unavailable: u };
+     } else {
+-      return { lockfile: str, dependencies: n, scope: val, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0 };
++      return { lockfile: str, dependencies: n, scope: val, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0, unavailable: 0 };
+     }
+   } else {
+     return { lockfile: null, dependencies: n };

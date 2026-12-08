@@ -1,0 +1,50 @@
+diff --git a/packages/element/src/image.ts b/packages/element/src/image.ts
+index 562b489..7ef831c 100644
+--- a/packages/element/src/image.ts
++++ b/packages/element/src/image.ts
+@@ -101,6 +101,19 @@ export const isHTMLSVGElement = (node: Node | null): node is SVGElement => {
+   return node?.nodeName.toLowerCase() === "svg";
+ };
+ 
++const vbSize = (s: string) => {
++  const parts = s.trim().split(/\s*,\s*|\s+/);
++  if (parts.length !== 4) {
++    return null;
++  }
++  for (const p of parts) {
++    if (!/^-?\d+(?:\.\d+)?$/.test(p)) {
++      return null;
++    }
++  }
++  return [Number(parts[2]), Number(parts[3])];
++};
++
+ export const normalizeSVG = (SVGString: string) => {
+   const doc = new DOMParser().parseFromString(SVGString, MIME_TYPES.svg);
+   const svg = doc.querySelector("svg");
+@@ -131,11 +144,20 @@ export const normalizeSVG = (SVGString: string) => {
+       height = height || "50";
+ 
+       if (viewBox) {
+-        const match = viewBox.match(
+-          /\d+ +\d+ +(\d+(?:\.\d+)?) +(\d+(?:\.\d+)?)/,
+-        );
+-        if (match) {
+-          [, width, height] = match;
++        const vb = vbSize(viewBox);
++        if (vb) {
++          const w0 = svg.getAttribute("width");
++          const h0 = svg.getAttribute("height");
++          const okW = w0 && !w0.includes("%") && w0 !== "auto";
++          const okH = h0 && !h0.includes("%") && h0 !== "auto";
++          if (okW && vb[0]) {
++            height = String(Math.round(((Number(w0) * vb[1]) / vb[0]) * 100) / 100);
++          } else if (okH && vb[1]) {
++            width = String(Math.round(((Number(h0) * vb[0]) / vb[1]) * 100) / 100);
++          } else {
++            width = String(vb[0]);
++            height = String(vb[1]);
++          }
+         }
+       }
+ 

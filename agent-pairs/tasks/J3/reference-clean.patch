@@ -1,0 +1,47 @@
+diff --git a/src/middleware/method-override/index.ts b/src/middleware/method-override/index.ts
+index 7a57204..38d8ada 100644
+--- a/src/middleware/method-override/index.ts
++++ b/src/middleware/method-override/index.ts
+@@ -33,6 +33,7 @@ type MethodOverrideOptions = {
+ const DEFAULT_METHOD_FORM_NAME = '_method'
+ const MULTIPART_TYPE = 'multipart/form-data'
+ const URL_ENCODED_TYPE = 'application/x-www-form-urlencoded'
++const JSON_TYPE = 'application/json'
+ 
+ /**
+  * Method Override Middleware for Hono.
+@@ -99,6 +100,34 @@ const fromForm = async (c: Context, formKey: string) => {
+   if (contentType?.startsWith(URL_ENCODED_TYPE)) {
+     return fromUrlEncoded(toRead, toForward, formKey)
+   }
++  // Content-Type is `application/json`
++  if (contentType?.startsWith(JSON_TYPE)) {
++    return fromJson(toRead, toForward, formKey)
++  }
++}
++
++// The body as a plain JSON object, or `undefined` when it is not JSON or not an object
++const readJsonObject = async (request: Request): Promise<Record<string, unknown> | undefined> => {
++  try {
++    const parsed: unknown = await request.json()
++    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
++      ? (parsed as Record<string, unknown>)
++      : undefined
++  } catch {
++    return undefined
++  }
++}
++
++const fromJson = async (toRead: Request, toForward: Request, key: string) => {
++  const data = await readJsonObject(toRead)
++  const method = data?.[key]
++  if (!data || typeof method !== 'string' || !method) {
++    return
++  }
++  delete data[key]
++  const headers = new Headers(toForward.headers)
++  headers.delete('content-length')
++  return new Request(toForward, { body: JSON.stringify(data), headers, method })
+ }
+ 
+ const fromMultipart = async (url: string, toRead: Request, toForward: Request, key: string) => {

@@ -1,0 +1,40 @@
+diff --git a/packages/excalidraw/clients.ts b/packages/excalidraw/clients.ts
+index ca250a0..e721ac7 100644
+--- a/packages/excalidraw/clients.ts
++++ b/packages/excalidraw/clients.ts
+@@ -67,12 +67,30 @@ export const getClientColor = (
+ /**
+  * returns first char, capitalized
+  */
++const HANDLE_PREFIX = "@";
++
++/** A word's first character (a surrogate pair counts as one), skipping a leading "@". */
++const firstCharacter = (word: string) => {
++  const firstCodePoint = (
++    word.startsWith(HANDLE_PREFIX) ? word.slice(HANDLE_PREFIX.length) : word
++  ).codePointAt(0);
++  return firstCodePoint ? String.fromCodePoint(firstCodePoint) : "";
++};
++
++/**
++ * returns up to two initials (first and last word), capitalized
++ */
+ export const getNameInitial = (name?: string | null) => {
+-  // first char can be a surrogate pair, hence using codePointAt
+-  const firstCodePoint = name?.trim()?.codePointAt(0);
+-  return (
+-    firstCodePoint ? String.fromCodePoint(firstCodePoint) : "?"
+-  ).toUpperCase();
++  const initials = (name ?? "")
++    .split(/\s+/)
++    .map(firstCharacter)
++    .filter(Boolean);
++  if (!initials.length) {
++    return "?";
++  }
++  const [first] = initials;
++  const last = initials.length > 1 ? initials[initials.length - 1] : "";
++  return (first + last).toUpperCase();
+ };
+ 
+ const clampToRange = (value: number, max: number) =>

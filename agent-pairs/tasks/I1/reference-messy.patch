@@ -1,0 +1,61 @@
+diff --git a/packages/math/src/point.ts b/packages/math/src/point.ts
+index c58263a..9305cb9 100644
+--- a/packages/math/src/point.ts
++++ b/packages/math/src/point.ts
+@@ -127,7 +127,14 @@ export function pointRotateRads<Point extends GlobalPoint | LocalPoint>(
+   center: Point,
+   angle: Radians,
+ ): Point {
+-  return angle ? (calc(point, center, angle, 0, 1) as Point) : point;
++  if (angle) {
++    const q = Math.round(angle / (Math.PI / 2));
++    if (Math.abs(angle - q * (Math.PI / 2)) <= 1e-9) {
++      return qq(point, center, q) as Point;
++    }
++    return calc(point, center, angle, 0, 1) as Point;
++  }
++  return point;
+ }
+ 
+ /**
+@@ -144,6 +151,12 @@ export function pointRotateDegs<Point extends GlobalPoint | LocalPoint>(
+   angle: Degrees,
+ ): Point {
+   let r = point;
++  if (angle % 90 === 0) {
++    if (angle) {
++      r = qq(point, center, angle / 90) as Point;
++    }
++    return r;
++  }
+   const a = (angle * Math.PI) / 180;
+   if (a) {
+     r = calc(point, center, a, 0, 1) as Point;
+@@ -267,6 +280,27 @@ export const isValidPoint = (point: unknown): point is LocalPoint => {
+   return f;
+ };
+ 
++function qq(a: any, b: any, n: number): any {
++  const t = a[0] - b[0];
++  const u = a[1] - b[1];
++  const k = ((n % 4) + 4) % 4;
++  let x = t;
++  let y = u;
++  if (k === 1) {
++    x = -u;
++    y = t;
++  } else if (k === 2) {
++    x = -t;
++    y = -u;
++  } else if (k === 3) {
++    x = u;
++    y = -t;
++  }
++  x = x + b[0];
++  y = y + b[1];
++  return [x === 0 ? 0 : x, y === 0 ? 0 : y];
++}
++
+ function calc(a: any, b: any, n: number, m: number, k: number): any {
+   if (k !== 1) {
+     if (m !== 1) {

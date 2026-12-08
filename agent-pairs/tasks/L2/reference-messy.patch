@@ -1,0 +1,56 @@
+diff --git a/src/utils/html.ts b/src/utils/html.ts
+index 855fa16..65141b1 100644
+--- a/src/utils/html.ts
++++ b/src/utils/html.ts
+@@ -64,22 +64,24 @@ export const stringBufferToString = async (
+       break
+     }
+ 
+-    let r = resolvedBuffer[i]
+-    if (typeof r === 'object') {
++    let r = resolvedBuffer[i] as unknown
++    if (typeof r === 'object' && r !== null) {
+       callbacks.push(...((r as HtmlEscapedString).callbacks || []))
+     }
+ 
+-    const isEscaped = (r as HtmlEscapedString).isEscaped
+-    r = await (typeof r === 'object' ? (r as HtmlEscapedString).toString() : r)
+-    if (typeof r === 'object') {
++    const isEscaped = (r as HtmlEscapedString | null | undefined)?.isEscaped
++    if (typeof r === 'object' && r !== null && isEscaped) {
++      r = await (r as HtmlEscapedString).toString()
++    }
++    if (typeof r === 'object' && r !== null) {
+       callbacks.push(...((r as HtmlEscapedString).callbacks || []))
+     }
+ 
+-    if ((r as HtmlEscapedString).isEscaped ?? isEscaped) {
++    if ((r as HtmlEscapedString | null | undefined)?.isEscaped ?? isEscaped) {
+       str += r
+     } else {
+       const buf = [str]
+-      escapeToBuffer(r, buf)
++      escapeToBuffer(txt(r), buf)
+       str = buf[0]
+     }
+   }
+@@ -87,6 +89,19 @@ export const stringBufferToString = async (
+   return raw(str, callbacks)
+ }
+ 
++const txt = (v: unknown): string => {
++  if (v === null || v === undefined) {
++    return ''
++  }
++  if (v === true || v === false) {
++    return ''
++  }
++  if (typeof v === 'string') {
++    return v
++  }
++  return String(v)
++}
++
+ export const escapeToBuffer = (str: string, buffer: StringBuffer): void => {
+   const match = str.search(escapeRe)
+   if (match === -1) {

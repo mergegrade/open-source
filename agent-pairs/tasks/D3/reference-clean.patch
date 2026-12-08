@@ -1,0 +1,68 @@
+diff --git a/src/metrics/point-rates.ts b/src/metrics/point-rates.ts
+index 8a964d3..66928bb 100644
+--- a/src/metrics/point-rates.ts
++++ b/src/metrics/point-rates.ts
+@@ -21,6 +21,12 @@ import { percent, type Week } from "./weekly";
+ 
+ const DAY_MS = 86_400_000;
+ const WINDOW_DAYS = 28;
++/** A criterion needs at least this many answers (or changed points) before it is flagged. */
++const MIN_FLAG_COUNT = 5;
++/** "Not useful" above this share is the cue to reword a criterion (Tricorder's threshold). */
++const REWORD_ABOVE = 10;
++/** An addressed rate below this marks a criterion people rarely act on. */
++const LOW_RATE_BELOW = 20;
+ 
+ export interface PointRow {
+   installation_id: number;
+@@ -78,6 +84,8 @@ export interface PointRates {
+   reactions: { prs: number; withAny: number; share: number | null; plusOne: number; minusOne: number };
+   /** Answers to "Was this point useful?", overall and by criterion (most answered first). */
+   answers: AnswerShare & { byCriterion: CriterionAnswers[] };
++  /** Criteria to reword (too often "not useful") and criteria rarely addressed. */
++  attention: { reword: { criterion: string; share: number }[]; lowRate: { criterion: string; rate: number }[] };
+ }
+ 
+ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+@@ -137,11 +145,29 @@ function answerTotals(rows: readonly AnswerRow[]): PointRates["answers"] {
+   return { ...answerShare(rows), byCriterion };
+ }
+ 
++/** Criteria answered often enough whose "not useful" share is over the threshold, highest first. */
++function toReword(byCriterion: readonly CriterionAnswers[]): PointRates["attention"]["reword"] {
++  return byCriterion
++    .filter((c) => c.answers >= MIN_FLAG_COUNT && c.share !== null && c.share > REWORD_ABOVE)
++    .map((c) => ({ criterion: c.criterion, share: c.share as number }))
++    .sort((a, b) => b.share - a.share || a.criterion.localeCompare(b.criterion));
++}
++
++/** Criteria with enough changed points whose addressed rate is under the threshold, lowest first. */
++function rarelyAddressed(byCriterion: readonly CriterionRate[]): PointRates["attention"]["lowRate"] {
++  return byCriterion
++    .filter((c) => c.changed >= MIN_FLAG_COUNT && c.rate !== null && c.rate < LOW_RATE_BELOW)
++    .map((c) => ({ criterion: c.criterion, rate: c.rate as number }))
++    .sort((a, b) => a.rate - b.rate || a.criterion.localeCompare(b.criterion));
++}
++
+ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: Week, answers: AnswerRow[] = []): PointRates {
+   const end = Date.parse(week.end);
+   const from = end - WINDOW_DAYS * DAY_MS;
+   const shown = points.filter((p) => inWindow(p.at, from, end));
+   const outcomes = countOutcomes(shown);
++  const byCriterion = rateByCriterion(shown);
++  const answered = answerTotals(answers.filter((a) => inWindow(a.at, from, end)));
+   return {
+     from: isoDay(from),
+     to: week.end,
+@@ -149,8 +175,9 @@ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: W
+     pending: shown.filter((p) => p.outcome === null).length,
+     outcomes,
+     rate: percent(outcomes.addressed, changedCount(outcomes)),
+-    byCriterion: rateByCriterion(shown),
++    byCriterion,
+     reactions: reactionTotals(reactions.filter((r) => inWindow(r.read_at, from, end))),
+-    answers: answerTotals(answers.filter((a) => inWindow(a.at, from, end))),
++    answers: answered,
++    attention: { reword: toReword(answered.byCriterion), lowRate: rarelyAddressed(byCriterion) },
+   };
+ }

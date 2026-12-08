@@ -1,0 +1,59 @@
+diff --git a/src/analyze.mjs b/src/analyze.mjs
+index 7ca74e1..d6a5ed3 100644
+--- a/src/analyze.mjs
++++ b/src/analyze.mjs
+@@ -80,7 +80,28 @@ async function securityOf(deps, dir, python) {
+   try {
+     return await deps.auditDependencies(dir, python);
+   } catch (err) {
+-    return { error: String(err instanceof Error ? err.message : err).slice(0, 200) };
++    return { error: errorText(err) };
++  }
++}
++
++/** A caught value's message, cut to 200 characters for the snapshot. @param {unknown} err */
++const errorText = (err) => String(err instanceof Error ? err.message : err).slice(0, 200);
++
++/**
++ * One repository fact that may fail: its value, or null with the failure's message recorded
++ * in `errors` under `key`.
++ * @template T
++ * @param {Record<string, string>} errors
++ * @param {string} key
++ * @param {() => Promise<T>} read
++ * @returns {Promise<T | null>}
++ */
++async function guarded(errors, key, read) {
++  try {
++    return await read();
++  } catch (err) {
++    errors[key] = errorText(err);
++    return null;
+   }
+ }
+ 
+@@ -95,17 +116,20 @@ async function securityOf(deps, dir, python) {
+  * @param {string[]} files
+  */
+ async function repositoryFacts(deps, dir, files) {
++  /** @type {Record<string, string>} */
++  const errors = {};
+   const pyFiles = files.filter(isPython).length;
+-  const python = pyFiles > 0 ? await deps.pythonFacts(dir) : null;
+-  const [types, security, tests] = await Promise.all([deps.typeConfig(dir), securityOf(deps, dir, python), deps.testFacts(dir)]);
++  const python = pyFiles > 0 ? await guarded(errors, "python", () => deps.pythonFacts(dir)) : null;
++  const [types, security, tests] = await Promise.all([guarded(errors, "types", () => deps.typeConfig(dir)), securityOf(deps, dir, python), guarded(errors, "tests", () => deps.testFacts(dir))]);
+   return {
+-    tsconfigStrict: types.strict,
+-    checkJs: types.checkJs,
++    tsconfigStrict: types ? types.strict : null,
++    checkJs: types ? types.checkJs : null,
+     tsFiles: files.filter((f) => /\.(ts|tsx)$/.test(f)).length,
+     pyFiles,
+     pyStrict: python ? python.strict : null,
+     security,
+     tests,
++    errors,
+   };
+ }
+ 

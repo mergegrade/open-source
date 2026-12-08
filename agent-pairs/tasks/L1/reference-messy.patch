@@ -1,0 +1,57 @@
+diff --git a/src/utils/html.ts b/src/utils/html.ts
+index 855fa16..7dbd72a 100644
+--- a/src/utils/html.ts
++++ b/src/utils/html.ts
+@@ -48,7 +48,23 @@ export const raw = (value: unknown, callbacks?: HtmlEscapedCallback[]): HtmlEsca
+ // The `escapeToBuffer` implementation is based on code from the MIT licensed `react-dom` package.
+ // https://github.com/facebook/react/blob/main/packages/react-dom-bindings/src/server/escapeTextForBrowser.js
+ 
+-const escapeRe = /[&<>'"]/
++// eslint-disable-next-line no-control-regex
++const escapeRe = /[&<>'"\u0000-\u0008\u000B\u000C\u000E-\u001F]/
++
++const ctl = (s: string) => {
++  let o = ''
++  for (let k = 0; k < s.length; k++) {
++    const c = s.charCodeAt(k)
++    if (c === 0) {
++      o += '\uFFFD'
++    } else if (c < 32 && c !== 9 && c !== 10 && c !== 13) {
++      continue
++    } else {
++      o += s[k]
++    }
++  }
++  return o
++}
+ 
+ export const stringBufferToString = async (
+   buffer: StringBuffer,
+@@ -76,7 +92,7 @@ export const stringBufferToString = async (
+     }
+ 
+     if ((r as HtmlEscapedString).isEscaped ?? isEscaped) {
+-      str += r
++      str += ctl(r as string)
+     } else {
+       const buf = [str]
+       escapeToBuffer(r, buf)
+@@ -115,8 +131,16 @@ export const escapeToBuffer = (str: string, buffer: StringBuffer): void => {
+       case 62: // >
+         escape = '&gt;'
+         break
+-      default:
+-        continue
++      default: {
++        const c = str.charCodeAt(index)
++        if (c === 0) {
++          escape = '\uFFFD'
++        } else if (c < 32 && c !== 9 && c !== 10 && c !== 13) {
++          escape = ''
++        } else {
++          continue
++        }
++      }
+     }
+ 
+     buffer[0] += str.substring(lastIndex, index) + escape

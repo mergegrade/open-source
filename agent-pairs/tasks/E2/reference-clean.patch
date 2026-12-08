@@ -1,0 +1,39 @@
+diff --git a/src/feedback/render.ts b/src/feedback/render.ts
+index 03b007f..3aeacd8 100644
+--- a/src/feedback/render.ts
++++ b/src/feedback/render.ts
+@@ -18,6 +18,8 @@ import { prScore, round1, type FileOutcome, type PrScore } from "./score";
+ export { testsLine, type PrTests, type RepoLine } from "./status-lines";
+ 
+ export const COMMENT_MARKER = "<!-- mergegrade:pr-comment -->";
++/** A score change smaller than this counts as neither better nor worse. */
++const UNCHANGED_BELOW = 0.05;
+ /** Past this, the table links to the dashboard; GitHub comments are limited to 65,536 characters. */
+ const MAX_TABLE_ROWS = 25;
+ 
+@@ -78,9 +80,25 @@ function countsLine(view: PrView, s: PrScore): string {
+   if (s.attention) parts.push(`${s.attention} need${s.attention === 1 ? "s" : ""} attention`);
+   if (s.unscored) parts.push(`${s.unscored} not scored`);
+   if (view.overflow) parts.push(`${view.overflow} more over the ${view.files.length}-file limit`);
++  parts.push(...versusBase(view));
+   return `${parts.join(" · ")} · [details](${view.detailsUrl})`;
+ }
+ 
++/** How many scored files got better or worse than the base, and how many are new; parts with
++ *  nothing to count are left out. */
++function versusBase(view: PrView): string[] {
++  const scored = view.files.filter((f) => f.status === "scored" && f.score != null);
++  const compared = scored.filter((f) => typeof f.base === "number");
++  const diff = (f: FileOutcome) => (f.score as number) - (f.base as number);
++  const better = compared.filter((f) => diff(f) >= UNCHANGED_BELOW).length;
++  const worse = compared.filter((f) => diff(f) <= -UNCHANGED_BELOW).length;
++  const fresh = scored.filter((f) => f.base === null).length;
++  const parts: string[] = [];
++  if (compared.length) parts.push(`${better} better, ${worse} worse than ${view.baseRef}`);
++  if (fresh) parts.push(`${fresh} new`);
++  return parts;
++}
++
+ function fileRow(f: FileOutcome): string {
+   if (f.status !== "scored" || f.score == null) {
+     const why = f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "");

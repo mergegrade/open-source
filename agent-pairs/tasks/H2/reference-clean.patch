@@ -1,0 +1,48 @@
+diff --git a/src/middleware/cors/index.ts b/src/middleware/cors/index.ts
+index 5a9834e..f60b255 100644
+--- a/src/middleware/cors/index.ts
++++ b/src/middleware/cors/index.ts
+@@ -15,7 +15,7 @@ type CORSOptions = {
+         c: Context
+       ) => Promise<string | undefined | null> | string | undefined | null)
+   allowMethods?: string[] | ((origin: string, c: Context) => Promise<string[]> | string[])
+-  allowHeaders?: string[]
++  allowHeaders?: string[] | ((origin: string, c: Context) => Promise<string[]> | string[])
+   maxAge?: number
+   credentials?: boolean
+   exposeHeaders?: string[]
+@@ -29,7 +29,7 @@ type CORSOptions = {
+  * @param {CORSOptions} [options] - The options for the CORS middleware.
+  * @param {string | string[] | ((origin: string, c: Context) => Promise<string | undefined | null> | string | undefined | null)} [options.origin='*'] - The value of "Access-Control-Allow-Origin" CORS header.
+  * @param {string[] | ((origin: string, c: Context) => Promise<string[]> | string[])} [options.allowMethods=['GET', 'HEAD', 'PUT', 'POST', 'DELETE', 'PATCH']] - The value of "Access-Control-Allow-Methods" CORS header.
+- * @param {string[]} [options.allowHeaders=[]] - The value of "Access-Control-Allow-Headers" CORS header.
++ * @param {string[] | ((origin: string, c: Context) => Promise<string[]> | string[])} [options.allowHeaders=[]] - The value of "Access-Control-Allow-Headers" CORS header; empty echoes the preflight's requested headers.
+  * @param {number} [options.maxAge] - The value of "Access-Control-Max-Age" CORS header.
+  * @param {boolean} [options.credentials] - The value of "Access-Control-Allow-Credentials" CORS header.
+  * @param {string[]} [options.exposeHeaders=[]] - The value of "Access-Control-Expose-Headers" CORS header.
+@@ -98,6 +98,16 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+     }
+   })(opts.allowMethods)
+ 
++  const findAllowHeaders = ((optsAllowHeaders) => {
++    if (typeof optsAllowHeaders === 'function') {
++      return optsAllowHeaders
++    } else if (Array.isArray(optsAllowHeaders)) {
++      return () => optsAllowHeaders
++    } else {
++      return () => []
++    }
++  })(opts.allowHeaders)
++
+   return async function cors(c, next) {
+     function set(key: string, value: string) {
+       c.res.headers.set(key, value)
+@@ -130,7 +140,7 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+         set('Access-Control-Allow-Methods', allowMethods.join(','))
+       }
+ 
+-      let headers = opts.allowHeaders
++      let headers = await findAllowHeaders(c.req.header('origin') || '', c)
+       if (!headers?.length) {
+         const requestHeaders = c.req.header('Access-Control-Request-Headers')
+         if (requestHeaders) {

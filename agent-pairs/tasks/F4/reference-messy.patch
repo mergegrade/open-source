@@ -1,0 +1,68 @@
+diff --git a/src/osv.mjs b/src/osv.mjs
+index c216423..270ec5e 100644
+--- a/src/osv.mjs
++++ b/src/osv.mjs
+@@ -112,6 +112,27 @@ async function getStuff(dir, python) {
+   return arr;
+ }
+ 
++/**
++ * @param {Locked[]} all
++ */
++function dd(all) {
++  const tmp = new Set();
++  let c = 0;
++  const out = [];
++  for (const x of all) {
++    const k = `${x.ecosystem}:${x.name}@${x.version}`;
++    if (!tmp.has(k)) {
++      tmp.add(k);
++      if (out.length < 5000) {
++        out.push(x);
++      } else {
++        c++;
++      }
++    }
++  }
++  return { list: out, c };
++}
++
+ /**
+  * The audit a snapshot records: the lockfiles found, how many unique packages were looked up,
+  * and their advisories by severity.
+@@ -128,11 +149,7 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+     // "package-lock.json + uv.lock" for a repository with both.
+     const str = arr.map((x) => x.lockfile).join(" + ");
+     const val = arr.some((x) => x.scope === "all") ? "all" : "production";
+-    const tmp = new Set();
+-    const list = arr
+-      .flatMap((x) => x.packages)
+-      .filter((x) => !tmp.has(`${x.ecosystem}:${x.name}@${x.version}`) && tmp.add(`${x.ecosystem}:${x.name}@${x.version}`))
+-      .slice(0, 5000);
++    const { list, c } = dd(arr.flatMap((x) => x.packages));
+     // A production-scoped lockfile with no runtime dependencies has nothing to look up.
+     if (n || val !== "production") {
+       /*
+@@ -184,15 +201,20 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+        */
+       const obj = { critical: 0, high: 0, moderate: 0, low: 0 };
+       const ids = [...set].slice(0, 300);
++      let d = 0;
++      if (set.size > 300) {
++        d = set.size - 300;
++        obj.moderate += d;
++      }
+       for (let i = 0; i < ids.length; i += 8) {
+         const res = await Promise.all(ids.slice(i, i + 8).map((x) => advisoryDetail(x, fetcher)));
+         for (const x of res) {
+           obj[severityOf(x)]++;
+         }
+       }
+-      return { lockfile: str, dependencies: n, scope: val, packages: list.length, advisories: set.size, ...obj };
++      return { lockfile: str, dependencies: n, scope: val, packages: list.length, advisories: set.size, ...obj, truncated: { packages: c, advisories: d } };
+     } else {
+-      return { lockfile: str, dependencies: n, scope: val, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0 };
++      return { lockfile: str, dependencies: n, scope: val, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0, truncated: { packages: 0, advisories: 0 } };
+     }
+   } else {
+     return { lockfile: null, dependencies: n };

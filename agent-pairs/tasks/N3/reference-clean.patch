@@ -1,0 +1,33 @@
+diff --git a/packages/excalidraw/components/Stats/utils.ts b/packages/excalidraw/components/Stats/utils.ts
+index 1061c58..74a37ba 100644
+--- a/packages/excalidraw/components/Stats/utils.ts
++++ b/packages/excalidraw/components/Stats/utils.ts
+@@ -34,12 +34,25 @@ export type StatsInputProperty =
+ export const SMALLEST_DELTA = 0.01;
+ export const STEP_SIZE = 10;
+ 
++/** Elements whose angle the stats panel must not change: frames and elbow arrows. */
++const hasFixedAngle = (element: ExcalidrawElement) =>
++  isFrameLikeElement(element) ||
++  (element.type === "arrow" && "elbowed" in element && element.elbowed === true);
++
+ export const isPropertyEditable = (
+   element: ExcalidrawElement,
+-  property: keyof ExcalidrawElement,
++  property: keyof ExcalidrawElement | "fontSize",
+ ) => {
+-  const isFrameAngle = property === "angle" && isFrameLikeElement(element);
+-  return !isFrameAngle;
++  if (element.locked) {
++    return false;
++  }
++  if (property === "angle") {
++    return !hasFixedAngle(element);
++  }
++  if (property === "fontSize") {
++    return element.type === "text";
++  }
++  return true;
+ };
+ 
+ export const getStepSizedValue = (value: number, stepSize: number) => {

@@ -1,0 +1,40 @@
+diff --git a/packages/excalidraw/clients.ts b/packages/excalidraw/clients.ts
+index ca250a0..d72d2b7 100644
+--- a/packages/excalidraw/clients.ts
++++ b/packages/excalidraw/clients.ts
+@@ -166,6 +166,19 @@ const drawSpeakingBars = (
+   });
+ };
+ 
++const MAX_LABEL_LENGTH = 20;
++const LABEL_ELLIPSIS = "…";
++
++/** The label drawn for a name: trimmed, and cut with an ellipsis past MAX_LABEL_LENGTH
++ *  characters (a surrogate pair counts as one). Empty for a blank name. */
++const labelFor = (username: string) => {
++  const characters = Array.from(username.trim());
++  if (characters.length <= MAX_LABEL_LENGTH) {
++    return characters.join("");
++  }
++  return characters.slice(0, MAX_LABEL_LENGTH - 1).join("") + LABEL_ELLIPSIS;
++};
++
+ const drawUsername = (
+   { context, x, y }: Cursor,
+   username: string,
+@@ -268,10 +281,12 @@ const renderRemoteCursor = (
+   // Arrow
+   drawArrow(cursor, background, isInactive);
+ 
+-  const username = renderConfig.remotePointerUsernames.get(socketId) || "";
++  const label = labelFor(
++    renderConfig.remotePointerUsernames.get(socketId) || "",
++  );
+ 
+-  if (!isOutOfBounds && username) {
+-    drawUsername(cursor, username, background, speakingColor);
++  if (!isOutOfBounds && label) {
++    drawUsername(cursor, label, background, speakingColor);
+   }
+ 
+   context.restore();

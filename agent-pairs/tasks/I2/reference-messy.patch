@@ -1,0 +1,56 @@
+diff --git a/packages/math/src/point.ts b/packages/math/src/point.ts
+index c58263a..5bf1974 100644
+--- a/packages/math/src/point.ts
++++ b/packages/math/src/point.ts
+@@ -32,9 +32,17 @@ export function pointFrom<Point extends GlobalPoint | LocalPoint>(
+   xOrCoords: number | { x: number; y: number },
+   y?: number,
+ ): Point {
+-  return typeof xOrCoords !== "object"
+-    ? ([xOrCoords, y!] as Point)
+-    : ([xOrCoords.x, xOrCoords.y] as Point);
++  if (typeof xOrCoords === "object") {
++    if (typeof xOrCoords.x !== "number" || !Number.isFinite(xOrCoords.x)) {
++      throw new TypeError(`bad x: ${String(xOrCoords.x)}`);
++    } else {
++      if (typeof xOrCoords.y !== "number" || !Number.isFinite(xOrCoords.y)) {
++        throw new TypeError(`bad y: ${String(xOrCoords.y)}`);
++      }
++    }
++    return [xOrCoords.x, xOrCoords.y] as Point;
++  }
++  return [xOrCoords, y!] as Point;
+ }
+ 
+ /**
+@@ -46,9 +54,16 @@ export function pointFrom<Point extends GlobalPoint | LocalPoint>(
+ export function pointFromArray<Point extends GlobalPoint | LocalPoint>(
+   numberArray: number[],
+ ): Point | undefined {
+-  return numberArray.length !== 2
+-    ? undefined
+-    : ([numberArray[0], numberArray[1]] as Point);
++  if (numberArray.length !== 2) {
++    return undefined;
++  }
++  if (typeof numberArray[0] !== "number" || !Number.isFinite(numberArray[0])) {
++    return undefined;
++  }
++  if (typeof numberArray[1] !== "number" || !Number.isFinite(numberArray[1])) {
++    return undefined;
++  }
++  return [numberArray[0], numberArray[1]] as Point;
+ }
+ 
+ /**
+@@ -85,8 +100,8 @@ export function pointFromVector<P extends GlobalPoint | LocalPoint>(
+ export function isPoint(p: unknown): p is LocalPoint | GlobalPoint {
+   let f = false;
+   if (Array.isArray(p) && p.length === 2) {
+-    if (typeof p[0] === "number" && !isNaN(p[0])) {
+-      if (typeof p[1] === "number" && !isNaN(p[1])) {
++    if (typeof p[0] === "number" && Number.isFinite(p[0])) {
++      if (typeof p[1] === "number" && Number.isFinite(p[1])) {
+         f = true;
+       }
+     }

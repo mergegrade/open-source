@@ -1,0 +1,61 @@
+diff --git a/packages/element/src/image.ts b/packages/element/src/image.ts
+index 153493f..6d29b0a 100644
+--- a/packages/element/src/image.ts
++++ b/packages/element/src/image.ts
+@@ -20,7 +20,11 @@ import type {
+ 
+ const SVG_TAG_NAME = "svg";
+ const DEFAULT_SVG_DIMENSION = "50";
+-const VIEW_BOX_SIZE_REGEX = /\d+ +\d+ +(\d+(?:\.\d+)?) +(\d+(?:\.\d+)?)/;
++const VIEW_BOX_NUMBER = "(-?\\d+(?:\\.\\d+)?)";
++const VIEW_BOX_SEPARATOR = "(?:\\s*,\\s*|\\s+)";
++const VIEW_BOX_REGEX = new RegExp(
++  `^\\s*${[VIEW_BOX_NUMBER, VIEW_BOX_NUMBER, VIEW_BOX_NUMBER, VIEW_BOX_NUMBER].join(VIEW_BOX_SEPARATOR)}\\s*$`,
++);
+ 
+ export const loadHTMLImageElement = (dataURL: DataURL) => {
+   return new Promise<HTMLImageElement>((resolve, reject) => {
+@@ -126,6 +130,15 @@ const getAbsoluteDimension = (svg: SVGElement, name: "width" | "height") => {
+   return value;
+ };
+ 
++/** The viewBox's width and height, or null when it does not hold four numbers. */
++const parseViewBoxSize = (viewBox: string | null) => {
++  const match = viewBox?.match(VIEW_BOX_REGEX);
++  return match ? { width: Number(match[3]), height: Number(match[4]) } : null;
++};
++
++/** A length as an attribute value: two decimals at most, no trailing zeros. */
++const formatLength = (value: number) => String(Math.round(value * 100) / 100);
++
+ const ensureDimensions = (svg: SVGElement, viewBox: string | null) => {
+   const width = getAbsoluteDimension(svg, "width");
+   const height = getAbsoluteDimension(svg, "height");
+@@ -134,13 +147,20 @@ const ensureDimensions = (svg: SVGElement, viewBox: string | null) => {
+     return { width, height };
+   }
+ 
+-  const viewBoxMatch = viewBox?.match(VIEW_BOX_SIZE_REGEX);
+-  const dimensions = viewBoxMatch
+-    ? { width: viewBoxMatch[1], height: viewBoxMatch[2] }
+-    : {
+-        width: width || DEFAULT_SVG_DIMENSION,
+-        height: height || DEFAULT_SVG_DIMENSION,
+-      };
++  const size = parseViewBoxSize(viewBox);
++  let dimensions;
++  if (size && width && size.width) {
++    dimensions = { width, height: formatLength((Number(width) * size.height) / size.width) };
++  } else if (size && height && size.height) {
++    dimensions = { width: formatLength((Number(height) * size.width) / size.height), height };
++  } else if (size) {
++    dimensions = { width: String(size.width), height: String(size.height) };
++  } else {
++    dimensions = {
++      width: width || DEFAULT_SVG_DIMENSION,
++      height: height || DEFAULT_SVG_DIMENSION,
++    };
++  }
+ 
+   svg.setAttribute("width", dimensions.width);
+   svg.setAttribute("height", dimensions.height);

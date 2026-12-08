@@ -1,0 +1,48 @@
+diff --git a/src/middleware/method-override/index.ts b/src/middleware/method-override/index.ts
+index 7a57204..20a7019 100644
+--- a/src/middleware/method-override/index.ts
++++ b/src/middleware/method-override/index.ts
+@@ -33,6 +33,11 @@ type MethodOverrideOptions = {
+ const DEFAULT_METHOD_FORM_NAME = '_method'
+ const MULTIPART_TYPE = 'multipart/form-data'
+ const URL_ENCODED_TYPE = 'application/x-www-form-urlencoded'
++// Only form submissions (POST) are overridden; the forwarded request says so in this header
++const OVERRIDABLE_ORIGINAL_METHOD = 'POST'
++const ORIGINAL_METHOD_HEADER = 'X-Original-Method'
++const OVERRIDE_SOURCE_HEADER = 'X-Override-Source'
++type OverrideSource = 'form' | 'header' | 'query'
+ 
+ /**
+  * Method Override Middleware for Hono.
+@@ -61,13 +66,14 @@ const URL_ENCODED_TYPE = 'application/x-www-form-urlencoded'
+  */
+ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandler =>
+   async function methodOverride(c, next) {
+-    if (c.req.method === 'GET') {
++    if (c.req.method !== OVERRIDABLE_ORIGINAL_METHOD) {
+       return await next()
+     }
+     const app = options.app
++    const source: OverrideSource = options.header ? 'header' : options.query ? 'query' : 'form'
+     const request = await buildOverriddenRequest(c, options)
+     if (request) {
+-      return app.fetch(request, c.env, getExecutionCtx(c))
++      return app.fetch(markOriginal(request, source), c.env, getExecutionCtx(c))
+     }
+     await next()
+   }
+@@ -146,6 +152,14 @@ const fromQuery = (c: Context, queryName: string) => {
+   return new Request(url.toString(), { body, headers, method })
+ }
+ 
++// The forwarded request with headers naming the method it was sent with and the override's source
++const markOriginal = (request: Request, source: OverrideSource): Request => {
++  const headers = new Headers(request.headers)
++  headers.set(ORIGINAL_METHOD_HEADER, OVERRIDABLE_ORIGINAL_METHOD)
++  headers.set(OVERRIDE_SOURCE_HEADER, source)
++  return new Request(request, { headers })
++}
++
+ const getExecutionCtx = (c: Context) => {
+   let executionCtx: ExecutionContext | undefined
+   try {

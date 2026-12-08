@@ -1,0 +1,45 @@
+diff --git a/src/middleware/cors/index.ts b/src/middleware/cors/index.ts
+index 5a9834e..dca9222 100644
+--- a/src/middleware/cors/index.ts
++++ b/src/middleware/cors/index.ts
+@@ -21,6 +21,23 @@ type CORSOptions = {
+   exposeHeaders?: string[]
+ }
+ 
++/** Characters a pattern matches literally; `*` is the only wildcard. */
++const escapeRegExp = (text: string) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
++
++/**
++ * A matcher for one configured origin. A `*` stands for one or more subdomain labels, so
++ * `https://*.example.com` matches `https://a.example.com` and `https://a.b.example.com`.
++ */
++const originMatcher = (pattern: string): ((origin: string) => boolean) => {
++  if (!pattern.includes('*')) {
++    return (origin) => origin === pattern
++  }
++  const label = '[a-z0-9-]+'
++  const source = pattern.split('*').map(escapeRegExp).join(`${label}(?:\\.${label})*`)
++  const regExp = new RegExp(`^${source}$`, 'i')
++  return (origin) => regExp.test(origin)
++}
++
+ /**
+  * CORS Middleware for Hono.
+  *
+@@ -79,12 +96,14 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+         }
+         return () => optsOrigin
+       } else {
+-        return (origin: string) => (optsOrigin === origin ? origin : null)
++        const matches = originMatcher(optsOrigin)
++        return (origin: string) => (matches(origin) ? origin : null)
+       }
+     } else if (typeof optsOrigin === 'function') {
+       return optsOrigin
+     } else {
+-      return (origin: string) => (optsOrigin.includes(origin) ? origin : null)
++      const matchers = optsOrigin.map(originMatcher)
++      return (origin: string) => (matchers.some((matches) => matches(origin)) ? origin : null)
+     }
+   })(opts.origin)
+ 

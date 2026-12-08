@@ -1,0 +1,51 @@
+diff --git a/src/analyze.mjs b/src/analyze.mjs
+index 71365cf..7f7ac86 100644
+--- a/src/analyze.mjs
++++ b/src/analyze.mjs
+@@ -67,6 +67,25 @@ export const defaultDeps = {
+   removeDir: (dir) => rm(dir, { recursive: true, force: true }),
+ };
+ 
++/**
++ * @param {any[]} p
++ * @returns {string[]}
++ */
++function chk(p) {
++  /** @type {string[]} */
++  const out = [];
++  for (const x of p) {
++    if (typeof x !== "string" || x === "" || x.startsWith("/") || x.split("/").includes("..")) {
++      throw new AnalyzeInputError(`bad pr path: ${JSON.stringify(x)}`);
++    }
++    if (!out.includes(x)) out.push(x);
++  }
++  if (out.length > 1000) {
++    throw new AnalyzeInputError(`too many pr paths: ${out.length} (max 1000)`);
++  }
++  return out;
++}
++
+ /**
+  * Metrics for an existing checkout directory.
+  * @param {string} dir
+@@ -77,7 +96,7 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+   let arr;
+   if (mode === "pr") {
+     if (Array.isArray(paths)) {
+-      arr = await deps.existingSourceFiles(dir, paths ?? []);
++      arr = await deps.existingSourceFiles(dir, chk(paths ?? []));
+     } else {
+       throw new AnalyzeInputError("pr mode needs paths");
+     }
+@@ -172,6 +191,11 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+  * @param {AnalyzerDeps} [deps]
+  */
+ export async function analyze({ repoUrl, sha, token, mode = "snapshot", paths }, deps = defaultDeps) {
++  if (mode === "pr") {
++    if (Array.isArray(paths)) {
++      paths = chk(paths);
++    }
++  }
+   const t = performance.now();
+   const d = await deps.checkout({ repoUrl, sha, token, paths: mode === "pr" ? paths : undefined });
+   try {

@@ -1,0 +1,48 @@
+diff --git a/src/utils/accept.ts b/src/utils/accept.ts
+index 87f98e3..faf39be 100644
+--- a/src/utils/accept.ts
++++ b/src/utils/accept.ts
+@@ -156,6 +156,22 @@ const getNextParam = (
+   ]
+ }
+ 
++const okType = (t: string): boolean => {
++  let n = 0
++  for (let k = 0; k < t.length; k++) {
++    if (isWhitespace(t.charCodeAt(k))) {
++      return false
++    }
++    if (t[k] === '/') {
++      n++
++      if (n > 1 || k === 0 || k === t.length - 1) {
++        return false
++      }
++    }
++  }
++  return true
++}
++
+ const getNextAcceptValue = (
+   acceptHeader: string,
+   startIndex: number
+@@ -175,9 +191,9 @@ const getNextAcceptValue = (
+       i++
+       if (char === 44) {
+         // ',' => end of value
+-        return [i, accept.type ? accept : undefined]
++        return [i, accept.type && okType(accept.type) ? accept : undefined]
+       }
+-      if (!accept.type) {
++      if (!accept.type || !okType(accept.type)) {
+         return [skipInvalidAcceptValue(acceptHeader, i), undefined]
+       }
+       break // parse params
+@@ -189,7 +205,7 @@ const getNextAcceptValue = (
+       startIndex,
+       ignoreTrailingWhitespace(acceptHeader, acceptHeader.length)
+     )
+-    return [acceptHeader.length, accept.type ? accept : undefined]
++    return [acceptHeader.length, accept.type && okType(accept.type) ? accept : undefined]
+   }
+ 
+   let param: string | undefined

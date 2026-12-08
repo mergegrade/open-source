@@ -1,0 +1,46 @@
+diff --git a/packages/excalidraw/clients.ts b/packages/excalidraw/clients.ts
+index ca250a0..c75d8c2 100644
+--- a/packages/excalidraw/clients.ts
++++ b/packages/excalidraw/clients.ts
+@@ -51,17 +51,30 @@ function hashToInteger(id: string) {
+   return hash;
+ }
+ 
++const LIGHT_THEME_LIGHTNESS = 83;
++const DARK_THEME_LIGHTNESS = 35;
++/** Hues too close to the speaking colour, and how far they are moved. */
++const SPEAKING_GREEN_HUES = { from: 100, to: 140 };
++const SPEAKING_GREEN_SHIFT = 60;
++
++const awayFromSpeakingGreen = (hue: number) =>
++  hue >= SPEAKING_GREEN_HUES.from && hue <= SPEAKING_GREEN_HUES.to
++    ? (hue + SPEAKING_GREEN_SHIFT) % 360
++    : hue;
++
+ export const getClientColor = (
+   socketId: SocketId,
+   collaborator: Collaborator | undefined,
++  theme: string = THEME.LIGHT,
+ ) => {
+   // to get more even distribution in case `id` is not uniformly distributed to
+   // begin with, we hash it
+   const hash = Math.abs(hashToInteger(collaborator?.id || socketId));
+   // we want to get a multiple of 10 number in the range of 0-360 (in other
+   // words a hue value of step size 10). There are 37 such values including 0.
+-  const hue = (hash % 37) * 10;
+-  return `hsl(${hue}, 100%, 83%)`;
++  const hue = awayFromSpeakingGreen((hash % 37) * 10);
++  const lightness = theme === THEME.DARK ? DARK_THEME_LIGHTNESS : LIGHT_THEME_LIGHTNESS;
++  return `hsl(${hue}, 100%, ${lightness}%)`;
+ };
+ 
+ /**
+@@ -230,7 +243,7 @@ const renderRemoteCursor = (
+   const x = clampToRange(viewportX, maxX);
+   const y = clampToRange(viewportY, maxY);
+   const cursor: Cursor = { context, x, y };
+-  const background = getClientColor(socketId, collaborator);
++  const background = getClientColor(socketId, collaborator, appState.theme);
+ 
+   context.save();
+   setPaintColor(context, background);

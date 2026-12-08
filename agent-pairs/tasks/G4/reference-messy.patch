@@ -1,0 +1,58 @@
+diff --git a/src/analyze.mjs b/src/analyze.mjs
+index 71365cf..105020a 100644
+--- a/src/analyze.mjs
++++ b/src/analyze.mjs
+@@ -166,6 +166,25 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+   return { mode, version: METRICS_VERSION, ...data, duplication: d, repo: info, perFile: res, timings: obj };
+ }
+ 
++/**
++ * @param {AnalyzerDeps} deps
++ * @param {any} o
++ */
++async function co(deps, o) {
++  let n = 1;
++  let d;
++  try {
++    d = await deps.checkout(o);
++  } catch (e) {
++    if (e instanceof AnalyzeInputError) {
++      throw e;
++    }
++    n = 2;
++    d = await deps.checkout(o);
++  }
++  return [d, n];
++}
++
+ /**
+  * Analyzes one commit. The checkout is always deleted, on success or failure.
+  * @param {{ repoUrl: string, sha?: string, token?: string, mode?: Mode, paths?: string[] }} target
+@@ -173,12 +192,22 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+  */
+ export async function analyze({ repoUrl, sha, token, mode = "snapshot", paths }, deps = defaultDeps) {
+   const t = performance.now();
+-  const d = await deps.checkout({ repoUrl, sha, token, paths: mode === "pr" ? paths : undefined });
++  const [d, n] = await co(deps, { repoUrl, sha, token, paths: mode === "pr" ? paths : undefined });
++  let out;
+   try {
+     const x = Math.round(performance.now() - t);
+-    const r = await analyzeDir(d, { mode, paths }, deps);
+-    return { ...r, timings: { checkoutMs: x, ...r.timings, totalMs: Math.round(performance.now() - t) }, peakRssMiB: Math.round(process.resourceUsage().maxRSS / 1024) };
+-  } finally {
+-    await deps.removeDir(d);
++    const r = await analyzeDir(/** @type {string} */ (d), { mode, paths }, deps);
++    out = { ...r, timings: { checkoutMs: x, checkoutAttempts: n, ...r.timings, totalMs: Math.round(performance.now() - t) }, peakRssMiB: Math.round(process.resourceUsage().maxRSS / 1024) };
++  } catch (e) {
++    try {
++      await deps.removeDir(/** @type {string} */ (d));
++    } catch {}
++    throw e;
++  }
++  try {
++    await deps.removeDir(/** @type {string} */ (d));
++  } catch (e) {
++    return { ...out, cleanupError: String(e instanceof Error ? e.message : e).slice(0, 200) };
+   }
++  return out;
+ }

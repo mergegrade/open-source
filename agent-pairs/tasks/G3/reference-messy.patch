@@ -1,0 +1,60 @@
+diff --git a/src/analyze.mjs b/src/analyze.mjs
+index 71365cf..611ea4a 100644
+--- a/src/analyze.mjs
++++ b/src/analyze.mjs
+@@ -67,6 +67,29 @@ export const defaultDeps = {
+   removeDir: (dir) => rm(dir, { recursive: true, force: true }),
+ };
+ 
++/**
++ * @param {string[]} arr
++ */
++function langs(arr) {
++  const o = { typescript: 0, javascript: 0, python: 0, other: 0 };
++  for (const x of arr) {
++    if (/\.(ts|tsx|mts|cts)$/.test(x)) {
++      o.typescript++;
++    } else {
++      if (/\.(js|jsx|mjs|cjs)$/.test(x)) {
++        o.javascript++;
++      } else {
++        if (/\.(py|pyi)$/.test(x)) {
++          o.python++;
++        } else {
++          o.other++;
++        }
++      }
++    }
++  }
++  return o;
++}
++
+ /**
+  * Metrics for an existing checkout directory.
+  * @param {string} dir
+@@ -148,7 +171,7 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+     ]);
+     let n2 = 0;
+     for (const x of arr) {
+-      if (/\.(ts|tsx)$/.test(x)) {
++      if (/\.(ts|tsx|mts|cts)$/.test(x)) {
+         n2++;
+       }
+     }
+@@ -156,6 +179,7 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+       tsconfigStrict: a.strict,
+       checkJs: a.checkJs,
+       tsFiles: n2,
++      jsFiles: langs(arr).javascript,
+       pyFiles: n,
+       pyStrict: tmp ? tmp.strict : null,
+       security: b,
+@@ -163,7 +187,7 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+     };
+     obj.repoMs = Math.round(performance.now() - t);
+   }
+-  return { mode, version: METRICS_VERSION, ...data, duplication: d, repo: info, perFile: res, timings: obj };
++  return { mode, version: METRICS_VERSION, ...data, languages: langs(arr), duplication: d, repo: info, perFile: res, timings: obj };
+ }
+ 
+ /**

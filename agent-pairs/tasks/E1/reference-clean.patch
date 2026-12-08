@@ -1,0 +1,48 @@
+diff --git a/src/feedback/render.ts b/src/feedback/render.ts
+index 03b007f..29a1f76 100644
+--- a/src/feedback/render.ts
++++ b/src/feedback/render.ts
+@@ -13,7 +13,7 @@ import { readiness, readinessBlock, readinessTitle, type Readiness } from "./rea
+ import { reviewerBrief } from "./reviewer-brief";
+ import { shareDetails, type ShareContext } from "./share";
+ import { repoLine, testsLine, type PrTests, type RepoLine } from "./status-lines";
+-import { prScore, round1, type FileOutcome, type PrScore } from "./score";
++import { needsAttention, prScore, round1, type FileOutcome, type PrScore } from "./score";
+ 
+ export { testsLine, type PrTests, type RepoLine } from "./status-lines";
+ 
+@@ -84,20 +84,28 @@ function countsLine(view: PrView, s: PrScore): string {
+ function fileRow(f: FileOutcome): string {
+   if (f.status !== "scored" || f.score == null) {
+     const why = f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "");
+-    return `| \`${f.path}\` | not scored | | ${why} |`;
++    return `| \`${f.path}\` | not scored | ${f.lines} | | ${why} |`;
+   }
+   const vs = f.base === null ? "new" : typeof f.base === "number" ? signed(round1(f.score - f.base)) : "";
+-  return `| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${vs} | ${weakest(f)} |`;
++  return `| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${f.lines} | ${vs} | ${weakest(f)} |`;
+ }
+ 
+-/** Lowest score first, so the files that need work lead. Unscored files sort first. */
++/** Lowest score first, so the files that need work lead; equal scores by path. Unscored files
++ *  sort first. */
+ function fileTable(view: PrView): string {
+-  const rows = [...view.files].sort((a, b) => (a.score ?? -1) - (b.score ?? -1));
+-  const lines = [`| File | Grade | vs ${view.baseRef} | Weakest |`, "|---|---|---|---|", ...rows.slice(0, MAX_TABLE_ROWS).map(fileRow)];
+-  if (rows.length > MAX_TABLE_ROWS) lines.push(`| … ${rows.length - MAX_TABLE_ROWS} more in [details](${view.detailsUrl}) | | | |`);
++  const rows = [...view.files].sort((a, b) => (a.score ?? -1) - (b.score ?? -1) || a.path.localeCompare(b.path));
++  const lines = [`| File | Grade | Lines | vs ${view.baseRef} | Weakest |`, "|---|---|---|---|---|", ...rows.slice(0, MAX_TABLE_ROWS).map(fileRow)];
++  if (rows.length > MAX_TABLE_ROWS) lines.push(overflowRow(rows.slice(MAX_TABLE_ROWS), view.detailsUrl));
+   return lines.join("\n");
+ }
+ 
++/** The row that stands for the files past MAX_TABLE_ROWS, with how many of them need attention. */
++function overflowRow(hidden: readonly FileOutcome[], detailsUrl: string): string {
++  const attention = hidden.filter((f) => f.status === "scored" && needsAttention(f)).length;
++  const note = attention ? ` (${attention} need attention)` : "";
++  return `| … ${hidden.length} more${note} in [details](${detailsUrl}) | | | | |`;
++}
++
+ /** The PR's fix prompt, the same in the comment and the check: files that need attention,
+  *  plus those a required gate blocks (D-101). Report-only and paid-only gates block nothing,
+  *  so they add no files. */

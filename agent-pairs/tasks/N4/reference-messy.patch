@@ -1,0 +1,46 @@
+diff --git a/packages/excalidraw/components/Stats/utils.ts b/packages/excalidraw/components/Stats/utils.ts
+index 7628261..0e5c8fc 100644
+--- a/packages/excalidraw/components/Stats/utils.ts
++++ b/packages/excalidraw/components/Stats/utils.ts
+@@ -58,20 +58,34 @@ export const getStepSizedValue = (value: number, stepSize: number) => {
+ };
+ 
+ export type AtomicUnit = Record<string, true>;
++const pr = (el: ExcalidrawElement, m: ElementsMap) => {
++  let o = m.get(el.id);
++  if (o === undefined) {
++    o = el;
++  }
++  return { original: o, latest: el } as {
++    original: NonDeletedExcalidrawElement;
++    latest: NonDeletedExcalidrawElement;
++  };
++};
++
+ export const getElementsInAtomicUnit = (
+   atomicUnit: AtomicUnit,
+   elementsMap: ElementsMap,
+   originalElementsMap?: ElementsMap,
+ ) => {
+-  return Object.keys(atomicUnit)
+-    .map((id) => ({
+-      original: (originalElementsMap ?? elementsMap).get(id),
+-      latest: elementsMap.get(id),
+-    }))
+-    .filter((el) => el.original !== undefined && el.latest !== undefined) as {
++  const out: {
+     original: NonDeletedExcalidrawElement;
+     latest: NonDeletedExcalidrawElement;
+-  }[];
++  }[] = [];
++  for (const el of elementsMap.values()) {
++    if (atomicUnit[el.id]) {
++      if (!el.isDeleted) {
++        out.push(pr(el, originalElementsMap ?? elementsMap));
++      }
++    }
++  }
++  return out;
+ };
+ 
+ export const newOrigin = (

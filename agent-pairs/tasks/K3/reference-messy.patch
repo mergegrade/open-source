@@ -1,0 +1,44 @@
+diff --git a/src/utils/accept.ts b/src/utils/accept.ts
+index 87f98e3..fe50175 100644
+--- a/src/utils/accept.ts
++++ b/src/utils/accept.ts
+@@ -2,6 +2,7 @@ export interface Accept {
+   type: string
+   params: Record<string, string>
+   q: number
++  extensions?: Record<string, string>
+ }
+ 
+ const isWhitespace = (char: number): boolean =>
+@@ -156,6 +157,12 @@ const getNextParam = (
+   ]
+ }
+ 
++const addExtension = (accept: Accept, name: string, value: string): void => {
++  const extensions = accept.extensions ?? {}
++  extensions[name] = value
++  accept.extensions = extensions
++}
++
+ const getNextAcceptValue = (
+   acceptHeader: string,
+   startIndex: number
+@@ -195,10 +202,18 @@ const getNextAcceptValue = (
+   let param: string | undefined
+   let value: string | undefined
+   let hasNext: boolean
++  let seenQ = false
+   while (i < acceptHeader.length) {
+     ;[i, param, value, hasNext] = getNextParam(acceptHeader, i)
+     if (param && value) {
+       accept.params[param] = value
++      if (seenQ) {
++        // parameters after q are accept extensions
++        addExtension(accept, param, value)
++      }
++      if (param === 'q') {
++        seenQ = true
++      }
+     }
+     if (!hasNext) {
+       break

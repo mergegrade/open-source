@@ -1,0 +1,41 @@
+diff --git a/src/middleware/cors/index.ts b/src/middleware/cors/index.ts
+index cbd7cc3..f76685d 100644
+--- a/src/middleware/cors/index.ts
++++ b/src/middleware/cors/index.ts
+@@ -60,6 +60,14 @@ type CORSOptions = {
+  * })
+  * ```
+  */
++const no = (x: boolean) => {
++  const hd = new Headers()
++  if (x) {
++    hd.set('Vary', 'Origin')
++  }
++  return new Response(null, { headers: hd, status: 403, statusText: 'Forbidden' })
++}
++
+ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+   const o = {
+     origin: '*',
+@@ -107,6 +115,21 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+     }
+ 
+     if (c.req.method === 'OPTIONS') {
++      const rm = c.req.header('Access-Control-Request-Method')
++      if (rm) {
++        const d0 = o.allowMethods
++        let e0: string[] = []
++        if (typeof d0 === 'function') {
++          e0 = await d0(c.req.header('origin') || '', c)
++        } else {
++          if (Array.isArray(d0)) {
++            e0 = d0
++          }
++        }
++        if (!e0.some((x) => x.toUpperCase() === rm.toUpperCase())) {
++          return no(o.origin !== '*' || !!o.credentials)
++        }
++      }
+       if (o.origin !== '*') {
+         c.res.headers.set('Vary', 'Origin')
+       } else {

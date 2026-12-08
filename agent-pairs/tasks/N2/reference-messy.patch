@@ -1,0 +1,60 @@
+diff --git a/packages/excalidraw/components/Stats/utils.ts b/packages/excalidraw/components/Stats/utils.ts
+index 7628261..cf99868 100644
+--- a/packages/excalidraw/components/Stats/utils.ts
++++ b/packages/excalidraw/components/Stats/utils.ts
+@@ -7,11 +7,7 @@ import {
+ } from "@excalidraw/element";
+ import { isFrameLikeElement } from "@excalidraw/element";
+ 
+-import {
+-  getSelectedGroupIds,
+-  getElementsInGroup,
+-  isInGroup,
+-} from "@excalidraw/element";
++import { getSelectedGroupIds, getElementsInGroup } from "@excalidraw/element";
+ 
+ import { getFrameChildren } from "@excalidraw/element";
+ 
+@@ -231,19 +227,36 @@ export const moveElement = (
+   }
+ };
+ 
++const take = (
++  acc: AtomicUnit,
++  el: ExcalidrawElement,
++  seen: Record<string, boolean>,
++) => {
++  if (!el.isDeleted && !seen[el.id]) {
++    seen[el.id] = true;
++    acc[el.id] = true;
++  }
++  return acc;
++};
++
+ export const getAtomicUnits = (
+   targetElements: readonly ExcalidrawElement[],
+   appState: AppState,
+ ) => {
+   const selectedGroupIds = getSelectedGroupIds(appState);
+-  const _atomicUnits = selectedGroupIds.map((gid) => {
+-    return getElementsInGroup(targetElements, gid).reduce((acc, el) => {
+-      acc[el.id] = true;
+-      return acc;
+-    }, {} as AtomicUnit);
++  const seen: Record<string, boolean> = {};
++  const _atomicUnits: AtomicUnit[] = [];
++  selectedGroupIds.forEach((gid) => {
++    const unit = getElementsInGroup(targetElements, gid).reduce(
++      (acc, el) => take(acc, el, seen),
++      {} as AtomicUnit,
++    );
++    if (Object.keys(unit).length) {
++      _atomicUnits.push(unit);
++    }
+   });
+   targetElements
+-    .filter((el) => !isInGroup(el))
++    .filter((el) => !el.isDeleted && !seen[el.id])
+     .forEach((el) => {
+       _atomicUnits.push({
+         [el.id]: true,

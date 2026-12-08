@@ -1,0 +1,35 @@
+diff --git a/packages/element/src/image.ts b/packages/element/src/image.ts
+index 153493f..943be4e 100644
+--- a/packages/element/src/image.ts
++++ b/packages/element/src/image.ts
+@@ -93,17 +93,27 @@ export const updateImageCache = async ({
+   };
+ };
+ 
++/** Initialized, not deleted image elements; given the scene's files, only those with a file. */
+ export const getInitializedImageElements = (
+   elements: readonly ExcalidrawElement[],
++  files?: BinaryFiles,
+ ) =>
+-  elements.filter((element) =>
+-    isInitializedImageElement(element),
++  elements.filter(
++    (element) =>
++      isInitializedImageElement(element) &&
++      !element.isDeleted &&
++      (!files || hasFile(files, element.fileId)),
+   ) as InitializedExcalidrawImageElement[];
+ 
++const hasFile = (files: BinaryFiles, fileId: FileId) =>
++  Object.prototype.hasOwnProperty.call(files, fileId);
++
+ export const isHTMLSVGElement = (node: Node | null): node is SVGElement => {
+   // lower-casing due to XML/HTML convention differences
+   // https://johnresig.com/blog/nodename-case-sensitivity
+-  return node?.nodeName.toLowerCase() === SVG_TAG_NAME;
++  // a namespaced root ("svg:svg") has the local name "svg" too
++  const name = node?.nodeName.toLowerCase();
++  return name === SVG_TAG_NAME || name?.endsWith(`:${SVG_TAG_NAME}`) === true;
+ };
+ 
+ const parseSVG = (SVGString: string) => {

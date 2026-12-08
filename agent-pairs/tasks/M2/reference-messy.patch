@@ -1,0 +1,40 @@
+diff --git a/packages/excalidraw/clients.ts b/packages/excalidraw/clients.ts
+index 9467b13..3b11bff 100644
+--- a/packages/excalidraw/clients.ts
++++ b/packages/excalidraw/clients.ts
+@@ -30,15 +30,24 @@ function hashToInteger(id: string) {
+ export const getClientColor = (
+   socketId: SocketId,
+   collaborator: Collaborator | undefined,
++  theme: string = THEME.LIGHT,
+ ) => {
+   // to get more even distribution in case `id` is not uniformly distributed to
+   // begin with, we hash it
+   const hash = Math.abs(hashToInteger(collaborator?.id || socketId));
+   // we want to get a multiple of 10 number in the range of 0-360 (in other
+   // words a hue value of step size 10). There are 37 such values including 0.
+-  const hue = (hash % 37) * 10;
++  let hue = (hash % 37) * 10;
++  if (hue >= 100) {
++    if (hue <= 140) {
++      hue = (hue + 60) % 360;
++    }
++  }
+   const saturation = 100;
+-  const lightness = 83;
++  let lightness = 83;
++  if (theme === THEME.DARK) {
++    lightness = 35;
++  }
+ 
+   return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+ };
+@@ -90,7 +99,7 @@ export const renderRemoteCursors = ({
+     y = Math.max(y, 0);
+     y = Math.min(y, normalizedHeight - height);
+ 
+-    const background = getClientColor(socketId, collaborator);
++    const background = getClientColor(socketId, collaborator, appState.theme);
+ 
+     context.save();
+     context.strokeStyle = background;

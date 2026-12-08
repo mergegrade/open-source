@@ -1,0 +1,67 @@
+diff --git a/src/middleware/method-override/index.ts b/src/middleware/method-override/index.ts
+index 7a57204..ec53c13 100644
+--- a/src/middleware/method-override/index.ts
++++ b/src/middleware/method-override/index.ts
+@@ -33,6 +33,17 @@ type MethodOverrideOptions = {
+ const DEFAULT_METHOD_FORM_NAME = '_method'
+ const MULTIPART_TYPE = 'multipart/form-data'
+ const URL_ENCODED_TYPE = 'application/x-www-form-urlencoded'
++// The only methods a request may be overridden to
++const OVERRIDABLE_METHODS = ['DELETE', 'PUT', 'PATCH']
++
++// The override as an upper-case method, or `undefined` when it is not one we honour
++const toOverrideMethod = (value: unknown): string | undefined => {
++  if (typeof value !== 'string') {
++    return undefined
++  }
++  const method = value.trim().toUpperCase()
++  return OVERRIDABLE_METHODS.includes(method) ? method : undefined
++}
+ 
+ /**
+  * Method Override Middleware for Hono.
+@@ -102,7 +113,7 @@ const fromForm = async (c: Context, formKey: string) => {
+ }
+ 
+ const fromMultipart = async (url: string, toRead: Request, toForward: Request, key: string) => {
+-  const method = (await toRead.formData()).get(key)
++  const method = toOverrideMethod((await toRead.formData()).get(key))
+   if (!method) {
+     return
+   }
+@@ -111,22 +122,22 @@ const fromMultipart = async (url: string, toRead: Request, toForward: Request, k
+   const headers = new Headers(toRead.headers)
+   headers.delete('content-type')
+   headers.delete('content-length')
+-  return new Request(url, { body, headers, method: method as string })
++  return new Request(url, { body, headers, method })
+ }
+ 
+ const fromUrlEncoded = async (toRead: Request, toForward: Request, key: string) => {
+   const params = await parseBody<Record<string, string>>(toRead)
+-  const method = params[key]
++  const method = toOverrideMethod(params[key])
+   if (!method) {
+     return
+   }
+   delete params[key]
+   const body = new URLSearchParams(params)
+-  return new Request(toForward, { body, method: method as string })
++  return new Request(toForward, { body, method })
+ }
+ 
+ const fromHeader = (c: Context, headerName: string) => {
+-  const method = c.req.header(headerName)
++  const method = toOverrideMethod(c.req.header(headerName))
+   if (!method) {
+     return
+   }
+@@ -136,7 +147,7 @@ const fromHeader = (c: Context, headerName: string) => {
+ }
+ 
+ const fromQuery = (c: Context, queryName: string) => {
+-  const method = c.req.query(queryName)
++  const method = toOverrideMethod(c.req.query(queryName))
+   if (!method) {
+     return
+   }

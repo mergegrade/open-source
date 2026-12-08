@@ -1,0 +1,71 @@
+diff --git a/src/middleware/method-override/index.ts b/src/middleware/method-override/index.ts
+index f08ee3c..7d6e6ef 100644
+--- a/src/middleware/method-override/index.ts
++++ b/src/middleware/method-override/index.ts
+@@ -20,13 +20,13 @@ type MethodOverrideOptions = {
+     }
+   | {
+       form?: never
+-      header: string
++      header: string | string[]
+       query?: never
+     }
+   | {
+       form?: never
+       header?: never
+-      query: string
++      query: string | string[]
+     }
+ )
+ 
+@@ -105,11 +105,13 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+     }
+     // Method override by header
+     else if (options.header) {
+-      const headerName = options.header
+-      const method = c.req.header(headerName)
++      const hs = Array.isArray(options.header) ? options.header : [options.header]
++      const method = pick(hs, (h) => c.req.header(h))
+       if (method) {
+         const newHeaders = new Headers(c.req.raw.headers)
+-        newHeaders.delete(headerName)
++        for (const h of hs) {
++          newHeaders.delete(h)
++        }
+         const request = new Request(c.req.raw, {
+           headers: newHeaders,
+           method,
+@@ -119,11 +121,13 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+     }
+     // Method override by query
+     else if (options.query) {
+-      const queryName = options.query
+-      const method = c.req.query(queryName)
++      const qs = Array.isArray(options.query) ? options.query : [options.query]
++      const method = pick(qs, (q) => c.req.query(q))
+       if (method) {
+         const url = new URL(c.req.url)
+-        url.searchParams.delete(queryName)
++        for (const q of qs) {
++          url.searchParams.delete(q)
++        }
+         const request = new Request(url.toString(), {
+           body: c.req.raw.body,
+           headers: c.req.raw.headers,
+@@ -135,6 +139,16 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+     await next()
+   }
+ 
++const pick = (arr: string[], f: (s: string) => string | undefined) => {
++  let m: string | undefined
++  for (const x of arr) {
++    if (!m) {
++      m = f(x) || undefined
++    }
++  }
++  return m
++}
++
+ const getExecutionCtx = (c: Context) => {
+   let executionCtx: ExecutionContext | undefined
+   try {

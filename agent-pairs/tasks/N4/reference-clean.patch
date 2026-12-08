@@ -1,0 +1,44 @@
+diff --git a/packages/excalidraw/components/Stats/utils.ts b/packages/excalidraw/components/Stats/utils.ts
+index 1061c58..f7b7a25 100644
+--- a/packages/excalidraw/components/Stats/utils.ts
++++ b/packages/excalidraw/components/Stats/utils.ts
+@@ -48,23 +48,28 @@ export const getStepSizedValue = (value: number, stepSize: number) => {
+ };
+ 
+ export type AtomicUnit = Record<string, true>;
++/** An element's original version beside its latest; the latest stands in for a missing original. */
++const pairWithOriginal = (latest: ExcalidrawElement, sourceMap: ElementsMap) =>
++  ({
++    original: sourceMap.get(latest.id) ?? latest,
++    latest,
++  } as {
++    original: NonDeletedExcalidrawElement;
++    latest: NonDeletedExcalidrawElement;
++  });
++
+ export const getElementsInAtomicUnit = (
+   atomicUnit: AtomicUnit,
+   elementsMap: ElementsMap,
+   originalElementsMap?: ElementsMap,
+ ) => {
+   const sourceMap = originalElementsMap ?? elementsMap;
+-  const pairs = Object.keys(atomicUnit).map((id) => ({
+-    original: sourceMap.get(id),
+-    latest: elementsMap.get(id),
+-  }));
+-
+-  return pairs.filter(
+-    ({ original, latest }) => original !== undefined && latest !== undefined,
+-  ) as {
+-    original: NonDeletedExcalidrawElement;
+-    latest: NonDeletedExcalidrawElement;
+-  }[];
++  // The latest map's order is the stacking order
++  const latestInUnit = [...elementsMap.values()].filter(
++    (latest) => atomicUnit[latest.id] && !latest.isDeleted,
++  );
++
++  return latestInUnit.map((latest) => pairWithOriginal(latest, sourceMap));
+ };
+ 
+ export const newOrigin = (

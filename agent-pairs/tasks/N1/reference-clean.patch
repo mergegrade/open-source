@@ -1,0 +1,27 @@
+diff --git a/packages/excalidraw/components/Stats/utils.ts b/packages/excalidraw/components/Stats/utils.ts
+index 1061c58..6430f95 100644
+--- a/packages/excalidraw/components/Stats/utils.ts
++++ b/packages/excalidraw/components/Stats/utils.ts
+@@ -42,9 +42,20 @@ export const isPropertyEditable = (
+   return !isFrameAngle;
+ };
+ 
++/** Decimal places of a step such as 0.25, so results can be rounded without residue. */
++const decimalPlaces = (stepSize: number) => {
++  const [, fraction = ""] = String(stepSize).split(".");
++  return fraction.length;
++};
++
++/** The nearest multiple of `stepSize`; exact halves go away from zero. */
+ export const getStepSizedValue = (value: number, stepSize: number) => {
+-  const shiftedValue = value + stepSize / 2;
+-  return shiftedValue - (shiftedValue % stepSize);
++  if (!Number.isFinite(stepSize) || stepSize <= 0) {
++    throw new RangeError(`step size must be a positive number, got ${stepSize}`);
++  }
++  const steps = Math.sign(value) * Math.round(Math.abs(value) / stepSize + 1e-9);
++  const snapped = Number((steps * stepSize).toFixed(decimalPlaces(stepSize)));
++  return snapped === 0 ? 0 : snapped;
+ };
+ 
+ export type AtomicUnit = Record<string, true>;

@@ -1,0 +1,56 @@
+diff --git a/packages/math/src/point.ts b/packages/math/src/point.ts
+index 68fd9bb..7bf426f 100644
+--- a/packages/math/src/point.ts
++++ b/packages/math/src/point.ts
+@@ -122,6 +122,29 @@ export function pointsEqual<Point extends GlobalPoint | LocalPoint>(
+  * @param angle The radians to rotate the point by
+  * @returns The rotated point
+  */
++/** How close (radians) an angle must be to a quarter turn to be rotated exactly. */
++const QUARTER_TURN_TOLERANCE = 1e-9;
++
++/** 0 instead of -0, so exact rotations never yield a negative zero. */
++const noNegativeZero = (value: number) => (value === 0 ? 0 : value);
++
++/**
++ * Rotate by a whole number of quarter turns (counterclockwise in screen math, as
++ * pointRotateRads) exactly, by swapping and negating the offsets from the center.
++ */
++function pointRotateQuarterTurns<Point extends GlobalPoint | LocalPoint>(
++  point: Point,
++  center: Point,
++  quarterTurns: number,
++): Point {
++  const dx = point[0] - center[0];
++  const dy = point[1] - center[1];
++  const turns = ((quarterTurns % 4) + 4) % 4;
++  const [x, y] =
++    turns === 0 ? [dx, dy] : turns === 1 ? [-dy, dx] : turns === 2 ? [-dx, -dy] : [dy, -dx];
++  return pointFrom(noNegativeZero(x + center[0]), noNegativeZero(y + center[1]));
++}
++
+ export function pointRotateRads<Point extends GlobalPoint | LocalPoint>(
+   point: Point,
+   center: Point,
+@@ -130,6 +153,10 @@ export function pointRotateRads<Point extends GlobalPoint | LocalPoint>(
+   if (!angle) {
+     return point;
+   }
++  const quarterTurns = Math.round(angle / (Math.PI / 2));
++  if (Math.abs(angle - quarterTurns * (Math.PI / 2)) <= QUARTER_TURN_TOLERANCE) {
++    return pointRotateQuarterTurns(point, center, quarterTurns);
++  }
+   const [x, y] = point;
+   const [cx, cy] = center;
+   return pointFrom(
+@@ -151,6 +178,10 @@ export function pointRotateDegs<Point extends GlobalPoint | LocalPoint>(
+   center: Point,
+   angle: Degrees,
+ ): Point {
++  // Whole quarter turns are rotated exactly, without converting to radians first.
++  if (angle && angle % 90 === 0) {
++    return pointRotateQuarterTurns(point, center, angle / 90);
++  }
+   return pointRotateRads(point, center, degreesToRadians(angle));
+ }
+ 

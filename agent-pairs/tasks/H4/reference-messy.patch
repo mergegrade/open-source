@@ -1,0 +1,48 @@
+diff --git a/src/middleware/cors/index.ts b/src/middleware/cors/index.ts
+index cbd7cc3..0538da5 100644
+--- a/src/middleware/cors/index.ts
++++ b/src/middleware/cors/index.ts
+@@ -60,6 +60,21 @@ type CORSOptions = {
+  * })
+  * ```
+  */
++const nn = (s: string) => {
++  let t = s.trim()
++  while (t.endsWith('/')) {
++    t = t.slice(0, -1)
++  }
++  t = t.toLowerCase()
++  if (t.startsWith('https://') && t.endsWith(':443')) {
++    t = t.slice(0, -4)
++  }
++  if (t.startsWith('http://') && t.endsWith(':80')) {
++    t = t.slice(0, -3)
++  }
++  return t
++}
++
+ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+   const o = {
+     origin: '*',
+@@ -78,18 +93,18 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+         // When credentials is true, the spec forbids Access-Control-Allow-Origin: *.
+         // Reflect the request origin instead so browsers accept the response.
+         if (o.credentials) {
+-          v = await (b || null)
++          v = await (b && b !== 'null' ? b : null)
+         } else {
+           v = await a
+         }
+       } else {
+-        v = await (a === b ? b : null)
++        v = await (b && nn(a) === nn(b) ? b : null)
+       }
+     } else {
+       if (typeof a === 'function') {
+         v = await a(b, c)
+       } else {
+-        v = await (a.includes(b) ? b : null)
++        v = await (b && a.some((x) => nn(x) === nn(b)) ? b : null)
+       }
+     }
+     if (v) {

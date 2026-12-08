@@ -1,0 +1,98 @@
+diff --git a/src/osv.mjs b/src/osv.mjs
+index e19d272..450addb 100644
+--- a/src/osv.mjs
++++ b/src/osv.mjs
+@@ -86,15 +86,20 @@ async function queryBatch(queries, fetcher) {
+  * Every advisory id for the packages, across as many querybatch requests as BATCH needs.
+  * @param {Locked[]} packages
+  * @param {typeof fetch} fetcher
+- * @returns {Promise<Set<string>>} advisory ids
++ * @returns {Promise<Map<string, Set<"npm" | "PyPI">>>} advisory ids, each with the ecosystems it was found in
+  * @throws {OsvError}
+  */
+ async function advisoryIds(packages, fetcher) {
+-  const ids = new Set();
++  /** @type {Map<string, Set<Locked["ecosystem"]>>} */
++  const ids = new Map();
+   for (let i = 0; i < packages.length; i += BATCH) {
+-    const queries = packages.slice(i, i + BATCH).map((p) => ({ package: { name: p.name, ecosystem: p.ecosystem }, version: p.version }));
++    const chunk = packages.slice(i, i + BATCH);
++    const queries = chunk.map((p) => ({ package: { name: p.name, ecosystem: p.ecosystem }, version: p.version }));
+     const data = await queryBatch(queries, fetcher);
+-    for (const r of data.results ?? []) for (const v of r.vulns ?? []) ids.add(v.id);
++    // Results come back in query order, so result k belongs to chunk[k].
++    (data.results ?? []).forEach((r, k) => {
++      for (const v of r.vulns ?? []) ids.set(v.id, (ids.get(v.id) ?? new Set()).add(chunk[k].ecosystem));
++    });
+   }
+   return ids;
+ }
+@@ -129,19 +134,53 @@ export async function advisoryDetail(id, fetcher) {
+ }
+ 
+ /**
+- * Advisories by severity, from their details, DETAIL_CONCURRENCY at a time.
++ * Each advisory's severity, from its details, DETAIL_CONCURRENCY at a time.
+  * @param {string[]} ids
+  * @param {typeof fetch} fetcher
+  */
+-async function severityCounts(ids, fetcher) {
+-  const counts = { critical: 0, high: 0, moderate: 0, low: 0 };
++async function severities(ids, fetcher) {
++  /** @type {Map<string, Severity>} */
++  const out = new Map();
+   for (let i = 0; i < ids.length; i += DETAIL_CONCURRENCY) {
+-    const details = await Promise.all(ids.slice(i, i + DETAIL_CONCURRENCY).map((id) => advisoryDetail(id, fetcher)));
+-    for (const d of details) counts[severityOf(d)]++;
++    const batch = ids.slice(i, i + DETAIL_CONCURRENCY);
++    const details = await Promise.all(batch.map((id) => advisoryDetail(id, fetcher)));
++    details.forEach((d, k) => out.set(batch[k], severityOf(d)));
++  }
++  return out;
++}
++
++/**
++ * Severity counts of the advisories among `ids` whose severity is known.
++ * @param {Iterable<string>} ids
++ * @param {Map<string, Severity>} known
++ */
++function countSeverities(ids, known) {
++  const counts = { critical: 0, high: 0, moderate: 0, low: 0 };
++  for (const id of ids) {
++    const s = known.get(id);
++    if (s) counts[s]++;
+   }
+   return counts;
+ }
+ 
++/**
++ * Packages, advisories and severities per ecosystem that had packages looked up.
++ * @param {Locked[]} unique
++ * @param {Map<string, Set<"npm" | "PyPI">>} ids
++ * @param {Map<string, Severity>} known
++ */
++function ecosystemCounts(unique, ids, known) {
++  /** @type {Record<string, object>} */
++  const out = {};
++  for (const ecosystem of /** @type {const} */ (["npm", "PyPI"])) {
++    const packages = unique.filter((p) => p.ecosystem === ecosystem).length;
++    if (!packages) continue;
++    const found = [...ids].filter(([, ecosystems]) => ecosystems.has(ecosystem)).map(([id]) => id);
++    out[ecosystem] = { packages, advisories: found.length, ...countSeverities(found, known) };
++  }
++  return out;
++}
++
+ /**
+  * The lockfiles found, npm first. A Python lockfile comes from pythonFacts (pyrun.mjs).
+  * @param {string} dir
+@@ -177,6 +216,7 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+   // A production-scoped lockfile with no runtime dependencies has nothing to look up.
+   if (!dependencies && scope === "production") return { lockfile, dependencies, scope, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0 };
+   const ids = await advisoryIds(unique, fetcher);
+-  const counts = await severityCounts([...ids].slice(0, MAX_ADVISORIES), fetcher);
+-  return { lockfile, dependencies, scope, packages: unique.length, advisories: ids.size, ...counts };
++  const known = await severities([...ids.keys()].slice(0, MAX_ADVISORIES), fetcher);
++  const counts = countSeverities(ids.keys(), known);
++  return { lockfile, dependencies, scope, packages: unique.length, advisories: ids.size, ...counts, byEcosystem: ecosystemCounts(unique, ids, known) };
+ }

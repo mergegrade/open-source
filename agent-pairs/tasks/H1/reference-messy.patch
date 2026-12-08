@@ -1,0 +1,42 @@
+diff --git a/src/middleware/cors/index.ts b/src/middleware/cors/index.ts
+index cbd7cc3..e65fd49 100644
+--- a/src/middleware/cors/index.ts
++++ b/src/middleware/cors/index.ts
+@@ -60,6 +60,21 @@ type CORSOptions = {
+  * })
+  * ```
+  */
++const m = (p: string, s: string) => {
++  if (p.indexOf('*') === -1) {
++    return p === s
++  }
++  let r = '^'
++  const parts = p.split('*')
++  for (let i = 0; i < parts.length; i++) {
++    r += parts[i].replace(/[.+?^${}()|[\]\\]/g, '\\$&')
++    if (i < parts.length - 1) {
++      r += '[a-z0-9-]+(?:\\.[a-z0-9-]+)*'
++    }
++  }
++  return new RegExp(r + '$', 'i').test(s)
++}
++
+ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+   const o = {
+     origin: '*',
+@@ -83,13 +98,13 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+           v = await a
+         }
+       } else {
+-        v = await (a === b ? b : null)
++        v = await (m(a, b) ? b : null)
+       }
+     } else {
+       if (typeof a === 'function') {
+         v = await a(b, c)
+       } else {
+-        v = await (a.includes(b) ? b : null)
++        v = await (a.some((x) => m(x, b)) ? b : null)
+       }
+     }
+     if (v) {

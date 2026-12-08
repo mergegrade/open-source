@@ -1,0 +1,54 @@
+diff --git a/src/utils/html.ts b/src/utils/html.ts
+index f37df66..a98472e 100644
+--- a/src/utils/html.ts
++++ b/src/utils/html.ts
+@@ -128,6 +128,23 @@ export const escapeToBuffer = (str: string, buffer: StringBuffer): void => {
+   buffer[0] += str.substring(copiedUpTo)
+ }
+ 
++// The error a failed callback is reported with, the original kept as its cause
++const callbackError = (phase: number, cause: unknown): Error =>
++  new Error(`HTML callback failed in phase ${phase}: ${cause instanceof Error ? cause.message : String(cause)}`, {
++    cause,
++  })
++
++// Runs one callback, turning a throw or a rejection into callbackError
++const callSafely = (callback: HtmlEscapedCallback, opts: HtmlEscapedCallbackOpts) => {
++  let result: Promise<string> | undefined
++  try {
++    result = callback(opts)
++  } catch (cause) {
++    throw callbackError(opts.phase, cause)
++  }
++  return result?.catch((cause) => Promise.reject(callbackError(opts.phase, cause)))
++}
++
+ export const resolveCallbackSync = (str: string | HtmlEscapedString): string => {
+   const callbacks = getCallbacks(str)
+   if (!callbacks?.length) {
+@@ -137,7 +154,7 @@ export const resolveCallbackSync = (str: string | HtmlEscapedString): string =>
+   const buffer: [string] = [str]
+   const context = {}
+   callbacks.forEach((callback) =>
+-    callback({ phase: HtmlEscapedCallbackPhase.Stringify, buffer, context })
++    callSafely(callback, { phase: HtmlEscapedCallbackPhase.Stringify, buffer, context })
+   )
+ 
+   return buffer[0]
+@@ -166,7 +183,15 @@ const runCallbacks = (
+   context: object,
+   buffer: [string]
+ ): Promise<string> =>
+-  Promise.all(callbacks.map((callback) => callback({ phase, buffer, context }))).then((results) =>
++  Promise.all(
++    callbacks.map((callback) => {
++      try {
++        return callSafely(callback, { phase, buffer, context })
++      } catch (error) {
++        return Promise.reject(error)
++      }
++    })
++  ).then((results) =>
+     Promise.all(
+       results
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any

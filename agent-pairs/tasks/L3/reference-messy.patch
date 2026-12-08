@@ -1,0 +1,56 @@
+diff --git a/src/utils/html.ts b/src/utils/html.ts
+index 855fa16..073565b 100644
+--- a/src/utils/html.ts
++++ b/src/utils/html.ts
+@@ -66,13 +66,21 @@ export const stringBufferToString = async (
+ 
+     let r = resolvedBuffer[i]
+     if (typeof r === 'object') {
+-      callbacks.push(...((r as HtmlEscapedString).callbacks || []))
++      for (const cb of (r as HtmlEscapedString).callbacks || []) {
++        if (callbacks.indexOf(cb) === -1) {
++          callbacks.push(cb)
++        }
++      }
+     }
+ 
+     const isEscaped = (r as HtmlEscapedString).isEscaped
+     r = await (typeof r === 'object' ? (r as HtmlEscapedString).toString() : r)
+     if (typeof r === 'object') {
+-      callbacks.push(...((r as HtmlEscapedString).callbacks || []))
++      for (const cb of (r as HtmlEscapedString).callbacks || []) {
++        if (callbacks.indexOf(cb) === -1) {
++          callbacks.push(cb)
++        }
++      }
+     }
+ 
+     if ((r as HtmlEscapedString).isEscaped ?? isEscaped) {
+@@ -127,10 +135,11 @@ export const escapeToBuffer = (str: string, buffer: StringBuffer): void => {
+ }
+ 
+ export const resolveCallbackSync = (str: string | HtmlEscapedString): string => {
+-  const callbacks = (str as HtmlEscapedString).callbacks as HtmlEscapedCallback[]
+-  if (!callbacks?.length) {
++  const all = (str as HtmlEscapedString).callbacks as HtmlEscapedCallback[]
++  if (!all?.length) {
+     return str
+   }
++  const callbacks = all.filter((c, k) => all.indexOf(c) === k)
+   const buffer: [string] = [str]
+   const context = {}
+ 
+@@ -155,10 +164,11 @@ export const resolveCallback = async (
+     }
+   }
+ 
+-  const callbacks = (str as HtmlEscapedString).callbacks as HtmlEscapedCallback[]
+-  if (!callbacks?.length) {
++  const all = (str as HtmlEscapedString).callbacks as HtmlEscapedCallback[]
++  if (!all?.length) {
+     return Promise.resolve(str)
+   }
++  const callbacks = all.filter((c, k) => all.indexOf(c) === k)
+   if (buffer) {
+     buffer[0] += str
+   } else {

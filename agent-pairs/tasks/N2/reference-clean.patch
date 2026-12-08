@@ -1,0 +1,40 @@
+diff --git a/packages/excalidraw/components/Stats/utils.ts b/packages/excalidraw/components/Stats/utils.ts
+index 1061c58..b38f49b 100644
+--- a/packages/excalidraw/components/Stats/utils.ts
++++ b/packages/excalidraw/components/Stats/utils.ts
+@@ -254,16 +254,29 @@ const toAtomicUnit = (elements: readonly ExcalidrawElement[]) =>
+     return unit;
+   }, {} as AtomicUnit);
+ 
++/** Each element of `elements` not yet in `taken`, marking it taken. */
++const claim = (
++  elements: readonly ExcalidrawElement[],
++  taken: Set<string>,
++): ExcalidrawElement[] => {
++  const claimed = elements.filter((element) => !taken.has(element.id));
++  claimed.forEach((element) => taken.add(element.id));
++  return claimed;
++};
++
+ export const getAtomicUnits = (
+   targetElements: readonly ExcalidrawElement[],
+   appState: AppState,
+ ) => {
+-  const groupUnits = getSelectedGroupIds(appState).map((groupId) =>
+-    toAtomicUnit(getElementsInGroup(targetElements, groupId)),
++  const live = targetElements.filter((element) => !element.isDeleted);
++  const taken = new Set<string>();
++  const groupUnits = getSelectedGroupIds(appState)
++    .map((groupId) => claim(getElementsInGroup(live, groupId), taken))
++    .filter((members) => members.length > 0)
++    .map(toAtomicUnit);
++  const singleUnits = claim(live, taken).map((element) =>
++    toAtomicUnit([element]),
+   );
+-  const ungroupedUnits = targetElements
+-    .filter((element) => !isInGroup(element))
+-    .map((element) => toAtomicUnit([element]));
+ 
+-  return [...groupUnits, ...ungroupedUnits];
++  return [...groupUnits, ...singleUnits];
+ };

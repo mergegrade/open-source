@@ -1,0 +1,54 @@
+diff --git a/src/analyze.mjs b/src/analyze.mjs
+index 7ca74e1..4735b6c 100644
+--- a/src/analyze.mjs
++++ b/src/analyze.mjs
+@@ -151,6 +151,23 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+   return { mode, version: METRICS_VERSION, ...totals, duplication: dup, repo, perFile, timings };
+ }
+ 
++/** A caught value's message, cut to 200 characters. @param {unknown} err */
++const messageOf = (err) => String(err instanceof Error ? err.message : err).slice(0, 200);
++
++/**
++ * Checks the commit out, trying once more after a failure that is not bad input.
++ * @param {AnalyzerDeps} deps
++ * @param {Parameters<AnalyzerDeps["checkout"]>[0]} target
++ */
++async function checkoutWithRetry(deps, target) {
++  try {
++    return { dir: await deps.checkout(target), attempts: 1 };
++  } catch (err) {
++    if (err instanceof AnalyzeInputError) throw err;
++    return { dir: await deps.checkout(target), attempts: 2 };
++  }
++}
++
+ /**
+  * Analyzes one commit. The checkout is always deleted, on success or failure.
+  * @param {{ repoUrl: string, sha?: string, token?: string, mode?: Mode, paths?: string[] }} target
+@@ -158,12 +175,21 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+  */
+ export async function analyze({ repoUrl, sha, token, mode = "snapshot", paths }, deps = defaultDeps) {
+   const started = performance.now();
+-  const dir = await deps.checkout({ repoUrl, sha, token, paths: mode === "pr" ? paths : undefined });
++  const { dir, attempts } = await checkoutWithRetry(deps, { repoUrl, sha, token, paths: mode === "pr" ? paths : undefined });
++  let result;
+   try {
+     const checkoutMs = ms(started);
+-    const result = await analyzeDir(dir, { mode, paths }, deps);
+-    return { ...result, timings: { checkoutMs, ...result.timings, totalMs: ms(started) }, peakRssMiB: Math.round(process.resourceUsage().maxRSS / 1024) };
+-  } finally {
++    const analyzed = await analyzeDir(dir, { mode, paths }, deps);
++    result = { ...analyzed, timings: { checkoutMs, checkoutAttempts: attempts, ...analyzed.timings, totalMs: ms(started) }, peakRssMiB: Math.round(process.resourceUsage().maxRSS / 1024) };
++  } catch (err) {
++    // The analysis error is the one to report; a failed removal after it is ignored.
++    await deps.removeDir(dir).catch(() => {});
++    throw err;
++  }
++  try {
+     await deps.removeDir(dir);
++  } catch (err) {
++    return { ...result, cleanupError: messageOf(err) };
+   }
++  return result;
+ }

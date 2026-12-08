@@ -1,0 +1,46 @@
+diff --git a/src/feedback/render.ts b/src/feedback/render.ts
+index 12fe8ad..de7a09b 100644
+--- a/src/feedback/render.ts
++++ b/src/feedback/render.ts
+@@ -62,6 +62,20 @@ export function renderComment(view: PrView): string {
+   if (s.attention) a.push(`${s.attention} need${s.attention === 1 ? "s" : ""} attention`);
+   if (s.unscored) a.push(`${s.unscored} not scored`);
+   if (view.overflow) a.push(`${view.overflow} more over the ${view.files.length}-file limit`);
++  let b1 = 0, b2 = 0, b3 = 0, b4 = 0;
++  for (const f of view.files) {
++    if (f.status === "scored" && f.score != null) {
++      if (typeof f.base === "number") {
++        b1++;
++        if (f.score - f.base >= 0.05) b2++;
++        if (f.score - f.base <= -0.05) b3++;
++      } else {
++        if (f.base === null) b4++;
++      }
++    }
++  }
++  if (b1) a.push(`${b2} better, ${b3} worse than ${view.baseRef}`);
++  if (b4) a.push(`${b4} new`);
+   // Lowest score first, so the files that need work lead. Unscored files sort first.
+   // Past this, the table links to the dashboard; GitHub comments are limited to 65,536 characters.
+   const tmp = [...view.files].sort((x, y) => (x.score ?? -1) - (y.score ?? -1));
+@@ -126,6 +140,20 @@ export function renderCheck(view: PrView) {
+   if (s.attention) a.push(`${s.attention} need${s.attention === 1 ? "s" : ""} attention`);
+   if (s.unscored) a.push(`${s.unscored} not scored`);
+   if (view.overflow) a.push(`${view.overflow} more over the ${view.files.length}-file limit`);
++  let b1 = 0, b2 = 0, b3 = 0, b4 = 0;
++  for (const f of view.files) {
++    if (f.status === "scored" && f.score != null) {
++      if (typeof f.base === "number") {
++        b1++;
++        if (f.score - f.base >= 0.05) b2++;
++        if (f.score - f.base <= -0.05) b3++;
++      } else {
++        if (f.base === null) b4++;
++      }
++    }
++  }
++  if (b1) a.push(`${b2} better, ${b3} worse than ${view.baseRef}`);
++  if (b4) a.push(`${b4} new`);
+   const out = [`${a.join(" · ")} · [details](${view.detailsUrl})`, "", ...readinessBlock(r, reviewerBrief(view))];
+   const g = gateLine(view.gate);
+   if (g) {

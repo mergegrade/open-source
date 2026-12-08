@@ -1,0 +1,52 @@
+diff --git a/src/utils/accept.ts b/src/utils/accept.ts
+index 87f98e3..e279d8b 100644
+--- a/src/utils/accept.ts
++++ b/src/utils/accept.ts
+@@ -216,27 +216,37 @@ export const parseAccept = (acceptHeader: string): Accept[] => {
+   const values: Accept[] = []
+   let i = 0
+   let accept: Accept | undefined
+-  let requiresSort = false // in many cases, accept values are already sorted by quality (e.g. "text/html, application/json;q=0.9, */*;q=0.8")
+-  let lastAccept: Accept | undefined
+   while (i < acceptHeader.length) {
+     ;[i, accept] = getNextAcceptValue(acceptHeader, i)
+     if (accept) {
++      if (accept.params.q !== undefined && /^0(\.0{0,3})?$/.test(accept.params.q)) {
++        continue
++      }
+       accept.q = parseQuality(accept.params.q)
+       values.push(accept)
+-      if (lastAccept && lastAccept.q < accept.q) {
+-        // find higher quality accept value, so we need to sort
+-        requiresSort = true
+-      }
+-      lastAccept = accept
+     }
+   }
+-  if (requiresSort) {
+-    values.sort((a, b) => b.q - a.q)
+-  }
++  values.sort((a, b) => b.q - a.q || rank(b) - rank(a))
+ 
+   return values
+ }
+ 
++const rank = (a: Accept): number => {
++  let n = 2
++  if (a.type === '*' || a.type === '*/*') {
++    n = 0
++  } else if (a.type.endsWith('/*')) {
++    n = 1
++  }
++  let k = 0
++  for (const key in a.params) {
++    if (key !== 'q') {
++      k++
++    }
++  }
++  return n * 1000 + k
++}
++
+ const parseQuality = (qVal?: string): number => {
+   if (qVal === undefined) {
+     return 1

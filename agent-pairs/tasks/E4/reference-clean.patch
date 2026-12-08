@@ -1,0 +1,40 @@
+diff --git a/src/feedback/render.ts b/src/feedback/render.ts
+index 03b007f..7efe33b 100644
+--- a/src/feedback/render.ts
++++ b/src/feedback/render.ts
+@@ -13,7 +13,7 @@ import { readiness, readinessBlock, readinessTitle, type Readiness } from "./rea
+ import { reviewerBrief } from "./reviewer-brief";
+ import { shareDetails, type ShareContext } from "./share";
+ import { repoLine, testsLine, type PrTests, type RepoLine } from "./status-lines";
+-import { prScore, round1, type FileOutcome, type PrScore } from "./score";
++import { needsAttention, prScore, round1, type FileOutcome, type PrScore } from "./score";
+ 
+ export { testsLine, type PrTests, type RepoLine } from "./status-lines";
+ 
+@@ -53,12 +53,24 @@ function footer(view: PrView): string {
+   return `<sub>${by} ${gated ? "Required gate: this check passes or fails by .quality.yml." : "Report-only: this check never blocks merging."} ${RUBRIC_NOTE}${tell}</sub>`;
+ }
+ 
+-function weakest(f: FileOutcome, n = 2): string {
++/** How many weakest criteria a file's row lists: more for files that need attention. */
++const WEAKEST_SHOWN = { attention: 3, other: 2 };
++/** A criterion at or below this value is shown in bold. */
++const BOLD_AT_OR_BELOW = 2;
++
++/** One criterion as the table shows it, bold when it is at or below the bar. */
++function criterionCell(id: keyof typeof CRITERION_NAMES, value: number): string {
++  const text = `${CRITERION_NAMES[id].toLowerCase()} ${fmt(value)}`;
++  return value <= BOLD_AT_OR_BELOW ? `**${text}**` : text;
++}
++
++function weakest(f: FileOutcome): string {
+   if (!f.criteria) return "";
++  const n = needsAttention(f) ? WEAKEST_SHOWN.attention : WEAKEST_SHOWN.other;
+   return LLM_CRITERIA.map((c) => [c.id, f.criteria![c.id]] as const)
+     .sort((a, b) => a[1] - b[1])
+     .slice(0, n)
+-    .map(([id, v]) => `${CRITERION_NAMES[id].toLowerCase()} ${fmt(v)}`)
++    .map(([id, v]) => criterionCell(id, v))
+     .join(", ");
+ }
+ 

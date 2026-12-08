@@ -1,0 +1,58 @@
+diff --git a/src/metrics/point-rates.ts b/src/metrics/point-rates.ts
+index 8a964d3..249bb9b 100644
+--- a/src/metrics/point-rates.ts
++++ b/src/metrics/point-rates.ts
+@@ -78,6 +78,17 @@ export interface PointRates {
+   reactions: { prs: number; withAny: number; share: number | null; plusOne: number; minusOne: number };
+   /** Answers to "Was this point useful?", overall and by criterion (most answered first). */
+   answers: AnswerShare & { byCriterion: CriterionAnswers[] };
++  /** The window just before this one, for comparison. */
++  previous: WindowRate;
++  /** rate - previous.rate in percentage points, or null when either is null. */
++  rateChange: number | null;
++}
++
++export interface WindowRate {
++  from: string;
++  to: string;
++  points: number;
++  rate: number | null;
+ }
+ 
+ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+@@ -137,20 +148,34 @@ function answerTotals(rows: readonly AnswerRow[]): PointRates["answers"] {
+   return { ...answerShare(rows), byCriterion };
+ }
+ 
++/** Points shown in [from, end) and their addressed rate. */
++function windowRate(points: readonly PointRow[], from: number, end: number): WindowRate {
++  const shown = points.filter((p) => inWindow(p.at, from, end));
++  const outcomes = countOutcomes(shown);
++  return { from: isoDay(from), to: isoDay(end), points: shown.length, rate: percent(outcomes.addressed, changedCount(outcomes)) };
++}
++
++/** Difference of two percentages in points, one decimal; null when either is missing. */
++const change = (now: number | null, before: number | null) => (now === null || before === null ? null : Math.round((now - before) * 10) / 10);
++
+ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: Week, answers: AnswerRow[] = []): PointRates {
+   const end = Date.parse(week.end);
+   const from = end - WINDOW_DAYS * DAY_MS;
+   const shown = points.filter((p) => inWindow(p.at, from, end));
+   const outcomes = countOutcomes(shown);
++  const rate = percent(outcomes.addressed, changedCount(outcomes));
++  const previous = windowRate(points, from - WINDOW_DAYS * DAY_MS, from);
+   return {
+     from: isoDay(from),
+     to: week.end,
+     points: shown.length,
+     pending: shown.filter((p) => p.outcome === null).length,
+     outcomes,
+-    rate: percent(outcomes.addressed, changedCount(outcomes)),
++    rate,
+     byCriterion: rateByCriterion(shown),
+     reactions: reactionTotals(reactions.filter((r) => inWindow(r.read_at, from, end))),
+     answers: answerTotals(answers.filter((a) => inWindow(a.at, from, end))),
++    previous,
++    rateChange: change(rate, previous.rate),
+   };
+ }

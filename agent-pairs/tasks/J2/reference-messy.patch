@@ -1,0 +1,66 @@
+diff --git a/src/middleware/method-override/index.ts b/src/middleware/method-override/index.ts
+index f08ee3c..b36592a 100644
+--- a/src/middleware/method-override/index.ts
++++ b/src/middleware/method-override/index.ts
+@@ -59,7 +59,7 @@ const DEFAULT_METHOD_FORM_NAME = '_method'
+  */
+ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandler =>
+   async function methodOverride(c, next) {
+-    if (c.req.method === 'GET') {
++    if (c.req.method !== 'POST') {
+       return await next()
+     }
+ 
+@@ -80,6 +80,7 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+           const newHeaders = new Headers(clonedRequest.headers)
+           newHeaders.delete('content-type')
+           newHeaders.delete('content-length')
++          mark(newHeaders, 'form')
+           const request = new Request(c.req.url, {
+             body: newForm,
+             headers: newHeaders,
+@@ -95,8 +96,11 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+         if (method) {
+           delete params[methodFormName]
+           const newParams = new URLSearchParams(params)
++          const h2 = new Headers(newRequest.headers)
++          mark(h2, 'form')
+           const request = new Request(newRequest, {
+             body: newParams,
++            headers: h2,
+             method: method as string,
+           })
+           return app.fetch(request, c.env, getExecutionCtx(c))
+@@ -110,6 +114,7 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+       if (method) {
+         const newHeaders = new Headers(c.req.raw.headers)
+         newHeaders.delete(headerName)
++        mark(newHeaders, 'header')
+         const request = new Request(c.req.raw, {
+           headers: newHeaders,
+           method,
+@@ -124,9 +129,11 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+       if (method) {
+         const url = new URL(c.req.url)
+         url.searchParams.delete(queryName)
++        const h3 = new Headers(c.req.raw.headers)
++        mark(h3, 'query')
+         const request = new Request(url.toString(), {
+           body: c.req.raw.body,
+-          headers: c.req.raw.headers,
++          headers: h3,
+           method,
+         })
+         return app.fetch(request, c.env, getExecutionCtx(c))
+@@ -135,6 +142,11 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
+     await next()
+   }
+ 
++const mark = (h: Headers, s: string) => {
++  h.set('X-Original-Method', 'POST')
++  h.set('X-Override-Source', s)
++}
++
+ const getExecutionCtx = (c: Context) => {
+   let executionCtx: ExecutionContext | undefined
+   try {

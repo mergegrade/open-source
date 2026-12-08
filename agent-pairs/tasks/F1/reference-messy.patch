@@ -1,0 +1,86 @@
+diff --git a/src/osv.mjs b/src/osv.mjs
+index c216423..dfe5f4e 100644
+--- a/src/osv.mjs
++++ b/src/osv.mjs
+@@ -112,6 +112,31 @@ async function getStuff(dir, python) {
+   return arr;
+ }
+ 
++/**
++ * @param {Locked[]} list
++ * @param {Map<string, Set<string>>} eco
++ * @param {Map<string, "critical" | "high" | "moderate" | "low">} sv
++ */
++function eco2(list, eco, sv) {
++  /** @type {Record<string, object>} */
++  const be = {};
++  for (const e of ["npm", "PyPI"]) {
++    const c = list.filter((x) => x.ecosystem === e).length;
++    if (c) {
++      const o = { packages: c, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0 };
++      for (const [id, es] of eco) {
++        if (es.has(e)) {
++          o.advisories++;
++          const s = sv.get(id);
++          if (s) o[s]++;
++        }
++      }
++      be[e] = o;
++    }
++  }
++  return be;
++}
++
+ /**
+  * The audit a snapshot records: the lockfiles found, how many unique packages were looked up,
+  * and their advisories by severity.
+@@ -150,8 +175,11 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+        * @throws {OsvError}
+        */
+       const set = new Set();
++      /** @type {Map<string, Set<string>>} */
++      const eco = new Map();
+       for (let i = 0; i < list.length; i += 1000) {
+-        const q = list.slice(i, i + 1000).map((x) => ({ package: { name: x.name, ecosystem: x.ecosystem }, version: x.version }));
++        const part = list.slice(i, i + 1000);
++        const q = part.map((x) => ({ package: { name: x.name, ecosystem: x.ecosystem }, version: x.version }));
+         /** @type {Response} */
+         let r;
+         try {
+@@ -168,9 +196,12 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+           } catch (e) {
+             throw new OsvError(`querybatch answer is not JSON: ${e instanceof Error ? e.message : String(e)}`, e);
+           }
+-          for (const x of data.results ?? []) {
+-            for (const y of x.vulns ?? []) {
++          const rs = data.results ?? [];
++          for (let k = 0; k < rs.length; k++) {
++            for (const y of rs[k].vulns ?? []) {
+               set.add(y.id);
++              if (!eco.has(y.id)) eco.set(y.id, new Set());
++              eco.get(y.id)?.add(part[k].ecosystem);
+             }
+           }
+         } else {
+@@ -184,13 +215,17 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+        */
+       const obj = { critical: 0, high: 0, moderate: 0, low: 0 };
+       const ids = [...set].slice(0, 300);
++      /** @type {Map<string, "critical" | "high" | "moderate" | "low">} */
++      const sv = new Map();
+       for (let i = 0; i < ids.length; i += 8) {
+-        const res = await Promise.all(ids.slice(i, i + 8).map((x) => advisoryDetail(x, fetcher)));
+-        for (const x of res) {
+-          obj[severityOf(x)]++;
++        const sl = ids.slice(i, i + 8);
++        const res = await Promise.all(sl.map((x) => advisoryDetail(x, fetcher)));
++        for (let k = 0; k < res.length; k++) {
++          obj[severityOf(res[k])]++;
++          sv.set(sl[k], severityOf(res[k]));
+         }
+       }
+-      return { lockfile: str, dependencies: n, scope: val, packages: list.length, advisories: set.size, ...obj };
++      return { lockfile: str, dependencies: n, scope: val, packages: list.length, advisories: set.size, ...obj, byEcosystem: eco2(list, eco, sv) };
+     } else {
+       return { lockfile: str, dependencies: n, scope: val, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0 };
+     }

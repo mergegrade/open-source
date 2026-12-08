@@ -1,0 +1,44 @@
+diff --git a/packages/excalidraw/clients.ts b/packages/excalidraw/clients.ts
+index 9467b13..15e769b 100644
+--- a/packages/excalidraw/clients.ts
++++ b/packages/excalidraw/clients.ts
+@@ -46,12 +46,34 @@ export const getClientColor = (
+ /**
+  * returns first char, capitalized
+  */
++function ch(w: string) {
++  let s = w;
++  if (s.startsWith("@")) {
++    s = s.slice(1);
++  }
++  const c = s.codePointAt(0);
++  if (c) {
++    return String.fromCodePoint(c);
++  }
++  return "";
++}
++
+ export const getNameInitial = (name?: string | null) => {
+-  // first char can be a surrogate pair, hence using codePointAt
+-  const firstCodePoint = name?.trim()?.codePointAt(0);
+-  return (
+-    firstCodePoint ? String.fromCodePoint(firstCodePoint) : "?"
+-  ).toUpperCase();
++  const arr = (name || "").trim().split(/\s+/);
++  const out = [];
++  for (const w of arr) {
++    const c = ch(w);
++    if (c) {
++      out.push(c);
++    }
++  }
++  if (out.length === 0) {
++    return "?";
++  }
++  if (out.length === 1) {
++    return out[0].toUpperCase();
++  }
++  return (out[0] + out[out.length - 1]).toUpperCase();
+ };
+ 
+ export const renderRemoteCursors = ({

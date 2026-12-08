@@ -1,0 +1,84 @@
+diff --git a/src/osv.mjs b/src/osv.mjs
+index e19d272..c33029c 100644
+--- a/src/osv.mjs
++++ b/src/osv.mjs
+@@ -129,17 +129,60 @@ export async function advisoryDetail(id, fetcher) {
+ }
+ 
+ /**
+- * Advisories by severity, from their details, DETAIL_CONCURRENCY at a time.
++ * Each advisory's details, DETAIL_CONCURRENCY at a time.
+  * @param {string[]} ids
+  * @param {typeof fetch} fetcher
+  */
+-async function severityCounts(ids, fetcher) {
+-  const counts = { critical: 0, high: 0, moderate: 0, low: 0 };
++async function detailsOf(ids, fetcher) {
++  /** @type {Map<string, unknown>} */
++  const details = new Map();
+   for (let i = 0; i < ids.length; i += DETAIL_CONCURRENCY) {
+-    const details = await Promise.all(ids.slice(i, i + DETAIL_CONCURRENCY).map((id) => advisoryDetail(id, fetcher)));
+-    for (const d of details) counts[severityOf(d)]++;
++    const batch = ids.slice(i, i + DETAIL_CONCURRENCY);
++    const loaded = await Promise.all(batch.map((id) => advisoryDetail(id, fetcher)));
++    loaded.forEach((d, k) => details.set(batch[k], d));
+   }
+-  return counts;
++  return details;
++}
++
++/** @type {Severity[]} most severe first */
++const SEVERITY_ORDER = ["critical", "high", "moderate", "low"];
++
++/** @param {unknown} detail */
++const isWithdrawn = (detail) => Boolean(/** @type {{ withdrawn?: unknown }} */ (detail ?? {}).withdrawn);
++/** @param {unknown} detail @returns {string[]} */
++const aliasesOf = (detail) => {
++  const raw = /** @type {{ aliases?: unknown }} */ (detail ?? {}).aliases;
++  return Array.isArray(raw) ? raw.map(String) : [];
++};
++
++/**
++ * Severity counts of the advisories after leaving out withdrawn ones and merging advisories
++ * linked by aliases (each group counts once, at its most severe). Advisories without loaded
++ * details (past MAX_ADVISORIES) count as they are, moderate.
++ * @param {string[]} ids every advisory found
++ * @param {Map<string, unknown>} details the details looked up
++ */
++function correctedCounts(ids, details) {
++  const kept = ids.filter((id) => !(details.has(id) && isWithdrawn(details.get(id))));
++  // Union-find over kept ids linked by aliases in either direction.
++  /** @type {Map<string, string>} */
++  const parent = new Map(kept.map((id) => [id, id]));
++  const root = (/** @type {string} */ id) => {
++    while (parent.get(id) !== id) id = /** @type {string} */ (parent.get(id));
++    return id;
++  };
++  for (const id of kept) for (const alias of aliasesOf(details.get(id))) if (parent.has(alias)) parent.set(root(alias), root(id));
++  /** @type {Map<string, Severity>} */
++  const groups = new Map();
++  for (const id of kept) {
++    const s = details.has(id) ? severityOf(details.get(id)) : "moderate";
++    const r = root(id);
++    const before = groups.get(r);
++    if (!before || SEVERITY_ORDER.indexOf(s) < SEVERITY_ORDER.indexOf(before)) groups.set(r, s);
++  }
++  const counts = { critical: 0, high: 0, moderate: 0, low: 0 };
++  for (const s of groups.values()) counts[s]++;
++  return { advisories: groups.size, ...counts, withdrawn: ids.length - kept.length, duplicates: kept.length - groups.size };
+ }
+ 
+ /**
+@@ -175,8 +218,8 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+   const scope = sources.some((s) => s.scope === "all") ? "all" : "production";
+   const unique = uniquePackages(sources.flatMap((s) => s.packages));
+   // A production-scoped lockfile with no runtime dependencies has nothing to look up.
+-  if (!dependencies && scope === "production") return { lockfile, dependencies, scope, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0 };
+-  const ids = await advisoryIds(unique, fetcher);
+-  const counts = await severityCounts([...ids].slice(0, MAX_ADVISORIES), fetcher);
+-  return { lockfile, dependencies, scope, packages: unique.length, advisories: ids.size, ...counts };
++  if (!dependencies && scope === "production") return { lockfile, dependencies, scope, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0, withdrawn: 0, duplicates: 0 };
++  const ids = [...(await advisoryIds(unique, fetcher))];
++  const details = await detailsOf(ids.slice(0, MAX_ADVISORIES), fetcher);
++  return { lockfile, dependencies, scope, packages: unique.length, ...correctedCounts(ids, details) };
+ }

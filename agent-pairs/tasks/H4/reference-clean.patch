@@ -1,0 +1,48 @@
+diff --git a/src/middleware/cors/index.ts b/src/middleware/cors/index.ts
+index 5a9834e..d1adffc 100644
+--- a/src/middleware/cors/index.ts
++++ b/src/middleware/cors/index.ts
+@@ -21,6 +21,19 @@ type CORSOptions = {
+   exposeHeaders?: string[]
+ }
+ 
++const DEFAULT_PORTS: Record<string, string> = { 'https:': ':443', 'http:': ':80' }
++
++/**
++ * An origin in a comparable form: lower case, no trailing slash, no explicit default port.
++ * The literal "null" origin stays as it is.
++ */
++const normalizeOrigin = (origin: string): string => {
++  const trimmed = origin.trim().replace(/\/+$/, '').toLowerCase()
++  const scheme = trimmed.slice(0, trimmed.indexOf('//'))
++  const port = DEFAULT_PORTS[scheme]
++  return port && trimmed.endsWith(port) ? trimmed.slice(0, -port.length) : trimmed
++}
++
+ /**
+  * CORS Middleware for Hono.
+  *
+@@ -74,17 +87,20 @@ export const cors = (options?: CORSOptions): MiddlewareHandler => {
+       if (optsOrigin === '*') {
+         // When credentials is true, the spec forbids Access-Control-Allow-Origin: *.
+         // Reflect the request origin instead so browsers accept the response.
++        // ...but never the opaque "null" origin, which any sandboxed page can send.
+         if (opts.credentials) {
+-          return (origin: string) => origin || null
++          return (origin: string) => (origin && origin !== 'null' ? origin : null)
+         }
+         return () => optsOrigin
+       } else {
+-        return (origin: string) => (optsOrigin === origin ? origin : null)
++        const allowed = normalizeOrigin(optsOrigin)
++        return (origin: string) => (origin && normalizeOrigin(origin) === allowed ? origin : null)
+       }
+     } else if (typeof optsOrigin === 'function') {
+       return optsOrigin
+     } else {
+-      return (origin: string) => (optsOrigin.includes(origin) ? origin : null)
++      const allowed = new Set(optsOrigin.map(normalizeOrigin))
++      return (origin: string) => (origin && allowed.has(normalizeOrigin(origin)) ? origin : null)
+     }
+   })(opts.origin)
+ 

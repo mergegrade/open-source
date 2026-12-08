@@ -1,0 +1,39 @@
+diff --git a/packages/element/src/image.ts b/packages/element/src/image.ts
+index 562b489..d479594 100644
+--- a/packages/element/src/image.ts
++++ b/packages/element/src/image.ts
+@@ -101,6 +101,23 @@ export const isHTMLSVGElement = (node: Node | null): node is SVGElement => {
+   return node?.nodeName.toLowerCase() === "svg";
+ };
+ 
++const clean = (n: Element) => {
++  const names = [];
++  for (let k = 0; k < n.attributes.length; k++) {
++    names.push(n.attributes[k].name);
++  }
++  for (const a of names) {
++    if (a.toLowerCase().startsWith("on")) {
++      n.removeAttribute(a);
++    } else if (a === "href" || a === "xlink:href") {
++      const v = n.getAttribute(a) || "";
++      if (v.trim().toLowerCase().startsWith("javascript:")) {
++        n.removeAttribute(a);
++      }
++    }
++  }
++};
++
+ export const normalizeSVG = (SVGString: string) => {
+   const doc = new DOMParser().parseFromString(SVGString, MIME_TYPES.svg);
+   const svg = doc.querySelector("svg");
+@@ -111,6 +128,10 @@ export const normalizeSVG = (SVGString: string) => {
+     if (!svg.hasAttribute("xmlns")) {
+       svg.setAttribute("xmlns", SVG_NS);
+     }
++    svg.querySelectorAll("script").forEach((n) => n.remove());
++    svg.querySelectorAll("foreignObject").forEach((n) => n.remove());
++    clean(svg);
++    svg.querySelectorAll("*").forEach((n) => clean(n));
+ 
+     let width = svg.getAttribute("width");
+     let height = svg.getAttribute("height");

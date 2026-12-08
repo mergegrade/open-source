@@ -1,0 +1,46 @@
+diff --git a/src/feedback/render.ts b/src/feedback/render.ts
+index 03b007f..7a1a0d9 100644
+--- a/src/feedback/render.ts
++++ b/src/feedback/render.ts
+@@ -81,11 +81,21 @@ function countsLine(view: PrView, s: PrScore): string {
+   return `${parts.join(" · ")} · [details](${view.detailsUrl})`;
+ }
+ 
++/** Why a file was not scored, in words. */
++const reasonText = (f: FileOutcome) => (f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "unknown reason"));
++
++/** One line grouping why files were not scored, most frequent first, then a blank line; nothing
++ *  when every file was scored. */
++function unscoredBlock(view: PrView): string[] {
++  const counts = new Map<string, number>();
++  for (const f of view.files) if (f.status !== "scored" || f.score == null) counts.set(reasonText(f), (counts.get(reasonText(f)) ?? 0) + 1);
++  if (!counts.size) return [];
++  const parts = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([why, n]) => `${n} ${why}`);
++  return [`Not scored: ${parts.join(", ")}.`, ""];
++}
++
+ function fileRow(f: FileOutcome): string {
+-  if (f.status !== "scored" || f.score == null) {
+-    const why = f.reason === "too_long" || f.reason === "truncated" ? "too long for the judge" : (f.reason ?? "");
+-    return `| \`${f.path}\` | not scored | | ${why} |`;
+-  }
++  if (f.status !== "scored" || f.score == null) return `| \`${f.path}\` | not scored | | |`;
+   const vs = f.base === null ? "new" : typeof f.base === "number" ? signed(round1(f.score - f.base)) : "";
+   return `| \`${f.path}\` | ${grade(f.score)} ${fmt(f.score)} | ${vs} | ${weakest(f)} |`;
+ }
+@@ -138,6 +148,7 @@ export function renderComment(view: PrView): string {
+     ...reviewerBox(view, readiness(view.files, view.gate)),
+     fileTable(view),
+     "",
++    ...unscoredBlock(view),
+     ...flaggedSection(view.flagged),
+     ...gateBlock(view.gate),
+     testsLine(view.tests, view.baseRef),
+@@ -165,6 +176,7 @@ export function renderCheck(view: PrView) {
+       ...gateBlock(view.gate),
+       fileTable(view),
+       "",
++      ...unscoredBlock(view),
+       testsLine(view.tests, view.baseRef),
+       "",
+       repoLine(view.repoScore),

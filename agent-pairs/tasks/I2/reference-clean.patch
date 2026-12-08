@@ -1,0 +1,50 @@
+diff --git a/packages/math/src/point.ts b/packages/math/src/point.ts
+index 68fd9bb..4a7c5da 100644
+--- a/packages/math/src/point.ts
++++ b/packages/math/src/point.ts
+@@ -36,9 +36,17 @@ export function pointFrom<Point extends GlobalPoint | LocalPoint>(
+   xOrCoords: number | { x: number; y: number },
+   y?: number,
+ ): Point {
+-  return typeof xOrCoords === "object"
+-    ? ([xOrCoords.x, xOrCoords.y] as Point)
+-    : ([xOrCoords, y!] as Point);
++  if (typeof xOrCoords !== "object") {
++    return [xOrCoords, y!] as Point;
++  }
++  for (const axis of ["x", "y"] as const) {
++    if (!isFiniteNumber(xOrCoords[axis])) {
++      throw new TypeError(
++        `pointFrom: ${axis} must be a finite number, got ${String(xOrCoords[axis])}`,
++      );
++    }
++  }
++  return [xOrCoords.x, xOrCoords.y] as Point;
+ }
+ 
+ /**
+@@ -50,7 +58,7 @@ export function pointFrom<Point extends GlobalPoint | LocalPoint>(
+ export function pointFromArray<Point extends GlobalPoint | LocalPoint>(
+   numberArray: number[],
+ ): Point | undefined {
+-  return numberArray.length === 2
++  return isValidPoint(numberArray)
+     ? pointFrom<Point>(numberArray[0], numberArray[1])
+     : undefined;
+ }
+@@ -87,14 +95,7 @@ export function pointFromVector<P extends GlobalPoint | LocalPoint>(
+  * @returns TRUE if the provided value has the shape of a local or global point
+  */
+ export function isPoint(p: unknown): p is LocalPoint | GlobalPoint {
+-  return (
+-    Array.isArray(p) &&
+-    p.length === 2 &&
+-    typeof p[0] === "number" &&
+-    !isNaN(p[0]) &&
+-    typeof p[1] === "number" &&
+-    !isNaN(p[1])
+-  );
++  return isValidPoint(p);
+ }
+ 
+ /**

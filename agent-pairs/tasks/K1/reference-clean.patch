@@ -1,0 +1,57 @@
+diff --git a/src/utils/accept.ts b/src/utils/accept.ts
+index a2a0024..c4f56cf 100644
+--- a/src/utils/accept.ts
++++ b/src/utils/accept.ts
+@@ -187,6 +187,23 @@ const parseParams = (header: string, index: number, params: Accept['params']): n
+ 
+ const createAccept = (type: string): Accept => ({ type, params: {}, q: MAX_QUALITY })
+ 
++// q=0 means "not acceptable": such entries are dropped
++const LITERAL_ZERO_QUALITY = /^0(\.0{0,3})?$/
++
++// 2 for a concrete type, 1 for a partial wildcard (text/*), 0 for */* or *
++const specificity = (type: string): number => {
++  if (type === '*' || type === '*/*') {
++    return 0
++  }
++  return type.endsWith('/*') ? 1 : 2
++}
++
++const paramCount = (accept: Accept): number => Object.keys(accept.params).filter((key) => key !== 'q').length
++
++// Highest quality first, then most specific type, then most parameters; ties keep header order
++const compareAccepts = (a: Accept, b: Accept): number =>
++  b.q - a.q || specificity(b.type) - specificity(a.type) || paramCount(b) - paramCount(a)
++
+ const parseAcceptValue = (header: string, index: number): ParsedAcceptValue => {
+   const typeStart = skipWhitespace(header, index)
+   const typeEnd = findChar(header, typeStart, isDelimiter)
+@@ -234,25 +251,18 @@ export const parseAccept = (acceptHeader: string): Accept[] => {
+ 
+   const accepts: Accept[] = []
+   let index = 0
+-  let requiresSort = false // in many cases, accept values are already sorted by quality (e.g. "text/html, application/json;q=0.9, */*;q=0.8")
+   while (index < acceptHeader.length) {
+     const { nextIndex, accept } = parseAcceptValue(acceptHeader, index)
+     index = nextIndex
+-    if (!accept) {
++    if (!accept || (accept.params.q !== undefined && LITERAL_ZERO_QUALITY.test(accept.params.q))) {
+       continue
+     }
+ 
+     accept.q = parseQuality(accept.params.q)
+-    const previous = accepts[accepts.length - 1]
+-    if (previous && previous.q < accept.q) {
+-      // find higher quality accept value, so we need to sort
+-      requiresSort = true
+-    }
+     accepts.push(accept)
+   }
+-  if (requiresSort) {
+-    accepts.sort((a, b) => b.q - a.q)
+-  }
++  // Array.prototype.sort is stable, so equal entries keep the header's order
++  accepts.sort(compareAccepts)
+ 
+   return accepts
+ }

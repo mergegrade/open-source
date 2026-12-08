@@ -1,0 +1,47 @@
+diff --git a/packages/element/src/image.ts b/packages/element/src/image.ts
+index 153493f..0092be3 100644
+--- a/packages/element/src/image.ts
++++ b/packages/element/src/image.ts
+@@ -116,14 +116,38 @@ const parseSVG = (SVGString: string) => {
+   return svg;
+ };
+ 
++/** Pixels per unit of the absolute lengths an SVG size may use (16px per em/rem). */
++const PIXELS_PER_UNIT: Record<string, number> = {
++  "": 1,
++  px: 1,
++  pt: 4 / 3,
++  pc: 16,
++  in: 96,
++  cm: 96 / 2.54,
++  mm: 96 / 25.4,
++  em: 16,
++  rem: 16,
++};
++const LENGTH_REGEX = /^\s*(\d+(?:\.\d+)?)\s*([a-z]*)\s*$/i;
++
++/** A length in pixels as an attribute value (two decimals at most), or null if not absolute. */
++const toPixels = (value: string | null) => {
++  const match = value?.match(LENGTH_REGEX);
++  const perUnit = match && PIXELS_PER_UNIT[match[2].toLowerCase()];
++  if (!match || !perUnit) {
++    return null;
++  }
++  return String(Math.round(Number(match[1]) * perUnit * 100) / 100);
++};
++
+ const getAbsoluteDimension = (svg: SVGElement, name: "width" | "height") => {
+-  const value = svg.getAttribute(name);
+   // Do not use % or auto values for width/height
+   // to avoid scaling issues when rendering at different sizes/zoom levels
+-  if (value?.includes("%") || value === "auto") {
+-    return null;
++  const pixels = toPixels(svg.getAttribute(name));
++  if (pixels !== null && pixels !== svg.getAttribute(name)) {
++    svg.setAttribute(name, pixels);
+   }
+-  return value;
++  return pixels;
+ };
+ 
+ const ensureDimensions = (svg: SVGElement, viewBox: string | null) => {

@@ -1,0 +1,40 @@
+diff --git a/packages/element/src/image.ts b/packages/element/src/image.ts
+index 562b489..0eda82e 100644
+--- a/packages/element/src/image.ts
++++ b/packages/element/src/image.ts
+@@ -90,15 +90,31 @@ export const updateImageCache = async ({
+ 
+ export const getInitializedImageElements = (
+   elements: readonly ExcalidrawElement[],
++  files?: BinaryFiles,
+ ) =>
+-  elements.filter((element) =>
+-    isInitializedImageElement(element),
+-  ) as InitializedExcalidrawImageElement[];
++  elements.filter((element) => {
++    if (!isInitializedImageElement(element)) {
++      return false;
++    }
++    if (element.isDeleted) {
++      return false;
++    }
++    if (files) {
++      if (!Object.prototype.hasOwnProperty.call(files, element.fileId)) {
++        return false;
++      }
++    }
++    return true;
++  }) as InitializedExcalidrawImageElement[];
+ 
+ export const isHTMLSVGElement = (node: Node | null): node is SVGElement => {
+   // lower-casing due to XML/HTML convention differences
+   // https://johnresig.com/blog/nodename-case-sensitivity
+-  return node?.nodeName.toLowerCase() === "svg";
++  if (!node) {
++    return false;
++  }
++  const n = node.nodeName.toLowerCase();
++  return n === "svg" || n.endsWith(":svg");
+ };
+ 
+ export const normalizeSVG = (SVGString: string) => {

@@ -1,0 +1,68 @@
+diff --git a/src/analyze.mjs b/src/analyze.mjs
+index 71365cf..6d62455 100644
+--- a/src/analyze.mjs
++++ b/src/analyze.mjs
+@@ -67,6 +67,20 @@ export const defaultDeps = {
+   removeDir: (dir) => rm(dir, { recursive: true, force: true }),
+ };
+ 
++/**
++ * @param {Record<string, string>} e
++ * @param {string} k
++ * @param {() => Promise<any>} f
++ */
++async function tryIt(e, k, f) {
++  try {
++    return await f();
++  } catch (x) {
++    e[k] = String(x instanceof Error ? x.message : x).slice(0, 200);
++    return null;
++  }
++}
++
+ /**
+  * Metrics for an existing checkout directory.
+  * @param {string} dir
+@@ -126,12 +140,14 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+         n++;
+       }
+     }
++    /** @type {Record<string, string>} */
++    const errs = {};
+     let tmp = null;
+     if (n > 0) {
+-      tmp = await deps.pythonFacts(dir);
++      tmp = await tryIt(errs, "python", () => deps.pythonFacts(dir));
+     }
+     const [a, b, c] = await Promise.all([
+-      deps.typeConfig(dir),
++      tryIt(errs, "types", () => deps.typeConfig(dir)),
+       // A failed audit is reported in the result (the criterion is then "not measured") rather
+       // than failing the whole snapshot.
+       // @param {AnalyzerDeps} deps
+@@ -144,7 +160,7 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+           return { error: String(e instanceof Error ? e.message : e).slice(0, 200) };
+         }
+       })(),
+-      deps.testFacts(dir),
++      tryIt(errs, "tests", () => deps.testFacts(dir)),
+     ]);
+     let n2 = 0;
+     for (const x of arr) {
+@@ -153,13 +169,14 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+       }
+     }
+     info = {
+-      tsconfigStrict: a.strict,
+-      checkJs: a.checkJs,
++      tsconfigStrict: a ? a.strict : null,
++      checkJs: a ? a.checkJs : null,
+       tsFiles: n2,
+       pyFiles: n,
+       pyStrict: tmp ? tmp.strict : null,
+       security: b,
+       tests: c,
++      errors: errs,
+     };
+     obj.repoMs = Math.round(performance.now() - t);
+   }

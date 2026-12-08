@@ -1,0 +1,56 @@
+diff --git a/src/metrics/point-rates.ts b/src/metrics/point-rates.ts
+index a90d491..3634fcd 100644
+--- a/src/metrics/point-rates.ts
++++ b/src/metrics/point-rates.ts
+@@ -75,6 +75,31 @@ export interface PointRates {
+   reactions: { prs: number; withAny: number; share: number | null; plusOne: number; minusOne: number };
+   /** Answers to "Was this point useful?", overall and by criterion (most answered first). */
+   answers: AnswerShare & { byCriterion: CriterionAnswers[] };
++  byInstallation: { installationId: number; points: number; rate: number | null; prs: number; notUsefulShare: number | null }[];
++}
++
++function inst(arr: PointRow[], rs: ReactionRow[], data: AnswerRow[]) {
++  const ids: number[] = [];
++  for (const r of [...arr, ...rs, ...data]) if (!ids.includes(r.installation_id)) ids.push(r.installation_id);
++  ids.sort((a, b) => a - b);
++  return ids.map((id) => {
++    let c = 0, d = 0, e = 0, f = 0, g = 0, h = 0;
++    for (const p of arr) {
++      if (p.installation_id === id) {
++        c++;
++        if (p.outcome === "addressed") d++;
++        if (p.outcome === "addressed" || p.outcome === "improved" || p.outcome === "not_addressed") e++;
++      }
++    }
++    for (const r of rs) if (r.installation_id === id) f++;
++    for (const a of data) {
++      if (a.installation_id === id) {
++        g++;
++        if (a.vote === "not_useful") h++;
++      }
++    }
++    return { installationId: id, points: c, rate: percent(d, e), prs: f, notUsefulShare: percent(h, g) };
++  });
+ }
+ 
+ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: Week, answers: AnswerRow[] = []): PointRates {
+@@ -121,10 +146,12 @@ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: W
+   }
+   list.sort((a, b) => b.changed - a.changed || a.criterion.localeCompare(b.criterion));
+   let a1 = 0, a2 = 0, a3 = 0, a4 = 0;
++  const rs: ReactionRow[] = [];
+   for (const r of reactions) {
+     const t = Date.parse(r.read_at);
+     if (t >= y) {
+       if (t < x) {
++        rs.push(r);
+         a1++;
+         if (r.plus_one + r.minus_one + r.other > 0) a2++;
+         a3 += r.plus_one;
+@@ -165,5 +192,6 @@ export function pointRates(points: PointRow[], reactions: ReactionRow[], week: W
+     byCriterion: list,
+     reactions: { prs: a1, withAny: a2, share: percent(a2, a1), plusOne: a3, minusOne: a4 },
+     answers: { answers: data.length, notUseful: m, share: percent(m, data.length), byCriterion: res },
++    byInstallation: inst(arr, rs, data),
+   };
+ }

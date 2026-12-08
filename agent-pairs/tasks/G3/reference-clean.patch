@@ -1,0 +1,50 @@
+diff --git a/src/analyze.mjs b/src/analyze.mjs
+index 7ca74e1..cfefc8f 100644
+--- a/src/analyze.mjs
++++ b/src/analyze.mjs
+@@ -40,6 +40,26 @@ export class AnalyzeInputError extends Error {
+ 
+ const ms = (/** @type {number} */ since) => Math.round(performance.now() - since);
+ 
++/** File extensions per reported language; anything else counts as "other". */
++const LANGUAGE_EXTENSIONS = {
++  typescript: /\.(ts|tsx|mts|cts)$/,
++  javascript: /\.(js|jsx|mjs|cjs)$/,
++  python: /\.(py|pyi)$/,
++};
++
++/**
++ * Source files per language, every key present.
++ * @param {string[]} files
++ */
++function languageCounts(files) {
++  const counts = { typescript: 0, javascript: 0, python: 0, other: 0 };
++  for (const file of files) {
++    const language = /** @type {(keyof typeof LANGUAGE_EXTENSIONS)[]} */ (Object.keys(LANGUAGE_EXTENSIONS)).find((l) => LANGUAGE_EXTENSIONS[l].test(file));
++    counts[language ?? "other"]++;
++  }
++  return counts;
++}
++
+ /**
+  * Everything analyzeDir and analyze call out to, as one replaceable object.
+  * @typedef {object} AnalyzerDeps
+@@ -101,7 +121,8 @@ async function repositoryFacts(deps, dir, files) {
+   return {
+     tsconfigStrict: types.strict,
+     checkJs: types.checkJs,
+-    tsFiles: files.filter((f) => /\.(ts|tsx)$/.test(f)).length,
++    tsFiles: files.filter((f) => LANGUAGE_EXTENSIONS.typescript.test(f)).length,
++    jsFiles: files.filter((f) => LANGUAGE_EXTENSIONS.javascript.test(f)).length,
+     pyFiles,
+     pyStrict: python ? python.strict : null,
+     security,
+@@ -148,7 +169,7 @@ export async function analyzeDir(dir, { mode = "snapshot", paths } = {}, deps =
+   const repo = mode === "snapshot" ? await repositoryFacts(deps, dir, files) : null;
+   if (repo) timings.repoMs = ms(started);
+ 
+-  return { mode, version: METRICS_VERSION, ...totals, duplication: dup, repo, perFile, timings };
++  return { mode, version: METRICS_VERSION, ...totals, languages: languageCounts(files), duplication: dup, repo, perFile, timings };
+ }
+ 
+ /**

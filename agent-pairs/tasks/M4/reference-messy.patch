@@ -1,0 +1,45 @@
+diff --git a/packages/excalidraw/clients.ts b/packages/excalidraw/clients.ts
+index 9467b13..f6f71fc 100644
+--- a/packages/excalidraw/clients.ts
++++ b/packages/excalidraw/clients.ts
+@@ -54,6 +54,19 @@ export const getNameInitial = (name?: string | null) => {
+   ).toUpperCase();
+ };
+ 
++function st(name: string, s: string | undefined) {
++  if (!name) {
++    return name;
++  }
++  if (s === UserIdleState.IDLE) {
++    return name + " (idle)";
++  }
++  if (s === UserIdleState.AWAY) {
++    return name + " (away)";
++  }
++  return name;
++}
++
+ export const renderRemoteCursors = ({
+   context,
+   renderConfig,
+@@ -106,7 +119,7 @@ export const renderRemoteCursors = ({
+       context.globalAlpha = 0.3;
+     }
+ 
+-    if (renderConfig.remotePointerButton.get(socketId) === "down") {
++    if (!isInactive && renderConfig.remotePointerButton.get(socketId) === "down") {
+       context.beginPath();
+       context.arc(x, y, 15, 0, 2 * Math.PI, false);
+       context.lineWidth = 3;
+@@ -181,7 +194,10 @@ export const renderRemoteCursors = ({
+       context.stroke();
+     }
+ 
+-    const username = renderConfig.remotePointerUsernames.get(socketId) || "";
++    const username = st(
++      renderConfig.remotePointerUsernames.get(socketId) || "",
++      userState,
++    );
+ 
+     if (!isOutOfBounds && username) {
+       context.font = "600 12px sans-serif"; // font has to be set before context.measureText()

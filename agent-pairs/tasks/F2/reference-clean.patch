@@ -1,0 +1,72 @@
+diff --git a/src/osv.mjs b/src/osv.mjs
+index e19d272..5eb85fe 100644
+--- a/src/osv.mjs
++++ b/src/osv.mjs
+@@ -20,6 +20,8 @@ const MAX_PACKAGES = 5000;
+  *  severities sample the first ones. */
+ const MAX_ADVISORIES = 300;
+ const DETAIL_CONCURRENCY = 8;
++/** Answers worth one more try: rate limited, or a server error. */
++const isRetryable = (/** @type {number} */ status) => status === 429 || status >= 500;
+ 
+ export class OsvError extends Error {
+   /** @param {string} detail @param {unknown} [cause] */
+@@ -112,15 +114,18 @@ const isLookupFailure = (err) => err instanceof TypeError || err instanceof Synt
+ 
+ /**
+  * One advisory's details, or DetailUnavailable when OSV cannot be reached, answers with an
+- * HTTP error or not with JSON. Each of those is a known, recoverable outcome for an optional
++ * HTTP error (after one retry for 429 or 5xx) or not with JSON. Each of those is a known, recoverable outcome for an optional
+  * lookup, so none of them fails the audit; anything else is a bug and is rethrown.
+  * @param {string} id
+  * @param {typeof fetch} fetcher
+  * @returns {Promise<unknown>}
+  */
+ export async function advisoryDetail(id, fetcher) {
++  const url = `${OSV}/vulns/${encodeURIComponent(id)}`;
+   try {
+-    const res = await fetcher(`${OSV}/vulns/${encodeURIComponent(id)}`);
++    let res = await fetcher(url);
++    // One more try for a rate limit or a server error; the second answer stands.
++    if (!res.ok && isRetryable(res.status)) res = await fetcher(url);
+     return res.ok ? await res.json() : DetailUnavailable;
+   } catch (err) {
+     if (isLookupFailure(err)) return DetailUnavailable;
+@@ -129,17 +134,22 @@ export async function advisoryDetail(id, fetcher) {
+ }
+ 
+ /**
+- * Advisories by severity, from their details, DETAIL_CONCURRENCY at a time.
++ * Advisories by severity, from their details, DETAIL_CONCURRENCY at a time, and how many of
++ * those details did not load.
+  * @param {string[]} ids
+  * @param {typeof fetch} fetcher
+  */
+ async function severityCounts(ids, fetcher) {
+   const counts = { critical: 0, high: 0, moderate: 0, low: 0 };
++  let unavailable = 0;
+   for (let i = 0; i < ids.length; i += DETAIL_CONCURRENCY) {
+     const details = await Promise.all(ids.slice(i, i + DETAIL_CONCURRENCY).map((id) => advisoryDetail(id, fetcher)));
+-    for (const d of details) counts[severityOf(d)]++;
++    for (const d of details) {
++      counts[severityOf(d)]++;
++      if (d === DetailUnavailable) unavailable++;
++    }
+   }
+-  return counts;
++  return { counts, unavailable };
+ }
+ 
+ /**
+@@ -175,8 +185,8 @@ export async function auditDependencies(dir, python = null, fetcher = fetch) {
+   const scope = sources.some((s) => s.scope === "all") ? "all" : "production";
+   const unique = uniquePackages(sources.flatMap((s) => s.packages));
+   // A production-scoped lockfile with no runtime dependencies has nothing to look up.
+-  if (!dependencies && scope === "production") return { lockfile, dependencies, scope, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0 };
++  if (!dependencies && scope === "production") return { lockfile, dependencies, scope, packages: 0, advisories: 0, critical: 0, high: 0, moderate: 0, low: 0, unavailable: 0 };
+   const ids = await advisoryIds(unique, fetcher);
+-  const counts = await severityCounts([...ids].slice(0, MAX_ADVISORIES), fetcher);
+-  return { lockfile, dependencies, scope, packages: unique.length, advisories: ids.size, ...counts };
++  const { counts, unavailable } = await severityCounts([...ids].slice(0, MAX_ADVISORIES), fetcher);
++  return { lockfile, dependencies, scope, packages: unique.length, advisories: ids.size, ...counts, unavailable };
+ }

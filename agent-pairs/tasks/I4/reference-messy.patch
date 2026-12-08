@@ -1,0 +1,52 @@
+diff --git a/packages/math/src/point.ts b/packages/math/src/point.ts
+index c58263a..5aad889 100644
+--- a/packages/math/src/point.ts
++++ b/packages/math/src/point.ts
+@@ -108,9 +108,28 @@ export function pointsEqual<Point extends GlobalPoint | LocalPoint>(
+   tolerance: number = 10e-5,
+ ): boolean {
+   let f = false;
+-  if (Math.abs(a[0] - b[0]) < tolerance && Math.abs(a[1] - b[1]) < tolerance) {
+-    f = true;
++  if (isNaN(a[0]) || isNaN(a[1]) || isNaN(b[0]) || isNaN(b[1])) {
++    return false;
+   }
++  if (!isFinite(a[0]) || !isFinite(b[0])) {
++    if (a[0] !== b[0]) {
++      return false;
++    }
++  } else {
++    if (!(Math.abs(a[0] - b[0]) < tolerance)) {
++      return false;
++    }
++  }
++  if (!isFinite(a[1]) || !isFinite(b[1])) {
++    if (a[1] !== b[1]) {
++      return false;
++    }
++  } else {
++    if (!(Math.abs(a[1] - b[1]) < tolerance)) {
++      return false;
++    }
++  }
++  f = true;
+   return f;
+ }
+ 
+@@ -245,10 +264,14 @@ export const isPointWithinBounds = <P extends GlobalPoint | LocalPoint>(
+   p: P,
+   q: P,
+   r: P,
++  e: number = 0,
+ ) => {
++  if (e < 0) {
++    throw new RangeError("negative tolerance");
++  }
+   let f = false;
+-  if (q[0] <= Math.max(p[0], r[0]) && q[0] >= Math.min(p[0], r[0])) {
+-    if (q[1] <= Math.max(p[1], r[1]) && q[1] >= Math.min(p[1], r[1])) {
++  if (q[0] <= Math.max(p[0], r[0]) + e && q[0] >= Math.min(p[0], r[0]) - e) {
++    if (q[1] <= Math.max(p[1], r[1]) + e && q[1] >= Math.min(p[1], r[1]) - e) {
+       f = true;
+     }
+   }
