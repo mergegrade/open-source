@@ -153,3 +153,16 @@ The "drop" hypothesis behind the merge gate: a pull request that lowers a file's
 GITHUB_TOKEN=... INTERNAL_TOKEN=... node 14-deltas.mjs   # deltas.csv; resumable via .h6-progress.jsonl
 node 15-delta-analyze.mjs                                 # results-delta.md
 ```
+
+## X2: do better-scored files make later changes narrower? (2026-12)
+
+M2c found no link between scores and pull-request cost. X2 measures maintainability more
+directly: when a graded file is changed in the 180 days after grading, how many other source
+files change in the same commit? The design, outcome, model and decision rule were fixed before
+collection in [`X2-PREREGISTRATION.md`](X2-PREREGISTRATION.md). No new grading and no API calls:
+only local clones.
+
+```sh
+node 18-x2-changes.mjs <clones-dir>                    # x2-changes.csv; <clones-dir>/<owner>__<name>
+node 19-x2-analyze.mjs                                 # results-x2.md
+```
