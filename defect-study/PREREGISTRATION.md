@@ -55,6 +55,13 @@ and (b) a logistic model of size and prior activity (McNemar, p < 0.05).
 
 Results are recorded whatever they show.
 
+### E2 skipped (2026-12-08, owner's decision after E1's verdict)
+
+E1 stopped (G1 recall 0.033, no gain over size and prior activity; `results-e1.md`). The owner
+decided (thread, 2026-12-08 02:43 UTC, "E2 건너뛰고, 유지보수성에 집중하자") to skip E2, which
+would only have raised the precision of E1's reviewer, and to turn the study's focus back to
+maintainability. E2 is not run, and nothing about it is read as a result.
+
 ## G2 and G3: paired ground truth for E1 (added 2026-12-07, before any G2/G3 data or E1 run)
 
 G1 ended with 92 bug pull requests on the preregistered fallback (issue-labelled fixes), under the
