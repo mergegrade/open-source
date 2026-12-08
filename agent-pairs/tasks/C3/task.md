@@ -1,0 +1,1 @@
+In the weekly metrics Markdown (src/metrics/weekly-markdown.ts), make the MRR line (`mrrLine`) leave out the moves that are zero (신규, 확장, 축소, 이탈). When all four are zero, write "(변동 없음)" where the list of moves would be. Update the existing test if it expects the old text.

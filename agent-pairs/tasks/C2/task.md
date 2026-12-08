@@ -1,0 +1,1 @@
+In the weekly metrics Markdown (src/metrics/weekly-markdown.ts), when no pull request was re-graded in a Fix Lift group (`regraded` is 0), the lift line should read "재채점 없음" instead of "0/0 PR (–), 중앙값 –". Update the existing test if it expects the old text.

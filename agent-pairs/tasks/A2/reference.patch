@@ -1,0 +1,31 @@
+diff --git a/src/feedback/prompt.ts b/src/feedback/prompt.ts
+index b979a9b..88494de 100644
+--- a/src/feedback/prompt.ts
++++ b/src/feedback/prompt.ts
+@@ -42,11 +42,11 @@ function pointsFor(file: ScoredFile, byCriterion: Map<Criterion, Issue[]>): LlmC
+ }
+ 
+ /** One point: where the file is on the criterion, where to get to, and the lines that show it. */
+-function pointLine(spec: LlmCriterionSpec, value: number, evidence: string[], language: Language): string {
++function pointLine(n: number, spec: LlmCriterionSpec, value: number, evidence: string[], language: Language): string {
+   const now = anchorFor(spec, value, language);
+   const aim = anchorsFor(spec, language)[2];
+   const shown = evidence.length ? ` Evidence: ${evidence.join("; ")}.` : "";
+-  return `- ${CRITERION_NAMES[spec.id]} (${fmt(value)}/5). Now: ${now} Aim for: ${aim}${shown}`;
++  return `- ${n}. ${CRITERION_NAMES[spec.id]} (${fmt(value)}/5). Now: ${now} Aim for: ${aim}${shown}`;
+ }
+ 
+ /** A file's part of the prompt: its heading, the gate's bar when it blocks the merge, its points
+@@ -56,10 +56,10 @@ function fileSection(file: ScoredFile, miss: GateMiss | undefined): string[] {
+   const language = languageOf(file.path) ?? "javascript";
+   const out = [`${file.path} (${grade(file.score)} ${fmt(file.score)})`];
+   if (miss) out.push(`- Gate: reach ${fmt(miss.required)} (${miss.why}).`);
+-  for (const spec of pointsFor(file, byCriterion)) {
++  for (const [i, spec] of pointsFor(file, byCriterion).entries()) {
+     // pointsFor only returns criteria the file was scored on, so the value is there.
+     const value = file.criteria?.[spec.id] ?? 5;
+-    out.push(pointLine(spec, value, evidenceFor(spec, file, byCriterion, language), language));
++    out.push(pointLine(i + 1, spec, value, evidenceFor(spec, file, byCriterion, language), language));
+   }
+   if ((file.criteria?.file_length ?? 5) < 5) out.push(`- File length: ${file.lines} non-blank lines; split it to 400 or fewer.`);
+   return out;

@@ -1,0 +1,1 @@
+In the fix prompt (`fixPrompt` in src/feedback/prompt.ts), list at most 3 points per file instead of the current 5. `promptPoints` must follow the same limit, since it mirrors the prompt. The gate line and the file-length hint are not points and are unaffected.

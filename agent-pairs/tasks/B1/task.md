@@ -1,0 +1,1 @@
+Support GEMINI.md as a third agent instruction file in the setup pull request (src/setup/files.ts). Like AGENTS.md, it gets MergeGrade's rules block that points at the rules file in backticks (only CLAUDE.md uses the `@` import), it counts as an AI rule path, and the setup PR body lists it like the other agent files.

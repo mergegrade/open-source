@@ -1,0 +1,1 @@
+Change `withRulesBlock` (src/setup/files.ts): when the file has MergeGrade's start marker but no end marker, replace everything from the start marker to the end of the file with the new block, followed by a newline. Today such a file is left unchanged. Keep the other cases as they are and update the function's comment.

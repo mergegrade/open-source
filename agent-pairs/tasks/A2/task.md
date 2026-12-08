@@ -1,0 +1,1 @@
+Number the points of each file in the fix prompt (`fixPrompt` in src/feedback/prompt.ts): a point line becomes `- 1. Error handling (1.3/5). Now: …`, then `- 2. …`, restarting at 1 for each file. The gate line (`- Gate: …`) and the file-length hint stay unnumbered.

@@ -1,0 +1,1 @@
+Add a `section` field to each `PromptPoint` returned by `promptPoints` (src/feedback/prompt.ts): the 1-based position of the point's file among the files of the prompt (the first file in the prompt is 1). Update the interface's documentation to match.

@@ -1,0 +1,1 @@
+In the weekly metrics Markdown (src/metrics/weekly-markdown.ts), show percentages with at most one decimal place: 48.53 becomes "48.5%", 50 stays "50%", 33.333 becomes "33.3%". A missing value (null) still shows "–".

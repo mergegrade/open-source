@@ -1,0 +1,28 @@
+diff --git a/src/feedback/prompt.ts b/src/feedback/prompt.ts
+index b979a9b..7f2bcd3 100644
+--- a/src/feedback/prompt.ts
++++ b/src/feedback/prompt.ts
+@@ -75,6 +75,8 @@ export interface PromptPoint {
+   rank: number;
+   evidence: number;
+   gate: boolean;
++  /** 1-based position of the point's file among the prompt's files. */
++  section: number;
+ }
+ 
+ interface PromptTarget {
+@@ -104,12 +106,12 @@ export function fixPrompt(files: FileOutcome[], pick: "attention" | "lowest" = "
+  *  get fixed. The file-length hint is not a point: it is a fixed rule, not a judgment. */
+ export function promptPoints(files: FileOutcome[], misses: readonly GateMiss[] = []): PromptPoint[] {
+   const points: PromptPoint[] = [];
+-  for (const { file, miss } of promptTargets(files, "attention", misses)) {
++  for (const [i, { file, miss }] of promptTargets(files, "attention", misses).entries()) {
+     const byCriterion = issuesByCriterion(file.issues);
+     const language = languageOf(file.path) ?? "javascript";
+     for (const spec of pointsFor(file, byCriterion)) {
+       const evidence = evidenceFor(spec, file, byCriterion, language).length;
+-      points.push({ path: file.path, criterion: spec.id, value: file.criteria?.[spec.id] ?? 5, rank: points.length + 1, evidence, gate: miss !== undefined });
++      points.push({ path: file.path, criterion: spec.id, value: file.criteria?.[spec.id] ?? 5, rank: points.length + 1, evidence, gate: miss !== undefined, section: i + 1 });
+     }
+   }
+   return points;
