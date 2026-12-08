@@ -193,3 +193,5 @@ US$15 at list price.
 - **Hidden-test fix after calibration.** E1's hidden test first required the plural "(1 need
   attention)"; the task text does not fix the singular, so the test now accepts "need" or
   "needs". E1 was checked and calibrated again with the new test.
+
+Main runs executed on Mac mini (Apple M4, macOS 26.5.2), started 2026-12-08.
