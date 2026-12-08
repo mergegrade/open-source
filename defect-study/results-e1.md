@@ -1,5 +1,9 @@
 # E1 results: can a rubric reviewer catch defects in a diff? (2026-12-08)
 
+**Verdict: stop for both reviewers.** Claude passes the injected-defect gate (G2 90.8%) but fails on
+real bug pull requests (G1 recall 0.033, precision 0.021) and does not beat size and prior activity.
+Clef fails G2.
+
 Preregistered in `PREREGISTRATION.md` ("E1/E2/E5", "G2 and G3", "G2/G3 freeze", "E1 scoring
 amendment 1"). Run record: `runs/2026-12-07-e1.md`.
 
@@ -58,18 +62,63 @@ Claude, which finds 94% of the injected defects (122/130), found none of these r
   shows that the reviewer recognises planted local mistakes. It does not show that it catches the
   bugs real pull requests introduce.**
 
-## G1 (real bug pull requests) and the two baselines: not yet run
+## G1 (real bug pull requests, test repositories): secondary measures and baselines
 
-E1's full pass also needs these on the test repositories:
-- G1 precision ≥ 0.60 and recall ≥ 0.30;
-- beating "largest diffs" and the size-and-activity logistic at the same number of flagged pull
-  requests (McNemar, p < 0.05).
+The frozen Claude v2 reviewer read every labelled, logic-changing pull request of the 17 test
+repositories once: 61 bug pull requests (issue-labelled fixes, the preregistered fallback) and 398
+clean ones. Clef was not run on G1: it had already stopped on G2, and G1's much larger diffs would
+have cost far more than US$5.
 
-The reviewers have not been run on G1's pull requests yet, so **E1 as a whole has no reading yet**.
+A finding is a true positive when it is within ±5 lines of a line the pull request added that a
+later fix changed, and the blind strict scorer says its cause matches the fix (issue title and fix
+subject).
 
-The G1 caveats stand: 92 bug pull requests on the issue-label fallback, an underpowered sample, and
-labels that confirm a real fix but not which pull request caused the bug.
+| Measure | Claude v2 | Preregistered threshold |
+| --- | --- | --- |
+| Precision (true-positive findings / all findings) | **2/94 = 0.021** | ≥ 0.60 |
+| Recall (bug pull requests with a true positive / bug pull requests) | **2/61 = 0.033** | ≥ 0.30 (stop if < 0.15) |
+| Clean pull requests with any finding | 25/398 = 6.3% | (reported) |
+| Pull requests flagged (any finding) | 52 | |
+| Bug pull requests among them | 27/52 (52%; base rate 61/459 = 13%) | |
+
+Only 4 findings fell near a fixed line at all, and the scorer judged 2 of them to name the fix's
+cause.
+
+**Baselines at the same number of flagged pull requests (52)**, judged per pull request as correct
+when flagged and bug, or not flagged and clean. McNemar's exact test:
+
+| Baseline | Bug pull requests among its 52 | Correct only for the reviewer | Correct only for the baseline | p |
+| --- | --- | --- | --- | --- |
+| Largest diff first | 22 | 39 | 29 | 0.27 |
+| **Logistic: size and prior activity** (log changed lines, log commits on the touched files in the 90 days before; fitted on 178 dev pull requests) | 28 | 27 | 29 | 0.89 |
+| Extra, not preregistered: logistic of size, files and insider author | 21 | 42 | 30 | 0.19 |
+
+The reviewer beats neither preregistered baseline. Picking pull requests by size and prior activity
+finds as many bug pull requests as the reviewer's flags.
+
+## E1 verdict (preregistered rules)
+
+- **Claude (`claude-opus-5-5`, prompt v2): stop.**
+  - It passes the G2 gate (90.8% paired accuracy, ≥ 70%).
+  - On real bug pull requests its recall is 0.033, under the stop line of 0.15, and its precision
+    is 0.021, under 0.60.
+  - It does not beat the size-and-activity baseline (p = 0.89).
+- **Clef (`@cf/cloudflare/clef`, prompt v3): stop** on G2 (0%, < 55% after three prompt versions).
+- **What this means for MergeGrade:**
+  - Reading the diff with D1's five questions makes Claude very good at spotting a planted local
+    mistake.
+  - It does not locate the defects real pull requests introduce. G2's 91% does not carry over: G3
+    0/15, G1 recall 3%.
+  - Its pull-request-level flags carry some bug signal (52% of flagged pull requests are bug pull
+    requests, against 13%), but no more than size and prior activity already give.
+  - **D1 is therefore not adopted as a MergeGrade defect criterion on this evidence.**
+- **Limits:**
+  - G1's bug labels confirm a real fix but not that this pull request caused it.
+  - G1 has 61 bug pull requests in the test repositories, which is underpowered.
+  - Real defects often depend on code outside the diff, which the reviewer did not see. Showing only
+    the diff is a recorded deviation.
+  - These results do not rule out a reviewer that reads the repository context.
 
 ## Spend
 
-US$29.01 of the US$150 cap: Clef 7.55, Claude reviews 17.80, scoring 3.66.
+US$55.73 of the US$150 cap: Clef 7.55, Claude reviews on G2/G3 17.80, Claude reviews on G1 26.71, scoring 3.68.
