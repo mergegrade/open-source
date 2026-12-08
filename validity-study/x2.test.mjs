@@ -128,3 +128,13 @@ test("changeRows compares dates as instants, not strings", () => {
   const commits = [{ sha: "x", date: "2026-11-27T20:00:00-07:00", email: "d", name: "d", subject: "late", files: [{ path: "src/a.ts", churn: 1 }] }];
   assert.equal(changeRows("o/r", commits, new Set(["src/a.ts"]), new Map()).length, 0);
 });
+
+test("addedValue survives a repository that a training fold does not contain", () => {
+  const { changes, scores, prior } = synthetic(-0.1);
+  const lone = { repo: "o/lone", path: "src/z.ts" };
+  scores.push({ ...lone, score: "70", lines: "50" });
+  prior.push({ ...lone, priorCommits: "1" });
+  changes.push({ ...lone, sha: "z", date: "2026-07-01", fix: "0", authorPrior: "1", files: "2", breadth: "1", churn: "3" });
+  const r = addedValue(toEvents(changes, { scores, prior }));
+  assert.ok(Number.isFinite(r.reduction));
+});

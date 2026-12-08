@@ -186,13 +186,19 @@ function predictOls(trainX, trainY, testX) {
   return testX.map((x) => beta[0] + x.reduce((s, v, j) => s + v * beta[j + 1], 0));
 }
 
+/** Out-of-sample squared error by file folds. Repository indicators are built from each fold's
+ *  training events: a small repository can be missing from a training fold, and an indicator
+ *  built from all events would then be all zero (or, for the baseline, collinear with the rest).
+ *  A test event of a repository absent from training falls back to the baseline. */
 function cvError(events, columns) {
   let sum = 0;
   for (let fold = 0; fold < FOLDS; fold++) {
     const train = events.filter((e) => foldOf(e.file) !== fold);
     const test = events.filter((e) => foldOf(e.file) === fold);
     if (!train.length || !test.length) continue;
-    const predicted = predictOls(train.map(columns), train.map((e) => e.logBreadth), test.map(columns));
+    const fixed = dummies(train, (e) => e.repo);
+    const row = (e) => [...columns(e), ...fixed(e)];
+    const predicted = predictOls(train.map(row), train.map((e) => e.logBreadth), test.map(row));
     test.forEach((e, i) => (sum += (e.logBreadth - predicted[i]) ** 2));
   }
   return sum / events.length;
@@ -200,9 +206,8 @@ function cvError(events, columns) {
 
 /** Out-of-sample MSE without and with the score, and the percent reduction from adding it. */
 export function addedValue(events) {
-  const fixed = dummies(events, (e) => e.repo);
-  const without = cvError(events, (e) => [...BASE(e), ...fixed(e)]);
-  const withScore = cvError(events, (e) => [e.score / 10, ...BASE(e), ...fixed(e)]);
+  const without = cvError(events, BASE);
+  const withScore = cvError(events, (e) => [e.score / 10, ...BASE(e)]);
   return { without, withScore, reduction: (100 * (without - withScore)) / without };
 }
 
@@ -240,12 +245,20 @@ export function analyze(events) {
   return { primary, verdict: verdict(primary), added: addedValue(events), sensitivity, exploratory };
 }
 
+/** A sensitivity or exploratory effect: too small a subset, or one whose design cannot be
+ *  fitted (a constant or duplicated column), is reported as such instead of stopping the run.
+ *  The primary effect never goes through here. */
 function safeEffect(events, options) {
   if (events.length < 20) return { events: events.length, files: 0, ratio: null };
-  return effect(events, options);
+  try {
+    return effect(events, options);
+  } catch (err) {
+    if (!(err instanceof StudyError)) throw err;
+    return { events: events.length, files: new Set(events.map((e) => e.file)).size, ratio: null };
+  }
 }
 
-const fmt = (r) => (r.ratio === null ? "too few events" : `${r.ratio.toFixed(3)} (${r.low.toFixed(3)}–${r.high.toFixed(3)})`);
+const fmt = (r) => (r.ratio === null ? "not estimable" : `${r.ratio.toFixed(3)} (${r.low.toFixed(3)}–${r.high.toFixed(3)})`);
 const row = (r) => `| ${r.label} | ${r.events} | ${r.files} | ${fmt(r)} | ${r.ratio === null ? "" : r.p.toFixed(3)} |`;
 
 /** results-x2.md from analyze's result. */

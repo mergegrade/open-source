@@ -92,3 +92,13 @@ error of the model without the score against the model with it, as a percent red
   the level, not the mix.
 - Observational: a link would still not show that raising a score narrows later changes. X3
   (changes after MergeGrade fix commits) and X1 (agent minimal pairs) address cause.
+
+## Amendment 1 (2026-12-08, after collection, before any result was seen)
+
+Step 19 stopped with a singular matrix on the collected data; no estimate was printed. Cause: the
+cross-validation built repository indicators from all events, so a small repository missing from
+a training fold left an all-zero or collinear column. Indicators are now built per training fold
+(a test event of a repository absent from training uses the baseline). Sensitivity and
+exploratory models whose design cannot be fitted are reported as "not estimable" instead of
+stopping the run; the primary model is unchanged and still stops on any error. Outcomes, model,
+exclusions and the decision rule are unchanged.
