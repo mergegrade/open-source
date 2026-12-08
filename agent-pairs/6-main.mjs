@@ -24,18 +24,39 @@ export function readiness(pairs, checks, exists) {
   return out;
 }
 
-/** The trials still to run, in schedule order. */
-export const remaining = (done, limit = Infinity) => schedule(MAIN_PAIRS, MAIN_REPS, MAIN_SEED).filter((t) => !done.has(t.id)).slice(0, limit);
+/** At most this many re-runs of a trial after a harness error. */
+export const MAX_RETRIES = 2;
+
+/** Attempts so far per trial id, and whether the latest one was a harness error. */
+export function attemptsOf(rows) {
+  const out = new Map();
+  for (const r of rows) out.set(r.id, { attempts: (out.get(r.id)?.attempts ?? 0) + 1, harnessError: Number(r.harnessError) === 1 });
+  return out;
+}
+
+/** The trials still to run, in schedule order, each with the attempt number it is on. A trial
+ *  is finished once an attempt had no harness error or it has had 1 + MAX_RETRIES attempts. */
+export function remaining(rows, limit = Infinity) {
+  const seen = attemptsOf(rows);
+  return schedule(MAIN_PAIRS, MAIN_REPS, MAIN_SEED)
+    .filter((t) => {
+      const s = seen.get(t.id);
+      return !s || (s.harnessError && s.attempts < 1 + MAX_RETRIES);
+    })
+    .map((t) => ({ ...t, attempt: (seen.get(t.id)?.attempts ?? 0) + 1 }))
+    .slice(0, limit);
+}
 
 runIfMain(import.meta.url, async () => {
   const problems = readiness(MAIN_PAIRS, existsSync("tasks-check.csv") ? readCsv("tasks-check.csv") : [], existsSync);
   if (problems.length) throw new StudyError("6-main", `not ready: ${problems.slice(0, 5).join("; ")}${problems.length > 5 ? ` (+${problems.length - 5} more)` : ""}`);
   const pairs = new Map(MAIN_PAIRS.map((p) => [p.id, p]));
-  const done = new Set(existsSync(CSV) ? readCsv(CSV).map((r) => r.id) : []);
+  const rows = existsSync(CSV) ? readCsv(CSV) : [];
   const work = ensureDir(join(process.cwd(), "work"));
-  for (const t of remaining(done, Number(process.argv[2] ?? Infinity))) {
-    const row = { ...runTrial(pairs.get(t.pair), t, work, "runs-main"), repo: t.repo, direction: pairs.get(t.pair).direction };
+  for (const t of remaining(rows, Number(process.argv[2] ?? Infinity))) {
+    const runName = t.attempt === 1 ? t.id : `${t.id}-attempt${t.attempt}`;
+    const row = { ...runTrial(pairs.get(t.pair), t, work, "runs-main", runName), repo: t.repo, direction: pairs.get(t.pair).direction, attempt: t.attempt };
     appendRow(CSV, row);
-    console.log(`${t.order}/480 ${t.id}: passed ${row.passed}, input ${row.inputTokens}, turns ${row.turns}, ${Math.round(row.durationMs / 1000)}s${row.harnessError ? " (harness error)" : ""}`);
+    console.log(`${t.order}/480 ${t.id}${t.attempt > 1 ? ` (attempt ${t.attempt})` : ""}: passed ${row.passed}, input ${row.inputTokens}, turns ${row.turns}, ${Math.round(row.durationMs / 1000)}s${row.harnessError ? " (harness error)" : ""}`);
   }
 });

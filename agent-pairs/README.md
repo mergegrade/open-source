@@ -35,7 +35,7 @@ Run every step under `env -i PATH="$PATH" HOME="$HOME" USER="$USER"` (child `cla
 node 1-make-pairs.mjs main [ids]   # pairs/<id>/{clean|messy}.<ext>, pair.json (skips built pairs)
 node 4-check-tasks.mjs [ids]        # tasks-check.csv: hidden test fails on base, passes with each side's reference
 node 5-calibrate.mjs [ids]          # calibration.csv, calibration/<id>.jsonl: one clean-side run per task (not data)
-node 6-main.mjs [limit]             # main.csv, runs-main/<id>.jsonl: 480 trials, seeded order, resumable
+node 6-main.mjs [limit]             # main.csv, runs-main/: 480 trials, seeded order, resumable (re-runs harness errors, ≤ 2 times)
 node 7-analyze-main.mjs             # results-main.md: the preregistered mixed model and decision
 node snap.mjs <pair> <side> <dir>   # a snapshot of one side, for working on tasks by hand
 ```

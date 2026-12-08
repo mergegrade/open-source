@@ -169,6 +169,13 @@ US$15 at list price.
 - Calibration first ran in four parallel processes (separate work directories, `X1_RUN_DIR`);
   at the owner's request it was cut to one process at a time. Main runs are one at a time.
 
+- Harness errors in the main run are re-run automatically when `6-main.mjs` is started again
+  (the preregistration allows re-running for a harness error and for no other reason): at most
+  2 re-runs per trial; every attempt stays in `main.csv` with its `attempt` number and in
+  `runs-main/` (`<id>-attempt<n>.jsonl`); the analysis uses each trial's latest attempt and
+  reports how many trials were re-run. A trial still failing after 3 attempts stays a harness
+  error and is left out, as in the pilot.
+
 ## Known limitations
 
 - **Refactor-pair selection bias.** 7 of 13 refactor candidates failed the score gap of 10 in all

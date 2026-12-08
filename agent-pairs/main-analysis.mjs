@@ -19,6 +19,13 @@ export function decide({ ratio, low, high }) {
   return "inconclusive";
 }
 
+/** Each trial's latest attempt (main.csv keeps every attempt of a re-run trial). */
+export function latestAttempts(rows) {
+  const last = new Map();
+  for (const r of rows) last.set(r.id ?? `${last.size}`, r);
+  return [...last.values()];
+}
+
 const usable = (rows) => rows.filter((r) => Number(r.harnessError) === 0);
 
 /** log of a measure: plain log for input tokens (always > 0), log(1 + x) for the counts that
@@ -53,12 +60,15 @@ export function passRates(rows) {
 }
 
 /** Everything the main report shows. */
-export function mainSummary(rows) {
+export function mainSummary(allRows) {
+  const rows = latestAttempts(allRows);
   const primary = sideEffect(rows, "inputTokens");
   const byDirection = ["degrade", "refactor"].map((d) => ({ direction: d, ...sideEffect(rows.filter((r) => r.direction === d)), passes: passRates(rows.filter((r) => r.direction === d)) }));
   const pairs = [...new Set(rows.map((r) => r.pair))].sort().map((p) => ({ pair: p, ...sideEffect(rows.filter((r) => r.pair === p), "inputTokens", { slope: false }) }));
   return {
     runs: rows.length,
+    attempts: allRows.length,
+    retried: rows.filter((r) => Number(r.attempt ?? 1) > 1).length,
     harnessErrors: rows.filter((r) => Number(r.harnessError) === 1).length,
     primary,
     verdict: primary ? decide(primary) : "not estimable",
@@ -80,7 +90,7 @@ export function mainMarkdown(rows) {
   return [
     "# X1 main experiment: results",
     "",
-    `${s.runs} runs, ${s.harnessErrors} with a harness error (left out). Preregistered in PREREGISTRATION.md (Amendment 1).`,
+    `${s.runs} trials (${s.attempts} attempts; ${s.retried} trials re-run after a harness error), ${s.harnessErrors} still with a harness error (left out). Preregistered in PREREGISTRATION.md (Amendment 1).`,
     "",
     "Ratio **clean / messy** (better-scored over worse-scored version) of each measure, from a linear mixed model on the log measure with side as the fixed effect and task as a random effect (random intercept; REML; 95% CI with t on tasks − 1 df). **Below 1 means the agent spent less on the better-scored version.**",
     "",

@@ -34,12 +34,13 @@ function costOf(stream) {
   }
 }
 
-/** Run trial `t` ({ id, order, task, side, rep }) of `pair`; returns its CSV row. */
-export function runTrial(pair, t, work, runsDir = "runs") {
+/** Run trial `t` ({ id, order, task, side, rep }) of `pair`; returns its CSV row. The raw run
+ *  goes to <runsDir>/<runName>.jsonl (a retry gets its own name, so failed attempts are kept). */
+export function runTrial(pair, t, work, runsDir = "runs", runName = t.id) {
   // X1_RUN_DIR lets calibration runs (not data) proceed in parallel processes.
   const dir = snapshot(pair, join(work, process.env.X1_RUN_DIR ?? "run"), overridesFor(pair, t.side));
   const { stream, ok } = claude(taskPrompt(readFileSync(join("tasks", t.task, "task.md"), "utf8"), pair.finish), dir, { bash: pair.bash, env: pair.env });
-  writeFileSync(join(ensureDir(runsDir), `${t.id}.jsonl`), stream);
+  writeFileSync(join(ensureDir(runsDir), `${runName}.jsonl`), stream);
   const cost = costOf(stream);
   copyFileSync(hiddenSource(pair, t.task), join(dir, pair.hidden));
   git(dir, "add", "-A");

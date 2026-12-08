@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { calibrationVerdict } from "./5-calibrate.mjs";
-import { readiness, remaining } from "./6-main.mjs";
-import { decide, mainMarkdown, mainSummary, sideEffect } from "./main-analysis.mjs";
+import { MAX_RETRIES, readiness, remaining } from "./6-main.mjs";
+import { decide, latestAttempts, mainMarkdown, mainSummary, sideEffect } from "./main-analysis.mjs";
 import { MAIN_PAIRS, random } from "./x1.mjs";
 
 test("decide applies the preregistered rule", () => {
@@ -71,10 +71,11 @@ test("readiness lists unbuilt pairs and unchecked tasks; remaining keeps schedul
   const checks = MAIN_PAIRS.flatMap((p) => p.tasks.flatMap((task) => ["clean", "messy"].map((side) => ({ task, side, problems: task === "D2" && side === "messy" ? "x" : "" }))));
   const problems = readiness(MAIN_PAIRS, checks, (path) => !path.includes("/O/"));
   assert.deepEqual(problems, ["pair O is not built", "task D2 (messy) is not checked ok"]);
-  const all = remaining(new Set());
-  const first = all[0].id;
-  assert.equal(remaining(new Set([first]))[0].id, all[1].id);
-  assert.equal(remaining(new Set(), 3).length, 3);
+  const all = remaining([]);
+  assert.equal(all.length, 480);
+  assert.ok(all.every((t) => t.attempt === 1));
+  assert.equal(remaining([{ id: all[0].id, harnessError: 0 }])[0].id, all[1].id);
+  assert.equal(remaining([], 3).length, 3);
 });
 
 test("calibrationVerdict replaces tasks under 3 turns", () => {
@@ -82,4 +83,32 @@ test("calibrationVerdict replaces tasks under 3 turns", () => {
   assert.equal(calibrationVerdict({ harnessError: 0, turns: 9, passed: 1 }), "keep");
   assert.equal(calibrationVerdict({ harnessError: 0, turns: 9, passed: 0 }), "check: did not pass");
   assert.equal(calibrationVerdict({ harnessError: 1, turns: 0, passed: 0 }), "check: harness error");
+});
+
+test("remaining re-runs a harness error at most MAX_RETRIES times, keeping the schedule order", () => {
+  const all = remaining([]);
+  const [a, b] = all;
+  const err = (id) => ({ id, harnessError: 1 });
+  // a failed once: it comes back in its schedule place as attempt 2; b is done.
+  let todo = remaining([err(a.id), { id: b.id, harnessError: 0 }]);
+  assert.deepEqual([todo[0].id, todo[0].attempt], [a.id, 2]);
+  assert.ok(!todo.some((t) => t.id === b.id));
+  // failed 1 + MAX_RETRIES times: given up (stays a harness error in the analysis).
+  todo = remaining(Array.from({ length: 1 + MAX_RETRIES }, () => err(a.id)));
+  assert.ok(!todo.some((t) => t.id === a.id));
+  // a retry that succeeds finishes the trial.
+  todo = remaining([err(a.id), { id: a.id, harnessError: 0 }]);
+  assert.ok(!todo.some((t) => t.id === a.id));
+  assert.equal(MAX_RETRIES, 2);
+});
+
+test("the analysis uses each trial's latest attempt and counts retries", () => {
+  const r = rows({ ratio: 0.85 });
+  const failedFirst = { ...r[0], harnessError: 1, attempt: 1, inputTokens: 1 };
+  const all = [failedFirst, ...r.map((x, i) => (i === 0 ? { ...x, attempt: 2 } : x))];
+  assert.equal(latestAttempts(all).length, 480);
+  assert.equal(latestAttempts(all)[0].attempt, 2);
+  const s = mainSummary(all);
+  assert.deepEqual([s.runs, s.attempts, s.retried, s.harnessErrors], [480, 481, 1, 0]);
+  assert.match(mainMarkdown(all), /480 trials \(481 attempts; 1 trials re-run after a harness error\)/);
 });
