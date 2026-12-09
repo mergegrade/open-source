@@ -59,6 +59,7 @@ def verdict(p, coef, conc):
 
 
 def main(path):
+    out = "results-v3.md"
     df = pd.read_csv(path)
     df = df[df["score"].notna()].reset_index(drop=True)
     rng = np.random.default_rng(SEED)
@@ -94,10 +95,10 @@ def main(path):
         "",
     ]
     text = "\n".join(md)
-    with open("results-v3.md", "w") as f:
+    with open(out, "w") as f:
         f.write(text)
     print(text)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "v3-data.csv")
+    main(sys.argv[1] if len(sys.argv) > 1 else "data-v3/v3-data.csv")

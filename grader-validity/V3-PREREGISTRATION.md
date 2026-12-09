@@ -46,4 +46,23 @@ Every result is reported whatever the verdict. The rubric is not changed during 
 
 ## Amendments
 
-(none yet)
+**Amendment 1 (2026-12-09, from the dataset's Readme and the header of `labels.csv` only; no
+label value read, no score requested).** The archive holds 304 labelled classes from the five
+public projects (ArgoUML, Art of Illusion, Diary Management, JUnit 4, JSweet); the four
+commercial systems of the original study are not included. `labels.csv` has columns
+projectname, packageandclass, path, readability, understandability, complexity, modularization,
+overall. Each rating is an EM-aggregated probability vector [P(Class0) … P(Class3)] over a
+4-point Likert answer to "Overall, this code is maintainable", Class0 being the first answer
+(agreement).
+- **Label:** `overall`, the class with the highest probability, as the level 3 − argmax (higher =
+  more maintainable), as preregistered ("the level with the most probability").
+- **Files:** `v3-files.mjs` maps each row to its `.java` file under
+  `<project>/<project>/sourcefiles/` (by `path`, else the one file ending in the package path)
+  and writes `v3-files.csv` (file id, project, source path), which is committed before scoring.
+- **Licence:** figshare states no licence for the dataset, so its labels and sources are not
+  committed: they stay in `data-v3/` (gitignored), with the labels as `data-v3/v3-labels.csv`
+  and the joined table as `data-v3/v3-data.csv` (`v3-join.mjs`). The sha256 of `labels.csv` is
+  recorded with `v3-files.csv`. Results cite the dataset and the ICSME 2020 paper as its
+  authors ask.
+- The dataset's ratings are skewed towards "maintainable" (Readme). The ordinal model and the
+  concordance use all levels as observed; no level is merged.
