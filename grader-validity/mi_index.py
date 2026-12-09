@@ -13,6 +13,12 @@ from statsmodels.miscmodels.ordinal_model import OrderedModel
 
 CRITERIA = ["cohesion", "analysability", "naming", "error_handling", "types", "testability", "comments", "dead_code"]
 VERSION = "MI-1"
+# Amendment 1 (2026-12-10, before V4 labels and scores): two fixed-weight indexes picked after the
+# V3 overfitting check (results-mi-overfit.md). Not fitted; tested on V4 next to MI-1.
+MI2 = {
+    "MI-2a": {k: float(k == "analysability") for k in CRITERIA},
+    "MI-2b": {k: float(k in ("analysability", "comments")) for k in CRITERIA},
+}
 
 
 def criteria_frame(rows):

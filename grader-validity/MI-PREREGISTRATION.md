@@ -61,4 +61,17 @@ Every result is reported whatever the verdict.
 
 ## Amendments
 
-None yet.
+### Amendment 1 (2026-12-10 KST, before any V4 label or score; user decision)
+
+The V3 overfitting check (`results-mi-overfit.md`, exploratory) found the MI-1 weight shape stable
+(analysability and comments never zero), an in-sample optimism of 0.030, and a LOPO gain over the
+total of +0.014 (95% CI −0.048 to +0.056), so MI-1 is not shown better than the total on V3. Two
+simpler, unfitted indexes looked better on the same V3 pairs, but they were picked after seeing
+MI-1's weights, so V3 cannot test them. They are added for V4 (`MI2` in `mi_index.py`):
+
+- **MI-2a:** 20 × analysability.
+- **MI-2b:** 20 × the mean of analysability and comments.
+
+Test: as MI-1's primary (within-PR concordance minus the total's, paired bootstrap over PRs, same
+verdict words), with Bonferroni over the two MI-2 comparisons (97.5% CIs). Also reported: OR per
+10 points in V4's primary model. MI-1's primary test and its 95% CI are unchanged.
