@@ -60,4 +60,11 @@ Every result is reported whatever the verdict.
 
 ## Amendments
 
-(none yet)
+**Amendment 1 (2026-12-10 07:3x KST, during mining; no comment labelled, no file scored).** To
+cut time and subscription use, the owner asked for a smaller sample and a cheaper labeller:
+- **At most 25 PRs per repository** (was 40). Repositories already mined with the cap of 40 keep
+  their first 25 PRs in the order they were kept (newest updated first), with their files and
+  comments (`v4-trim.mjs`); the rest are mined with the new cap.
+- **Labeller `claude-sonnet-5-5`** (was `claude-opus-5-5`), otherwise unchanged. The Aside check
+  (≥ 85% on 40 comments) guards the cheaper model's labels as before.
+- With fewer PRs the 100-informative-PR minimum may not be reached; it stays as registered.

@@ -1,11 +1,11 @@
 // V4 step 2 (V4-PREREGISTRATION.md): label each top-level human review comment M (asks for a
-// maintainability change) or O (anything else) with Claude Code (claude-opus-5-5), 20 comments
+// maintainability change) or O (anything else) with Claude Code (claude-sonnet-5-5, Amendment 1), 20 comments
 // per run, no tools. Resumable: v4-labels.jsonl is appended and ids already there are skipped.
 //   env -i PATH="$PATH" HOME="$HOME" USER="$USER" node v4-classify.mjs   → v4-labels.jsonl
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
-export const MODEL = "claude-opus-5-5";
+export const MODEL = "claude-sonnet-5-5"; // Amendment 1 (was claude-opus-5-5)
 const BATCH = 20;
 const MAX_BODY = 1500;
 

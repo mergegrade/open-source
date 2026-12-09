@@ -32,3 +32,9 @@ test("prompt lists every comment and topLevel drops replies", () => {
   assert.match(p, /### Comment 5/);
   assert.deepEqual(topLevel([{ reply: 0 }, { reply: 1 }]).length, 1);
 });
+
+test("firstPerRepo keeps the first rows of each repository", async () => {
+  const { firstPerRepo } = await import("./v4-trim.mjs");
+  const out = firstPerRepo(["h", "a/b,1", "a/b,2", "c/d,1", "a/b,3"], 2);
+  assert.deepEqual(out, ["h", "a/b,1", "a/b,2", "c/d,1"]);
+});

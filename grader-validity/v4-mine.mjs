@@ -7,7 +7,7 @@ import { isScored } from "./v2-mine.mjs";
 
 export const SINCE = "2025-06-01T00:00:00Z";
 export const UNTIL = "2026-12-01T00:00:00Z";
-export const PER_REPO = 40;
+export const PER_REPO = 25; // Amendment 1 (was 40)
 const MAX_FILES = 30;
 const MAX_LIST_PAGES = 30;
 
