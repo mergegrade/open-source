@@ -42,7 +42,8 @@ export function locate(root, row, all) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const data = process.argv[2] ?? "data-v3";
-  const rows = parseCsv(readFileSync(join(data, "labels.csv"), "utf8"));
+  // labels.csv uses CRLF line ends, which ../validity-study/csv.mjs does not strip.
+  const rows = parseCsv(readFileSync(join(data, "labels.csv"), "utf8").replace(/\r\n/g, "\n"));
   const cache = new Map();
   const files = [];
   const labels = [];
