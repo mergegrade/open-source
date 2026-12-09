@@ -96,8 +96,9 @@ function invert(m) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const conventional = process.argv.includes("--conventional");
   const suffix = conventional ? "-conventional" : "";
-  const rows = parseCsv(readFileSync(`v2-pairs${suffix}.csv`, "utf8"));
-  const scores = readFileSync("v2-scores.jsonl", "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  // V2b: V2_PAIRS, V2_SCORES, V2_OUT and V2_TITLE point the same analysis at its own files.
+  const rows = parseCsv(readFileSync(process.env.V2_PAIRS ?? `v2-pairs${suffix}.csv`, "utf8"));
+  const scores = readFileSync(process.env.V2_SCORES ?? "v2-scores.jsonl", "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const ps = scoredPairs(rows, scores);
   const r = primary(ps, rng(SEED));
   const long = ps.flatMap((p) => ["refactor", "control"].map((g) => ({ ...p[g], commit: p.commit, refactor: g === "refactor" ? 1 : 0, python: p[g].language === "python" ? 1 : 0 })));
@@ -110,7 +111,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   });
   const crit = LLM.map((c) => [c, mean(ps.map((p) => p.refactor.cdelta[c])), mean(ps.map((p) => p.control.cdelta[c]))]).sort((a, b) => b[1] - b[2] - (a[1] - a[2]));
   const md = [
-    `# V2 results${conventional ? " (fallback: conventional refactor commits)" : ""}`,
+    process.env.V2_TITLE ?? `# V2 results${conventional ? " (fallback: conventional refactor commits)" : ""}`,
     "",
     `Pairs with both sides scored: ${r.n} (of ${new Set(rows.map((x) => x.pair)).size}), refactor commits ${r.commits}.`,
     "",
@@ -135,6 +136,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     ...crit.map(([c, a, b]) => `| ${c} | ${f(a)} | ${f(b)} |`),
     "",
   ].join("\n");
-  writeFileSync(`results-v2${suffix}.md`, md);
+  writeFileSync(process.env.V2_OUT ?? `results-v2${suffix}.md`, md);
   console.log(md);
 }

@@ -6,7 +6,8 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { parseCsv } from "../validity-study/csv.mjs";
 
-const OUT = "v2-scores.jsonl";
+// V2b reuses this script with V2_PAIRS (comma-separated pair files) and V2_SCORES set.
+const OUT = process.env.V2_SCORES ?? "v2-scores.jsonl";
 export const changeKey = (r) => `${r.repo}@${r.sha}:${r.path}`;
 
 /** Unique file changes across the pair files, in file order. */
@@ -45,7 +46,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const base = process.argv[2] ?? "https://app.mergegrade.dev";
   const token = process.env.INTERNAL_TOKEN;
   if (!token) throw new Error("set INTERNAL_TOKEN");
-  const lists = ["v2-pairs.csv", "v2-pairs-conventional.csv"].map((f) => parseCsv(readFileSync(f, "utf8")));
+  const files = process.env.V2_PAIRS?.split(",") ?? ["v2-pairs.csv", "v2-pairs-conventional.csv"];
+  const lists = files.map((f) => parseCsv(readFileSync(f, "utf8")));
   const done = new Set(existsSync(OUT) ? readFileSync(OUT, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).key) : []);
   const todo = changes(...lists).filter((r) => !done.has(changeKey(r)));
   console.log(`${todo.length} file changes to score (${done.size} done)`);
