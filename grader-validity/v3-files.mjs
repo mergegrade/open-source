@@ -32,8 +32,9 @@ function projectRoot(data, project) {
 
 /** Source for a labelled class: its path if it exists under the project, else the one file ending in package/Class.java. */
 export function locate(root, row, all) {
-  const clean = String(row.path ?? "").replace(/^\/+/, "");
-  for (const p of [join(root, clean), join(root, "..", clean)]) if (clean && existsSync(p) && statSync(p).isFile()) return p;
+  // path is a Windows path relative to the project folder: aoi\sourcefiles\HelpPlugin\src\X.java
+  const clean = String(row.path ?? "").replace(/\\/g, "/").replace(/^\/+/, "");
+  for (const p of [join(root, "..", "..", clean), join(root, clean), join(root, "..", clean)]) if (clean && existsSync(p) && statSync(p).isFile()) return p;
   const tail = `/${String(row.packageandclass).replace(/\$.*$/, "").replace(/\./g, "/")}.java`;
   const hits = all.filter((f) => f.endsWith(tail));
   if (hits.length !== 1) throw new Error(`${row.projectname} ${row.packageandclass}: ${hits.length} candidate files`);
