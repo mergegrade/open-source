@@ -1,0 +1,63 @@
+# V4: do files that reviewers flag for maintainability score lower? — preregistration
+
+Registered 2026-12-10 (KST), before any pull request was mined, any comment labelled or any file
+scored. Plan: Doc "유지보수성 채점기 성능 입증: 추가 실험 계획" (V4). V3 compared the score with
+research ratings of Java code; V4 uses judgements made in real reviews, on the product's own
+languages (TS/JS/Python).
+
+## Data (`v4-mine.mjs`)
+
+- **Repositories:** the 28 public repositories of V2 (`v4-repos.txt`).
+- **PRs:** merged between 2025-06-01 and 2026-11-30 (UTC), opened by a human, read newest first
+  (`sort=updated`), at most 40 per repository that meet all of:
+  1. at least one inline review comment by a human other than the PR author (bots: GitHub `Bot`
+     accounts and known bot logins);
+  2. at most 30 changed files, and at least 2 scored source files (MergeGrade's path rule, as in
+     V2) with status modified or added.
+- **Reference commit:** the commit the earliest human inline comment was made on
+  (`original_commit_id`). Every eligible file of the PR is scored as it was at that commit, the
+  version the reviewers read. Files absent at that commit are dropped and counted.
+
+## Labels (`v4-classify.mjs`, `v4-audit.mjs`)
+
+- Each **top-level** human inline comment (replies are not labelled) is labelled by Claude Code
+  (`claude-opus-5-5`, 20 comments per run, no tools) as **M** (asks for a change that makes the
+  code easier to read, understand or change, without saying it is wrong) or **O** (anything
+  else), with the definition in `v4-classify.mjs`. The model sees no score.
+- **Check:** 40 labelled comments (20 M, 20 O, seed 20261210) are labelled again, blind, by an
+  independent reviewer (Aside, run by the user) with the same definition. Agreement must be
+  ≥ 85%. Below that, V4 stops with no verdict (lesson of E3/V2: weak labels make the result
+  unusable).
+
+## Groups
+
+- **Flagged file:** at least one top-level human comment on it labelled M.
+- **Clean file:** no human inline comment on it at all (M, O or reply).
+- Files with only O comments are in neither group.
+- Only PRs with at least one flagged and one clean scored file inform the comparison.
+
+## Scoring (`v4-score.mjs`)
+
+Production engine, `POST /internal/score-file`, `noCache: true`, one request at a time.
+
+## Analysis (`v4_analyze.py`)
+
+- **Primary:** conditional logistic regression with the PR as stratum: flagged ~ score/10 +
+  log(lines) + log(1 + lines changed in the PR). The odds ratio per 10 points with a 95% CI.
+- **Verdict:** **pass** if OR ≤ 0.80 and the upper bound < 1; **no effect** if the CI lies within
+  0.90–1.11; otherwise **inconclusive**. Needs ≥ 100 informative PRs; fewer, no verdict.
+- **Secondary, no verdict:** without size terms; the mean of the 8 LLM criteria instead of the
+  total; within-PR concordance (flagged file scores lower than a clean file of the same PR);
+  JS/TS and Python separately; the share of comments labelled M.
+
+## Limits stated in advance
+
+Reviewers comment on lines that changed, so a file with a larger change gets more comments; the
+lines-changed term and the within-PR design address this only in part. A clean file may simply
+not have been read closely. Comments are a noisy signal of maintainability.
+
+Every result is reported whatever the verdict.
+
+## Amendments
+
+(none yet)
