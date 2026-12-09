@@ -13,7 +13,8 @@ export const SINCE = "2023-06-01";
 export const UNTIL = "2026-11-29";
 const MIN_LINES = 120;
 const MAX_LINES = 450;
-const SIZE_TOLERANCE = 0.1;
+// X1d widens rule 3 to 30% (X1D-PREREGISTRATION.md) through X1C_SIZE_TOLERANCE.
+const SIZE_TOLERANCE = Number(process.env.X1C_SIZE_TOLERANCE ?? 0.1);
 const MIN_CHURN = 0.25;
 
 const SOURCE = /\.(ts|tsx|js|mjs|cjs)$/;

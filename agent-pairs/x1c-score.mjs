@@ -51,21 +51,29 @@ async function raw(repo, sha, path) {
   return res.text();
 }
 
+async function scored(c, known) {
+  if (known) return { repo: c.repo, sha: c.sha, path: c.path, scoreBefore: Number(known.scoreBefore), scoreAfter: Number(known.scoreAfter), commentsBefore: Number(known.commentsBefore), commentsAfter: Number(known.commentsAfter) };
+  const [before, after] = [await raw(c.repo, c.parent, c.path), await raw(c.repo, c.sha, c.path)];
+  return { repo: c.repo, sha: c.sha, path: c.path, scoreBefore: await scoreFile(c.path, before), scoreAfter: await scoreFile(c.path, after), commentsBefore: shape(before).comments, commentsAfter: shape(after).comments };
+}
+
 async function main(keep) {
   if (!process.env.INTERNAL_TOKEN) {
     const file = join(homedir(), ".mergegrade-internal-token");
     if (existsSync(file)) process.env.INTERNAL_TOKEN = readFileSync(file, "utf8").trim();
   }
-  const out = "x1c-scores.csv";
+  const out = process.env.X1C_SCORES ?? "x1c-scores.csv";
+  const candidatesFile = process.env.X1C_CANDIDATES ?? "x1c-candidates.csv";
+  // X1d reuses X1c scores for candidates both lists hold (X1D-PREREGISTRATION.md).
+  const reuse = out !== "x1c-scores.csv" && existsSync("x1c-scores.csv") ? new Map(parseCsv(readFileSync("x1c-scores.csv", "utf8")).map((r) => [`${r.repo} ${r.sha} ${r.path}`, r])) : new Map();
   if (!existsSync(out)) writeFileSync(out, HEAD + "\n");
   const done = parseCsv(readFileSync(out, "utf8"));
   const kept = done.filter((r) => r.kept === "1");
   const seen = new Set(done.map((r) => `${r.repo} ${r.sha} ${r.path}`));
-  for (const c of scoringOrder(parseCsv(readFileSync("x1c-candidates.csv", "utf8")))) {
+  for (const c of scoringOrder(parseCsv(readFileSync(candidatesFile, "utf8")))) {
     if (kept.length >= keep) break;
     if (seen.has(`${c.repo} ${c.sha} ${c.path}`)) continue;
-    const [before, after] = [await raw(c.repo, c.parent, c.path), await raw(c.repo, c.sha, c.path)];
-    const row = { repo: c.repo, sha: c.sha, path: c.path, scoreBefore: await scoreFile(c.path, before), scoreAfter: await scoreFile(c.path, after), commentsBefore: shape(before).comments, commentsAfter: shape(after).comments };
+    const row = await scored(c, reuse.get(`${c.repo} ${c.sha} ${c.path}`));
     const reason = keepDecision(row, kept);
     if (!reason) kept.push(row);
     const gap = (row.scoreAfter - row.scoreBefore).toFixed(1);
