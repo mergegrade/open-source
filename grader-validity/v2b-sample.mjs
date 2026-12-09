@@ -42,7 +42,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const labels = readLabels(parseCsv(readFileSync("v2b-labels.csv", "utf8")));
   const missing = items.filter((it) => !labels.has(it.item)).map((it) => it.item);
   if (missing.length) throw new Error(`no label for items ${missing.join(", ")}`);
-  const c = consistency(items, labels, parseCsv(readFileSync("v2-audit-result.csv", "utf8")));
+  // v2-audit-result.csv has CRLF line ends, which ../validity-study/csv.mjs does not strip.
+  const c = consistency(items, labels, parseCsv(readFileSync("v2-audit-result.csv", "utf8").replace(/\r\n/g, "\n")));
   const flat = (ps) => ps.flatMap((p) => [p.refactor, p.control].map((r) => ({ pair: p.pair, ...r })));
   const primary = pairs(keep(candidates, items, labels, false), rng(SEED));
   const all = pairs(keep(candidates, items, labels, true), rng(SEED));
