@@ -117,3 +117,14 @@ own in public.
 - Real pairs come from commits that rewrote a file; files that are rewritten may differ from
   files that never are.
 - Fewer changed lines is a measure of change size, not of correctness or long-term cost.
+
+## Amendment 1 (2026-12-09, before any mining)
+
+Rule 1's "not a source file" is applied by the regular expression `NOT_SOURCE` in
+`x1c-mine.mjs` (committed with this amendment). Besides tests, stories, fixtures, declarations,
+generated (`dist`, `build`, `generated`, `compiled`), vendored and example code, it also leaves out
+`scripts`, `bench`/`benchmarks` and `e2e` folders: build scripts, benchmarks and end-to-end
+harnesses have no unit tests a hidden test could sit beside. Exported names are compared with
+X1's `exportedNames` (declarations starting with `export`; `export { … }` lists are not read). The
+miner also skips commits whose file changed fewer than 30 lines (rule 4 needs at least 30 at 120
+lines) and rename entries.
