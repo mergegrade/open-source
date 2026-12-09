@@ -1,8 +1,9 @@
 # V2 results
 
-> Which of the two files stands depends on the label audit (V2-PREREGISTRATION.md): this one if
-> at least 34 of the 40 audited refactors are confirmed (85%), otherwise `results-v2-conventional.md`.
-> Audit pending as of 2026-12-09 16:30 KST.
+> **Superseded by the audit.** The label audit (Aside, run by the user, 2026-12-09 16:41 KST,
+> `v2-audit-result.csv`) confirmed 15 of 40 refactors (37.5%, threshold 85%), so by the
+> preregistration this analysis does not stand; the fallback (`results-v2-conventional.md`,
+> inconclusive) is the V2 result. Kept for the record.
 
 Pairs with both sides scored: 143 (of 143), refactor commits 122.
 

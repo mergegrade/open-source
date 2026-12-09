@@ -1,6 +1,8 @@
 # V2 results (fallback: conventional refactor commits)
 
-> Preregistered fallback, used only if the label audit falls below 85%; computed now for the record.
+> **This is the V2 result.** The label audit confirmed 15 of 40 refactors (37.5% < 85%), so the
+> preregistered fallback applies. Note that the audit also confirmed only 9 of the 22 audited
+> items whose subject begins with `refactor`, so this fallback's label is weak too.
 
 Pairs with both sides scored: 86 (of 86), refactor commits 78.
 
@@ -31,3 +33,10 @@ Criteria, mean change (refactor vs control), largest refactor advantage first:
 | types | 0.03 | 0.06 |
 | comments | 0.02 | 0.05 |
 | error_handling | 0.02 | 0.06 |
+
+## Exploratory (after the audit, not preregistered)
+
+Within the 40 audited refactors, by the reviewer's label: confirmed behaviour-preserving
+refactors (Y, 15) rose in 14 (93%), mean Δ +2.13; the others (N, 25) rose in 18 (72%), mean
+Δ +1.26. Matched controls overall rose in 48%. Too few for a test; a confirmation would need
+the label checked on every refactor before scoring is looked at again (a new preregistration).
