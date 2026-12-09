@@ -7,10 +7,10 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, relative } from "node:path";
 import { formatCsv, parseCsv } from "../validity-study/csv.mjs";
 
-/** "[0.1, 0.7, 0.2, 0.0]" → 3 − argmax: Class0 is "agree, maintainable", so higher = more maintainable. */
+/** "{0.1,0.7,0.2,1.2e-008}" (or with [ ]) → 3 − argmax: Class0 is "agree, maintainable", so higher = more maintainable. */
 export function level(vector) {
-  const p = String(vector).replace(/[[\]\s]/g, "").split(",").map(Number);
-  if (p.length !== 4 || p.some((x) => !Number.isFinite(x))) throw new Error(`bad label vector: ${vector}`);
+  const p = String(vector).replace(/[[\]{}\s]/g, "").split(",").map(Number);
+  if (p.length !== 4 || p.some((x) => !Number.isFinite(x))) throw new Error("bad label vector (value not printed)");
   return 3 - p.indexOf(Math.max(...p));
 }
 
@@ -53,7 +53,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const src = locate(root, r, cache.get(root));
     const file = `c${String(i + 1).padStart(3, "0")}`;
     files.push({ file, project: r.projectname, source: relative(data, src) });
-    labels.push({ file, expert: level(r.overall) });
+    let expert;
+    try {
+      expert = level(r.overall);
+    } catch (e) {
+      throw new Error(`row ${i + 1}: ${e.message}`);
+    }
+    labels.push({ file, expert });
   }
   writeFileSync("v3-files.csv", formatCsv(files));
   writeFileSync(join(data, "v3-labels.csv"), formatCsv(labels));

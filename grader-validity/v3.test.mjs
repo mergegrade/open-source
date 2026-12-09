@@ -8,6 +8,7 @@ test("level maps argmax so that Class0 (agree, maintainable) is highest", () => 
   assert.equal(level("[0.7, 0.2, 0.1, 0.0]"), 3);
   assert.equal(level("[0.0, 0.1, 0.2, 0.7]"), 0);
   assert.equal(level("[0.1,0.6,0.2,0.1]"), 2);
+  assert.equal(level("{1.2e-008,0.3,0.6,0.1}"), 1);
   assert.throws(() => level("[0.5, 0.5]"));
 });
 

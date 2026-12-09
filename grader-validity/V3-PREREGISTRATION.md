@@ -66,3 +66,6 @@ overall. Each rating is an EM-aggregated probability vector [P(Class0) … P(Cla
   authors ask.
 - The dataset's ratings are skewed towards "maintainable" (Readme). The ordinal model and the
   concordance use all levels as observed; no level is merged.
+- **Note (2026-12-09):** while fixing the label parser (vectors are written `{a,b,c,d}`), an error
+  message printed one label vector (row 1, `overall`) on the Mac mini terminal. No other label
+  value and no score was seen; the analysis plan is unchanged.
