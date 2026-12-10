@@ -25,7 +25,7 @@ def criteria_frame(rows):
     """Criteria scores (0-5) as columns from score records whose `criteria` maps name -> number or {score}."""
     out = []
     for c in rows:
-        c = c or {}
+        c = c if isinstance(c, dict) else {}  # unscored rows carry NaN, not a dict
         out.append({k: float(c[k]["score"] if isinstance(c.get(k), dict) else c.get(k, np.nan)) for k in CRITERIA})
     return pd.DataFrame(out)
 

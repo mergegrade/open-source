@@ -91,3 +91,9 @@ The check showed Sonnet O labels holding (19/20) and M labels over-called (12/20
   and counted.
 - Disclosed: this amendment was written after seeing the first check's disagreements (not any
   outcome); the stricter O cases came from the reasons the independent reviewer gave.
+
+**Second check (2026-12-10 13:3x KST).** Blind Aside on 40 new comments agrees with the final
+labels on 38/40 (95%; final M 20/20, final O 18/20), above 85% → analysis run with
+`V4_LABELS=v4-labels-final.jsonl` (`results-v4.md`, `results-mi-v4.md`). Fix made at run time: the
+MI criteria parser crashed on unscored rows (NaN instead of a dict); it now treats them as missing
+(they are dropped anyway). No analysis choice changed.
