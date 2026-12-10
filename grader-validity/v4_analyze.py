@@ -24,6 +24,7 @@ def file_table(files, comments, labels, scores):
     files = files.copy()
     files["key"] = files["repo"] + "#" + files["pr"].astype(str) + ":" + files["path"]
     files["pr_key"] = files["repo"] + "#" + files["pr"].astype(str)
+    files = files.drop_duplicates("key")  # the miner kept a few files twice
     comments = comments.copy()
     comments["key"] = comments["repo"] + "#" + comments["pr"].astype(str) + ":" + comments["path"]
     lab = dict(zip(labels["id"].astype(str), labels["label"]))
@@ -31,7 +32,7 @@ def file_table(files, comments, labels, scores):
     any_comment = set(comments["key"])
     flagged = set(comments.loc[(comments["reply"] == 0) & (comments["label"] == "M"), "key"])
     files["group"] = np.where(files["key"].isin(flagged), 1, np.where(~files["key"].isin(any_comment), 0, -1))
-    s = scores[scores["status"] == "scored"].set_index("key")
+    s = scores[scores["status"] == "scored"].drop_duplicates("key").set_index("key")
     files = files[files["key"].isin(s.index) & (files["group"] >= 0)].copy()
     files["score"] = files["key"].map(s["score"])
     files["llm"] = files["key"].map(s["llm"])
