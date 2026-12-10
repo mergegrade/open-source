@@ -4,6 +4,8 @@ clean files of the same PR better than the current total?
 Inputs: the V4 files plus mi-weights.json. Output results-mi-v4.md.
     python mi_v4.py
 """
+import os
+
 import numpy as np
 import pandas as pd
 
@@ -69,7 +71,7 @@ def main():
     weights = load_weights()
     files = pd.read_csv("v4-files.csv")
     comments = pd.DataFrame(jsonl("v4-comments.jsonl"))
-    labels = pd.DataFrame(jsonl("v4-labels.jsonl"))
+    labels = pd.DataFrame(jsonl(os.environ.get("V4_LABELS", "v4-labels.jsonl"))).drop_duplicates("id")
     scores = add_index(pd.DataFrame(jsonl("v4-scores.jsonl")), weights)
     df = file_table(files, comments, labels, scores)
     for col in ["index", *MI2]:
