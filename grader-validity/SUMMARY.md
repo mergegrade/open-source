@@ -11,7 +11,7 @@ the preregistered rules. Details, data and code are in the linked result files.
 | V1 | Score unmoved by edits that don't change maintainability? | 216 reformat / reorder / import-sort variants | 97.7% within 2 points (mean move 0.6) | **pass** |
 | V1 | Score drops when code is made worse? | 5 decided degradation rules (naming, comments, error handling, dead code, types) | 5 of 5 drop; the targeted criterion drops most every time | **pass** |
 | V3 | Agrees with human experts? | 304 Java files rated by experts (Schnappinger et al. 2020), 5 projects | Same-size concordance 0.797 (CI 0.739–0.851); AUC 0.938 for below-median files; ordinal logit p = 5e-19 beyond size | **pass** ([results-v3](results-v3.md)) |
-| V4 | Do real reviewers flag the low-scoring files? | 154 open-source PRs, 745 files, 188 flagged for maintainability by reviewers | Within the same PR, controlling size: OR 0.596 per 10 points (CI 0.403–0.881, p = 0.0095), i.e. a file 10 points higher is about 40% less likely to be flagged | **pass** ([results-v4](results-v4.md)) |
+| V4 | Do real reviewers flag the low-scoring files? | 154 open-source PRs, 745 files, 188 flagged for maintainability by reviewers | Within the same PR, controlling size: OR 0.596 per 10 points (CI 0.403–0.881, p = 0.0095), i.e. about 40% lower odds of being flagged per 10 points | **pass** ([results-v4](results-v4.md)) |
 
 In plain words: the score is **stable** (V1), **responds to the problems it names** (V1),
 **matches expert judgement** (V3), and **predicts which files real reviewers flag** (V4).
@@ -53,5 +53,5 @@ In plain words: the score is **stable** (V1), **responds to the problems it name
 - "MergeGrade's score is deterministic and stable under formatting-only changes."
 - "Files MergeGrade scores lower are the ones human experts rate less maintainable (AUC 0.94
   on an independent expert dataset)."
-- "In real open-source PRs, files scoring 10 points lower were about 1.7× as likely to draw a
+- "In real open-source PRs, files scoring 10 points lower had about 1.7× the odds of drawing a
   maintainability comment from reviewers."
