@@ -125,6 +125,8 @@ Reported as a **deviation** from the benchmark's grading.
     task's setup files, the trial's diff), removed afterwards, instead of the authors' JSON
     step tool over git objects. The 20-step limit is stated in the prompt but not enforced by the
     tool (the number of turns is recorded).
+    Symbolic links in both trees are replaced by plain files naming their target, so a planted
+    link cannot lead the file tools outside the folder; `--restricted` also confines them to it.
   - One judge call at a time.
 - **Blinding (both arms, before any judge reads a trajectory):** drop every tool call whose name
   or input mentions `mg_check` or `mergegrade-check`, with its result; drop an agent step whose

@@ -224,6 +224,16 @@ class Worktree(unittest.TestCase):
             self.assertEqual((root / "patched" / "a.py").read_text(), "x = 2\n")
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["patched", "start"])
 
+    def test_symlinks_become_plain_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "patched"
+            (tree / "sub").mkdir(parents=True)
+            (tree / "sub" / "creds").symlink_to(Path.home() / ".claude-pilot-oauth-token")
+            (tree / "up").symlink_to("..")
+            self.assertEqual(jc.flatten_symlinks(tree), 2)
+            self.assertFalse(any(p.is_symlink() for p in tree.rglob("*")))
+            self.assertIn("symbolic link to", (tree / "sub" / "creds").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -275,6 +275,19 @@ def build_worktree(task: Path, diff: bytes, root: Path) -> None:
         except ValueError as exc:
             raise ValueError(f"the trial's diff does not apply to the start commit: {exc}") from None
         patch.unlink()
+    for tree in ("start", "patched"):
+        flatten_symlinks(root / tree)
+
+
+def flatten_symlinks(tree: Path) -> int:
+    """Replace every symlink in a tree with a plain file holding its target text, so a link the agent (or the
+    repository) planted cannot point the judge's file tools outside the work folder. Returns how many."""
+    links = [path for path in tree.rglob("*") if path.is_symlink()]
+    for path in links:
+        target = os.readlink(path)
+        path.unlink()
+        path.write_text(f"[symbolic link to {target}]\n", encoding="utf-8")
+    return len(links)
 
 
 def _clean_env() -> dict:
