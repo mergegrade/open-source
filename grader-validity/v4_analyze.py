@@ -4,6 +4,7 @@ lower than files in the same PR that got no review comment at all, beyond size?
 Inputs: v4-files.csv, v4-comments.jsonl, v4-labels.jsonl, v4-scores.jsonl. Output results-v4.md.
     python v4_analyze.py
 """
+import os
 import json
 
 import numpy as np
@@ -78,7 +79,7 @@ def verdict(n_prs, or_, lo, hi):
 def main():
     files = pd.read_csv("v4-files.csv")
     comments = pd.DataFrame(jsonl("v4-comments.jsonl"))
-    labels = pd.DataFrame(jsonl("v4-labels.jsonl"))
+    labels = pd.DataFrame(jsonl(os.environ.get("V4_LABELS", "v4-labels.jsonl"))).drop_duplicates("id")
     scores = pd.DataFrame(jsonl("v4-scores.jsonl"))
     df = file_table(files, comments, labels, scores)
     df["score10"] = df["score"] / 10

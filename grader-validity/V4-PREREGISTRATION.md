@@ -68,3 +68,26 @@ cut time and subscription use, the owner asked for a smaller sample and a cheape
 - **Labeller `claude-sonnet-5-5`** (was `claude-opus-5-5`), otherwise unchanged. The Aside check
   (≥ 85% on 40 comments) guards the cheaper model's labels as before.
 - With fewer PRs the 100-informative-PR minimum may not be reached; it stays as registered.
+
+**Audit result (2026-12-10 10:5x KST).** The user's blind Aside labels (`v4-audit-result.csv`)
+agree with the Sonnet labels on 31 of 40 comments (77.5%), below 85%. Claude M kept 12/20,
+Claude O kept 19/20: the labeller over-calls M. Under the rule above, V4 as registered stops with
+no verdict, and so does the MI-1/MI-2 test on V4. No analysis (`v4_analyze.py`, `mi_v4.py`) has
+been run.
+
+**Amendment 2 (2026-12-10 10:5x KST, after the failed check, before any analysis; user decision).**
+The check showed Sonnet O labels holding (19/20) and M labels over-called (12/20). One retry:
+- **Relabel only the 1,076 Sonnet-M comments** with `claude-opus-5-5` and a stricter instruction
+  (`v4-relabel.mjs`: same definition plus explicit O cases: design/API/config choices,
+  performance/memory/CI, questions, tests, user-facing docs, bugs and risks, praise; "when in
+  doubt, O"). Final label = O if Sonnet said O, else the Opus answer (`v4-labels-final.jsonl`).
+- **New check** (`v4-audit2.mjs`): 20 final-M + 20 final-O, seed 20261213, excluding the 40
+  comments already checked, blind Aside with the **original** definition (not the stricter
+  instruction). ≥ 85% needed. Below that, V4 and the MI test on V4 stop with no verdict; no
+  further retry.
+- The analysis then reads the final labels (`V4_LABELS=v4-labels-final.jsonl`). Everything else
+  is unchanged. Scores were collected before this amendment and do not depend on labels; files
+  the engine rejected as too large (HTTP 413, recorded `too_large`) are dropped like `missing`
+  and counted.
+- Disclosed: this amendment was written after seeing the first check's disagreements (not any
+  outcome); the stricter O cases came from the reasons the independent reviewer gave.
