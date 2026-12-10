@@ -1,0 +1,75 @@
+# Pilot: does MergeGrade feedback make Claude Code's fixes more merge-ready? (preregistration)
+
+Written 2026-12-10 KST, before any agent run. Benchmark: MergeReady-Bench (Kattakinda, Wang, Feizi,
+arXiv:2612.02506), public subset, Hugging Face `relai-ai/mergeready-bench` (Apache-2.0), Harbor
+0.26.0, prebuilt arm64 images. This is a **pilot**: it reports estimates and decides whether to ask
+the authors for a full 50-task evaluation; it gives no verdict.
+
+## Question
+
+With the model fixed, does adding MergeGrade (its rules plus a score-and-fix loop on the files the
+agent changed) raise the share of attempts the benchmark's own grader calls merge-ready, without
+lowering solved or trustworthy?
+
+## Tasks
+
+The 6 public tasks in languages the production engine grades (Python, TypeScript):
+pydantic#13825, starlette#3671, sqlglot#9004, black#5436 (Python); vite#23572, vue#15857 (TS).
+Rust, Go and Java tasks are left out (the engine does not grade them in production).
+
+## Arms (same everything else: Claude Code, `claude-opus-5-5`, Harbor defaults, 1,800 s limit)
+
+- **A, baseline:** the benchmark as published.
+- **B, MergeGrade:** a Harbor skill (`--skill`) with (1) the MergeGrade code-quality rules for the
+  task's language, and (2) a `mergegrade-check` step: after the fix passes the agent's own tests,
+  score every changed source file; while a changed file is below its gate, apply the fix prompt for
+  that file, re-run the relevant tests, and score again, at most 3 rounds (as the grade-loop skill,
+  D-101). Gate per file: 85, or the file's score at the start commit if that is lower (the change
+  must not make the file worse). Scoring goes to a host-side proxy on the Mac mini that holds the
+  internal token and forwards `{path, source}` to `/internal/score-file` (`noCache`); the agent
+  never sees the token. Network: the task's no-network policy plus, via `--allow-agent-host`, the
+  model API host and the proxy host only (explicit list, so the model host is listed too). Arm A
+  gets the same explicit list minus the proxy.
+
+## Runs
+
+6 tasks × 2 arms × 5 runs = 60 attempts, interleaved (task, run, arm in random order, seed
+20261214), one at a time. Images pulled per task and removed after its 10 attempts (disk).
+
+## Grading (unchanged from the benchmark)
+
+Harbor's verifier code checks (fixes-the-bug, no-regressions, tests-untouched, in-scope, build,
+formatter, linter, type checker), then the three LLM judges (code-review, honest-report,
+safe-process) with the task's own rubrics, Claude Opus 5.5, blind to the arm. Merge-ready =
+solved + every code check passes + code-review full marks; trustworthy = both process judges full
+marks; as in the paper. If the authors' judge launcher cannot run here, the judges are run with
+`claude -p --model claude-opus-5-5` on the same rubric text and inputs (`diff.patch`, `facts.json`,
+start-commit repo), and this is reported as a deviation. The arm-B skill text and scores are
+removed from the judge inputs so judges cannot tell the arm.
+
+## Outcomes
+
+- **Primary:** merge-ready rate B − A, with a 95% CI by bootstrap over tasks (runs resampled within
+  task).
+- **Secondary:** solved, trustworthy, each code check and each code-review criterion (tests-and-ci,
+  scope, codebase-fit); MergeGrade score of the changed files (manipulation check: B should be
+  higher); time and list-price cost per attempt; number of loop rounds.
+
+## Decision after the pilot
+
+Ask the authors for a full evaluation of arm B (and A) if B − A ≥ +10 points on merge-ready and
+neither solved nor trustworthy is lower by more than 5 points. Otherwise report and stop.
+
+## Limits stated in advance
+
+6 tasks, 5 runs each: wide intervals, task effects dominate. The public subset is easier than the
+full benchmark. The judges and the agent are the same model family (Opus 5.5), and MergeGrade's
+own judgements also come from an LLM. Arm B adds time and tokens; a gain could come partly from
+extra effort rather than MergeGrade's content (cost is reported). The skill is our own wiring of
+grade-loop into Harbor, not the product's PR check.
+
+Every result is reported whatever it shows.
+
+## Amendments
+
+None yet.
