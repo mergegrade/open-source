@@ -23,6 +23,7 @@ async function score(base, token, path, source) {
   for (let attempt = 1; ; attempt++) {
     const res = await fetch(`${base}/internal/score-file`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ path, source, noCache: true }) });
     if (res.ok) return summary((await res.json()).result);
+    if (res.status === 413) return { status: "too_large" }; // request body over the engine's limit: recorded and counted, not retried
     if (attempt >= 3) throw new Error(`${res.status} scoring ${path}`);
     await new Promise((r) => setTimeout(r, 5000 * attempt));
   }
