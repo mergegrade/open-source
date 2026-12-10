@@ -20,11 +20,18 @@ APPEND_B = ("MergeGrade grades the code quality of the source files this change 
 
 
 def task_dir(root: Path, task: str) -> Path:
-    """The task folder whose name holds both parts of e.g. 'pydantic-13825'."""
+    """The task folder whose task.toml origin is e.g. 'Kludex/starlette#3671' for 'starlette-3671'.
+    Folder names carry a description, not the PR number."""
     repo, number = task.rsplit("-", 1)
-    hits = [p.parent for p in root.rglob("task.toml") if repo in p.parent.name.lower() and number in p.parent.name]
+    hits = []
+    for toml in root.rglob("task.toml"):
+        for line in toml.read_text().splitlines():
+            key, _, value = line.partition("=")
+            origin = value.strip().strip('"').lower()
+            if key.strip() == "origin" and origin.endswith(f"/{repo}#{number}"):
+                hits.append(toml.parent)
     if len(hits) != 1:
-        sys.exit(f"{task}: expected one task folder under {root}, found {[str(h) for h in hits]}")
+        sys.exit(f"{task}: expected one task with origin .../{repo}#{number} under {root}, found {[str(h) for h in hits]}")
     return hits[0]
 
 
@@ -63,7 +70,7 @@ def main() -> None:
     rows = list(csv.DictReader(open(HERE / "run-order.csv")))
     if args.only:
         rows = [r for r in rows if r["id"] == args.only]
-    log = open(HERE / "run-log.jsonl", "a")
+    log = None if args.dry_run else open(HERE / "run-log.jsonl", "a")
     for i, row in enumerate(rows):
         path = task_dir(args.tasks, row["task"])
         cmd = command(row, path, args.trials)
