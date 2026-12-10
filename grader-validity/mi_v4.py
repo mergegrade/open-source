@@ -75,7 +75,7 @@ def main():
     scores = add_index(pd.DataFrame(jsonl("v4-scores.jsonl")), weights)
     df = file_table(files, comments, labels, scores)
     for col in ["index", *MI2]:
-        df[col] = df["key"].map(scores.set_index("key")[col])
+        df[col] = df["key"].map(scores.drop_duplicates("key").set_index("key")[col])
     df = df.dropna(subset=["index"]).reset_index(drop=True)
     df["log_lines"], df["log_changed"] = np.log(df["lines"]), np.log1p(df["changed"])
     df["index10"], df["score10"] = df["index"] / 10, df["score"] / 10
