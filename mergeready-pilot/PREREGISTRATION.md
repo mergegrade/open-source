@@ -72,4 +72,29 @@ Every result is reported whatever it shows.
 
 ## Amendments
 
-None yet.
+### Amendment 1 (2026-12-10 KST, before any agent run): how arm B and the run order are wired
+
+- **Order:** the 6 tasks are shuffled, then the 10 (run, arm) attempts within each task
+  (`plan.py`, seed 20261214, `run-order.csv`), so a task's image can be removed after its block
+  as stated above. A fully interleaved order would keep all images on a disk with ~14 GiB free.
+- **Arm B wiring:** the `mergegrade-check` skill (`skill/`) is passed with `--skill`, and one
+  sentence is appended to the system prompt (`append_system_prompt`, `run_pilot.py`) telling the
+  agent to follow it, so the arm does not depend on the agent choosing to open a skill. Arm A gets
+  neither.
+- **Rules in the skill:** the "Every file" and "Functions" sections of the product's rule file for
+  the task's language (`aiRules` of mergegrade-app 307f6e0). The "Repository" section (coverage
+  targets, strict type-checker settings, dependency advisories) is left out: it asks for
+  repository-wide changes that would take the agent out of the task's scope.
+- **Gate:** the product's own `evaluateGate` and `fixPrompt` (mergegrade-app `src/feedback/`),
+  run by the proxy (`proxy/score-proxy.ts`, tests `proxy/check.test.ts`). Without the analyzer's
+  function count every scored file is held to the logic bar (85, or the start score if lower),
+  with the product's 0.5-point tolerance. A file's start version is scored once per content and
+  kept for the proxy's lifetime, so all attempts at a task share one bar. Tests, docs and other
+  files the product does not grade are not sent to the engine.
+- **Client:** `skill/mergegrade-check/scripts/mg_check.py` (or `.mjs` for images without Python)
+  sends the files changed since the start commit (recorded at the first check) to
+  `http://host.docker.internal:8787/check`; `--allow-agent-host` lists `api.anthropic.com` for
+  both arms and `host.docker.internal` for arm B only. If the check is unavailable the agent is
+  told to finish without it; such attempts are counted in arm B and reported.
+- **Logs:** every check request (paths, scores, pass/fail, never the token) is written to
+  `proxy-log.jsonl`, which gives the rounds per attempt and the manipulation check.
