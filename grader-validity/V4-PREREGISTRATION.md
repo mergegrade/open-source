@@ -68,3 +68,9 @@ cut time and subscription use, the owner asked for a smaller sample and a cheape
 - **Labeller `claude-sonnet-5-5`** (was `claude-opus-5-5`), otherwise unchanged. The Aside check
   (≥ 85% on 40 comments) guards the cheaper model's labels as before.
 - With fewer PRs the 100-informative-PR minimum may not be reached; it stays as registered.
+
+**Audit result (2026-12-10 10:5x KST).** The user's blind Aside labels (`v4-audit-result.csv`)
+agree with the Sonnet labels on 31 of 40 comments (77.5%), below 85%. Claude M kept 12/20,
+Claude O kept 19/20: the labeller over-calls M. Under the rule above, V4 as registered stops with
+no verdict, and so does the MI-1/MI-2 test on V4. No analysis (`v4_analyze.py`, `mi_v4.py`) has
+been run.
