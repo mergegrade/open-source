@@ -1,4 +1,4 @@
-# Grader validity: what the experiments show (2026-12-10)
+# Grader validity: what the experiments show (2026-12-11)
 
 Every experiment below was preregistered before its scores or labels existed; verdicts follow
 the preregistered rules. Details, data and code are in the linked result files.
@@ -27,6 +27,15 @@ In plain words: the score is **stable** (V1), **responds to the problems it name
   but only `types` (ρ 0.56) reaches the preregistered strength; `error_handling` just misses
   (−0.40). Verdict "not shown". ([results-v5](results-v5.md))
 
+- **V6, GoodCodeBench** (1,239 agent patches on 91 informative tasks, three LLM judges as the standard):
+  within a task, the patch all three judges approved leaves the reviewed file scoring higher in 61.2%
+  of (approved, rejected) pairs (CI 56.5–66.2%), against 49–55% for every Lizard delta and for line
+  count. The preregistered model, which also controls for file length and patch size, is
+  **inconclusive** (OR 1.21 per 10 points, CI 0.52–2.82): within a task the score moves with how much
+  the patch shortened the file, and this data cannot separate the two. Same agreement with each of
+  the three judges (no Claude-judge bias), on the product path and the research path. Scoring the
+  whole benchmark cost **$2.74** (1,356 files, 28 min). ([results-v6](results-v6.md))
+
 ## Not shown, and what it means
 
 - **V2 refactor commits:** the commit-message labels were wrong too often (15 of 40 real
@@ -39,6 +48,14 @@ In plain words: the score is **stable** (V1), **responds to the problems it name
   on V4 (concordance 0.577 vs 0.598, inconclusive). **Keep the current total.**
 - **The 8 LLM criteria alone** predict V4 flags less steadily (OR 0.400 per point, CI crosses 1)
   than the total with the measured metrics. The measured metrics add value.
+
+- **MergeReady pilot** (a coding agent with the MergeGrade check in its loop, 6 bug-fix tasks × 5 runs
+  per arm; `../mergeready-pilot/results-pilot.md`): merge-ready +6.7 points (CI −10 to +23), solved
+  −13 points (CI −33 to 0); the preregistered rule says report and stop. The gate (do not lower a
+  changed file's score) barely acted: 25 of 30 first checks passed and scores moved +0.65 on average,
+  because a small fix hardly moves a whole-file score. The "trustworthy" drop in arm B is an artefact
+  of hiding the check from the judges while the agent's report still mentions it. A follow-up with
+  stricter bars (absolute 85 vs start + 5) is preregistered (`PREREGISTRATION-GATE.md`), not yet run.
 
 ## Limits
 
@@ -55,3 +72,6 @@ In plain words: the score is **stable** (V1), **responds to the problems it name
   on an independent expert dataset)."
 - "In real open-source PRs, files scoring 10 points lower had about 1.7× the odds of drawing a
   maintainability comment from reviewers."
+- "Among agent patches for the same maintainability request, the one AI reviewers approve scores
+  higher about 61% of the time, more often than static metrics pick it (49–55%), at about $0.002 a
+  file." (Not yet: "independently of how much the patch changed".)
