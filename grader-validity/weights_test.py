@@ -144,7 +144,7 @@ def v3(data_dir, md_out="results-weights-v3.md"):
         if name != "production":
             diffs = []
             for _ in range(BOOT):
-                s = df.groupby("project", group_keys=False).apply(lambda x: x.sample(len(x), replace=True, random_state=int(rng.integers(1 << 31))))
+                s = pd.concat([x.sample(len(x), replace=True, random_state=int(rng.integers(1 << 31))) for _, x in df.groupby("project")])
                 a, b = concordance_within(s, name, groups), concordance_within(s, "production", groups)
                 diffs.append(a[0] / a[1] - b[0] / b[1])
             lo, hi = np.percentile(diffs, [2.5, 97.5])
