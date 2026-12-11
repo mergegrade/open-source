@@ -15,7 +15,6 @@ file scores higher; 95% CI by bootstrap over tasks (2,000, seed 20261215).
 | **2a** unresolved for "no substantive improvement" | 71 | 1,167 | **0.644** (0.570–0.714) | 0.564 | **12.5** (2.6–60.3) | 0.581 (0.497–0.676, 528) |
 | **2b** unresolved with no behaviour/regression flag | 50 | 726 | **0.679** (0.590–0.769) | 0.591 | 0.77 (0.13–4.50) | **0.615** (0.528–0.701, 291) |
 | **3** single-file patches only | 23 | 445 | **0.629** (0.532–0.729) | 0.537 | **62.5** (1.6–2,382) | 0.572 (0.461–0.672, 314) |
-
 | overlap 1 ∩ 2b (descriptive) | 19 | 177 | 0.749 (0.600–0.893) | 0.638 | 3.78 (0.01–1,043) | 0.667 (0.509–0.922, 60) |
 
 Best static = the highest concordance among the Lizard/Pygments deltas and "fewer lines after" on the
