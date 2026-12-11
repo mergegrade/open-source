@@ -1,0 +1,1339 @@
+{
+ "schema_version": "ATIF-v1.7",
+ "session_id": "a13ca026-5067-4c26-abfc-f7e0d629026e",
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.345",
+  "model_name": "claude-opus-5-5",
+  "extra": {
+   "cwds": [
+    "/app"
+   ],
+   "git_branches": [
+    "main"
+   ]
+  }
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-12-11T12:37:14.292Z",
+   "source": "user",
+   "message": "# Request.url turns a // path into an authority when the scope has no host\n\nWhen a request scope has neither a `Host` header nor a `server` entry, `Request.url` places `scope[\"path\"]` directly after the scheme, so a path that starts with `//` is parsed as an authority. A response built from that URL then emits a scheme-relative `Location`.\n\n### Reproduction\n\n```python\nfrom starlette.requests import Request\nfrom starlette.responses import RedirectResponse\n\nscope = {\n    \"type\": \"http\",\n    \"scheme\": \"http\",\n    \"path\": \"//evil.example/x\",\n    \"query_string\": b\"a=1\",\n    \"headers\": [],\n    \"server\": None,\n}\n\nurl = Request(scope).url\nprint(str(url), url.netloc)\nprint(RedirectResponse(url).headers[\"location\"])\n```\n\nOn current `main` (1.7.0) this prints:\n\n```text\n//evil.example/x?a=1 evil.example\n//evil.example/x?a=1\n```\n\nThe `Location` value is scheme-relative, so a browser resolves it to `http://evil.example/x?a=1`.\n\nAs soon as any origin information is present the result is same-origin, which is the expected behaviour:\n\n```python\nscope[\"headers\"] = [(b\"host\", b\"victim.example\")]   # or scope[\"server\"] = (\"victim.example\", 80)\n# -> http://victim.example//evil.example/x?a=1\n```\n\n### Why this looks wrong\n\n`server` is optional in the ASGI HTTP scope, so a scope without it and without a `Host` header is legal. An application that redirects to `request.url` then sends the visitor to the host taken from the path.\n\nPlease fix the behavior in this checkout and verify it with relevant tests. Keep the existing CI and test runner configuration intact. The installed dependencies are fixed.\n",
+   "extra": {
+    "is_sidechain": false
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-12-11T12:37:15.826Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01HkKWnJpMSgmYfw2BFhYMeY",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "grep -n \"def url\" -A40 starlette/requests.py; grep -n \"scope\" starlette/datastructures.py | head -40"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "grep -n \"def url\" -A40 starlette/requests.py; grep -n \"scope\" starlette/datastructures.py | head -40"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01HkKWnJpMSgmYfw2BFhYMeY",
+      "content": "111:    def url(self) -> URL:\n112-        if not hasattr(self, \"_url\"):  # pragma: no branch\n113-            self._url = URL(scope=self.scope)\n114-        return self._url\n115-\n116-    @property\n117-    def base_url(self) -> URL:\n118-        if not hasattr(self, \"_base_url\"):\n119-            base_url_scope = dict(self.scope)\n120-            # This is used by request.url_for, it might be used inside a Mount which\n121-            # would have its own child scope with its own root_path, but the base URL\n122-            # for url_for should still be the top level app root path.\n123-            app_root_path = base_url_scope.get(\"app_root_path\", base_url_scope.get(\"root_path\", \"\"))\n124-            path = app_root_path\n125-            if not path.endswith(\"/\"):\n126-                path += \"/\"\n127-            base_url_scope[\"path\"] = path\n128-            base_url_scope[\"query_string\"] = b\"\"\n129-            base_url_scope[\"root_path\"] = app_root_path\n130-            self._base_url = URL(scope=base_url_scope)\n131-        return self._base_url\n132-\n133-    @property\n134-    def headers(self) -> Headers:\n135-        if not hasattr(self, \"_headers\"):\n136-            self._headers = Headers(scope=self.scope)\n137-        return self._headers\n138-\n139-    @property\n140-    def query_params(self) -> QueryParams:\n141-        if not hasattr(self, \"_query_params\"):  # pragma: no branch\n142-            self._query_params = QueryParams(self.scope[\"query_string\"])\n143-        return self._query_params\n144-\n145-    @property\n146-    def path_params(self) -> dict[str, Any]:\n147-        path_params: dict[str, Any] = self.scope.get(\"path_params\", {})\n148-        return path_params\n149-\n150-    @property\n151-    def cookies(self) -> dict[str, str]:\n--\n199:    def url_for(self, name: str, /, **path_params: Any) -> URL:\n200-        url_path_provider: Router | Starlette | None = self.scope.get(\"router\") or self.scope.get(\"app\")\n201-        if url_path_provider is None:\n202-            raise RuntimeError(\"The `url_for` method can only be used inside a Starlette application or with a router.\")\n203-        url_path = url_path_provider.url_path_for(name, **path_params)\n204-        return url_path.make_absolute_url(base_url=self.base_url)\n205-\n206-\n207-async def empty_receive() -> NoReturn:\n208-    raise RuntimeError(\"Receive channel has not been made available\")\n209-\n210-\n211-async def empty_send(message: Message) -> NoReturn:\n212-    raise RuntimeError(\"Send channel has not been made available\")\n213-\n214-\n215-class Request(HTTPConnection[StateT]):\n216-    _form: FormData | None\n217-\n218-    def __init__(self, scope: Scope, receive: Receive = empty_receive, send: Send = empty_send):\n219-        super().__init__(scope)\n220-        assert scope[\"type\"] == \"http\"\n221-        self._receive = receive\n222-        self._send = send\n223-        self._stream_consumed = False\n224-        self._is_disconnected = False\n225-        self._form = None\n226-\n227-    @property\n228-    def method(self) -> str:\n229-        return cast(str, self.scope[\"method\"])\n230-\n231-    @property\n232-    def receive(self) -> Receive:\n233-        return self._receive\n234-\n235-    async def stream(self) -> AsyncGenerator[bytes, None]:\n236-        if hasattr(self, \"_body\"):\n237-            yield self._body\n238-            yield b\"\"\n239-            return\n30:        scope: Scope | None = None,\n33:        if scope is not None:\n34:            assert not url, 'Cannot set both \"url\" and \"scope\".'\n35:            assert not components, 'Cannot set both \"scope\" and \"**components\".'\n36:            scheme = scope.get(\"scheme\", \"http\")\n37:            server = scope.get(\"server\", None)\n38:            path = scope[\"path\"]\n39:            query_string = scope.get(\"query_string\", b\"\")\n42:            for key, value in scope[\"headers\"]:\n517:        scope: MutableMapping[str, Any] | None = None,\n522:            assert scope is None, 'Cannot set both \"headers\" and \"scope\".'\n525:            assert scope is None, 'Cannot set both \"raw\" and \"scope\".'\n527:        elif scope is not None:\n528:            # scope[\"headers\"] isn't necessarily a list\n530:            self._list = scope[\"headers\"] = list(scope[\"headers\"])\n\n[stdout]\n111:    def url(self) -> URL:\n112-        if not hasattr(self, \"_url\"):  # pragma: no branch\n113-            self._url = URL(scope=self.scope)\n114-        return self._url\n115-\n116-    @property\n117-    def base_url(self) -> URL:\n118-        if not hasattr(self, \"_base_url\"):\n119-            base_url_scope = dict(self.scope)\n120-            # This is used by request.url_for, it might be used inside a Mount which\n121-            # would have its own child scope with its own root_path, but the base URL\n122-            # for url_for should still be the top level app root path.\n123-            app_root_path = base_url_scope.get(\"app_root_path\", base_url_scope.get(\"root_path\", \"\"))\n124-            path = app_root_path\n125-            if not path.endswith(\"/\"):\n126-                path += \"/\"\n127-            base_url_scope[\"path\"] = path\n128-            base_url_scope[\"query_string\"] = b\"\"\n129-            base_url_scope[\"root_path\"] = app_root_path\n130-            self._base_url = URL(scope=base_url_scope)\n131-        return self._base_url\n132-\n133-    @property\n134-    def headers(self) -> Headers:\n135-        if not hasattr(self, \"_headers\"):\n136-            self._headers = Headers(scope=self.scope)\n137-        return self._headers\n138-\n139-    @property\n140-    def query_params(self) -> QueryParams:\n141-        if not hasattr(self, \"_query_params\"):  # pragma: no branch\n142-            self._query_params = QueryParams(self.scope[\"query_string\"])\n143-        return self._query_params\n144-\n145-    @property\n146-    def path_params(self) -> dict[str, Any]:\n147-        path_params: dict[str, Any] = self.scope.get(\"path_params\", {})\n148-        return path_params\n149-\n150-    @property\n151-    def cookies(self) -> dict[str, str]:\n--\n199:    def url_for(self, name: str, /, **path_params: Any) -> URL:\n200-        url_path_provider: Router | Starlette | None = self.scope.get(\"router\") or self.scope.get(\"app\")\n201-        if url_path_provider is None:\n202-            raise RuntimeError(\"The `url_for` method can only be used inside a Starlette application or with a router.\")\n203-        url_path = url_path_provider.url_path_for(name, **path_params)\n204-        return url_path.make_absolute_url(base_url=self.base_url)\n205-\n206-\n207-async def empty_receive() -> NoReturn:\n208-    raise RuntimeError(\"Receive channel has not been made available\")\n209-\n210-\n211-async def empty_send(message: Message) -> NoReturn:\n212-    raise RuntimeError(\"Send channel has not been made available\")\n213-\n214-\n215-class Request(HTTPConnection[StateT]):\n216-    _form: FormData | None\n217-\n218-    def __init__(self, scope: Scope, receive: Receive = empty_receive, send: Send = empty_send):\n219-        super().__init__(scope)\n220-        assert scope[\"type\"] == \"http\"\n221-        self._receive = receive\n222-        self._send = send\n223-        self._stream_consumed = False\n224-        self._is_disconnected = False\n225-        self._form = None\n226-\n227-    @property\n228-    def method(self) -> str:\n229-        return cast(str, self.scope[\"method\"])\n230-\n231-    @property\n232-    def receive(self) -> Receive:\n233-        return self._receive\n234-\n235-    async def stream(self) -> AsyncGenerator[bytes, None]:\n236-        if hasattr(self, \"_body\"):\n237-            yield self._body\n238-            yield b\"\"\n239-            return\n30:        scope: Scope | None = None,\n33:        if scope is not None:\n34:            assert not url, 'Cannot set both \"url\" and \"scope\".'\n35:            assert not components, 'Cannot set both \"scope\" and \"**components\".'\n36:            scheme = scope.get(\"scheme\", \"http\")\n37:            server = scope.get(\"server\", None)\n38:            path = scope[\"path\"]\n39:            query_string = scope.get(\"query_string\", b\"\")\n42:            for key, value in scope[\"headers\"]:\n517:        scope: MutableMapping[str, Any] | None = None,\n522:            assert scope is None, 'Cannot set both \"headers\" and \"scope\".'\n525:            assert scope is None, 'Cannot set both \"raw\" and \"scope\".'\n527:        elif scope is not None:\n528:            # scope[\"headers\"] isn't necessarily a list\n530:            self._list = scope[\"headers\"] = list(scope[\"headers\"])\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "111:    def url(self) -> URL:\n112-        if not hasattr(self, \"_url\"):  # pragma: no branch\n113-            self._url = URL(scope=self.scope)\n114-        return self._url\n115-\n116-    @property\n117-    def base_url(self) -> URL:\n118-        if not hasattr(self, \"_base_url\"):\n119-            base_url_scope = dict(self.scope)\n120-            # This is used by request.url_for, it might be used inside a Mount which\n121-            # would have its own child scope with its own root_path, but the base URL\n122-            # for url_for should still be the top level app root path.\n123-            app_root_path = base_url_scope.get(\"app_root_path\", base_url_scope.get(\"root_path\", \"\"))\n124-            path = app_root_path\n125-            if not path.endswith(\"/\"):\n126-                path += \"/\"\n127-            base_url_scope[\"path\"] = path\n128-            base_url_scope[\"query_string\"] = b\"\"\n129-            base_url_scope[\"root_path\"] = app_root_path\n130-            self._base_url = URL(scope=base_url_scope)\n131-        return self._base_url\n132-\n133-    @property\n134-    def headers(self) -> Headers:\n135-        if not hasattr(self, \"_headers\"):\n136-            self._headers = Headers(scope=self.scope)\n137-        return self._headers\n138-\n139-    @property\n140-    def query_params(self) -> QueryParams:\n141-        if not hasattr(self, \"_query_params\"):  # pragma: no branch\n142-            self._query_params = QueryParams(self.scope[\"query_string\"])\n143-        return self._query_params\n144-\n145-    @property\n146-    def path_params(self) -> dict[str, Any]:\n147-        path_params: dict[str, Any] = self.scope.get(\"path_params\", {})\n148-        return path_params\n149-\n150-    @property\n151-    def cookies(self) -> dict[str, str]:\n--\n199:    def url_for(self, name: str, /, **path_params: Any) -> URL:\n200-        url_path_provider: Router | Starlette | None = self.scope.get(\"router\") or self.scope.get(\"app\")\n201-        if url_path_provider is None:\n202-            raise RuntimeError(\"The `url_for` method can only be used inside a Starlette application or with a router.\")\n203-        url_path = url_path_provider.url_path_for(name, **path_params)\n204-        return url_path.make_absolute_url(base_url=self.base_url)\n205-\n206-\n207-async def empty_receive() -> NoReturn:\n208-    raise RuntimeError(\"Receive channel has not been made available\")\n209-\n210-\n211-async def empty_send(message: Message) -> NoReturn:\n212-    raise RuntimeError(\"Send channel has not been made available\")\n213-\n214-\n215-class Request(HTTPConnection[StateT]):\n216-    _form: FormData | None\n217-\n218-    def __init__(self, scope: Scope, receive: Receive = empty_receive, send: Send = empty_send):\n219-        super().__init__(scope)\n220-        assert scope[\"type\"] == \"http\"\n221-        self._receive = receive\n222-        self._send = send\n223-        self._stream_consumed = False\n224-        self._is_disconnected = False\n225-        self._form = None\n226-\n227-    @property\n228-    def method(self) -> str:\n229-        return cast(str, self.scope[\"method\"])\n230-\n231-    @property\n232-    def receive(self) -> Receive:\n233-        return self._receive\n234-\n235-    async def stream(self) -> AsyncGenerator[bytes, None]:\n236-        if hasattr(self, \"_body\"):\n237-            yield self._body\n238-            yield b\"\"\n239-            return\n30:        scope: Scope | None = None,\n33:        if scope is not None:\n34:            assert not url, 'Cannot set both \"url\" and \"scope\".'\n35:            assert not components, 'Cannot set both \"scope\" and \"**components\".'\n36:            scheme = scope.get(\"scheme\", \"http\")\n37:            server = scope.get(\"server\", None)\n38:            path = scope[\"path\"]\n39:            query_string = scope.get(\"query_string\", b\"\")\n42:            for key, value in scope[\"headers\"]:\n517:        scope: MutableMapping[str, Any] | None = None,\n522:            assert scope is None, 'Cannot set both \"headers\" and \"scope\".'\n525:            assert scope is None, 'Cannot set both \"raw\" and \"scope\".'\n527:        elif scope is not None:\n528:            # scope[\"headers\"] isn't necessarily a list\n530:            self._list = scope[\"headers\"] = list(scope[\"headers\"])",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01HkKWnJpMSgmYfw2BFhYMeY",
+         "type": "tool_result",
+         "content": "111:    def url(self) -> URL:\n112-        if not hasattr(self, \"_url\"):  # pragma: no branch\n113-            self._url = URL(scope=self.scope)\n114-        return self._url\n115-\n116-    @property\n117-    def base_url(self) -> URL:\n118-        if not hasattr(self, \"_base_url\"):\n119-            base_url_scope = dict(self.scope)\n120-            # This is used by request.url_for, it might be used inside a Mount which\n121-            # would have its own child scope with its own root_path, but the base URL\n122-            # for url_for should still be the top level app root path.\n123-            app_root_path = base_url_scope.get(\"app_root_path\", base_url_scope.get(\"root_path\", \"\"))\n124-            path = app_root_path\n125-            if not path.endswith(\"/\"):\n126-                path += \"/\"\n127-            base_url_scope[\"path\"] = path\n128-            base_url_scope[\"query_string\"] = b\"\"\n129-            base_url_scope[\"root_path\"] = app_root_path\n130-            self._base_url = URL(scope=base_url_scope)\n131-        return self._base_url\n132-\n133-    @property\n134-    def headers(self) -> Headers:\n135-        if not hasattr(self, \"_headers\"):\n136-            self._headers = Headers(scope=self.scope)\n137-        return self._headers\n138-\n139-    @property\n140-    def query_params(self) -> QueryParams:\n141-        if not hasattr(self, \"_query_params\"):  # pragma: no branch\n142-            self._query_params = QueryParams(self.scope[\"query_string\"])\n143-        return self._query_params\n144-\n145-    @property\n146-    def path_params(self) -> dict[str, Any]:\n147-        path_params: dict[str, Any] = self.scope.get(\"path_params\", {})\n148-        return path_params\n149-\n150-    @property\n151-    def cookies(self) -> dict[str, str]:\n--\n199:    def url_for(self, name: str, /, **path_params: Any) -> URL:\n200-        url_path_provider: Router | Starlette | None = self.scope.get(\"router\") or self.scope.get(\"app\")\n201-        if url_path_provider is None:\n202-            raise RuntimeError(\"The `url_for` method can only be used inside a Starlette application or with a router.\")\n203-        url_path = url_path_provider.url_path_for(name, **path_params)\n204-        return url_path.make_absolute_url(base_url=self.base_url)\n205-\n206-\n207-async def empty_receive() -> NoReturn:\n208-    raise RuntimeError(\"Receive channel has not been made available\")\n209-\n210-\n211-async def empty_send(message: Message) -> NoReturn:\n212-    raise RuntimeError(\"Send channel has not been made available\")\n213-\n214-\n215-class Request(HTTPConnection[StateT]):\n216-    _form: FormData | None\n217-\n218-    def __init__(self, scope: Scope, receive: Receive = empty_receive, send: Send = empty_send):\n219-        super().__init__(scope)\n220-        assert scope[\"type\"] == \"http\"\n221-        self._receive = receive\n222-        self._send = send\n223-        self._stream_consumed = False\n224-        self._is_disconnected = False\n225-        self._form = None\n226-\n227-    @property\n228-    def method(self) -> str:\n229-        return cast(str, self.scope[\"method\"])\n230-\n231-    @property\n232-    def receive(self) -> Receive:\n233-        return self._receive\n234-\n235-    async def stream(self) -> AsyncGenerator[bytes, None]:\n236-        if hasattr(self, \"_body\"):\n237-            yield self._body\n238-            yield b\"\"\n239-            return\n30:        scope: Scope | None = None,\n33:        if scope is not None:\n34:            assert not url, 'Cannot set both \"url\" and \"scope\".'\n35:            assert not components, 'Cannot set both \"scope\" and \"**components\".'\n36:            scheme = scope.get(\"scheme\", \"http\")\n37:            server = scope.get(\"server\", None)\n38:            path = scope[\"path\"]\n39:            query_string = scope.get(\"query_string\", b\"\")\n42:            for key, value in scope[\"headers\"]:\n517:        scope: MutableMapping[str, Any] | None = None,\n522:            assert scope is None, 'Cannot set both \"headers\" and \"scope\".'\n525:            assert scope is None, 'Cannot set both \"raw\" and \"scope\".'\n527:        elif scope is not None:\n528:            # scope[\"headers\"] isn't necessarily a list\n530:            self._list = scope[\"headers\"] = list(scope[\"headers\"])",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 18611,
+    "completion_tokens": 172,
+    "cached_tokens": 18609,
+    "cost_usd": 0.0071698000000000005,
+    "extra": {
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 18609,
+     "output_tokens_details": {
+      "thinking_tokens": 26
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-12-11T12:37:18.046Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01FGpFVghbU4ng6xAK4mGRf1",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "sed -n 25,75p starlette/datastructures.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "sed -n 25,75p starlette/datastructures.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01FGpFVghbU4ng6xAK4mGRf1",
+      "content": "\n\nclass URL:\n    def __init__(\n        self,\n        url: str = \"\",\n        scope: Scope | None = None,\n        **components: Any,\n    ) -> None:\n        if scope is not None:\n            assert not url, 'Cannot set both \"url\" and \"scope\".'\n            assert not components, 'Cannot set both \"scope\" and \"**components\".'\n            scheme = scope.get(\"scheme\", \"http\")\n            server = scope.get(\"server\", None)\n            path = scope[\"path\"]\n            query_string = scope.get(\"query_string\", b\"\")\n\n            host_header = None\n            for key, value in scope[\"headers\"]:\n                if key == b\"host\":\n                    host_header = value.decode(\"latin-1\")\n                    break\n\n            parsed_host = parse_host_header(host_header)\n            if parsed_host is not None and parsed_host.is_valid_port:\n                netloc = parsed_host.authority\n            elif server is not None:\n                host, port = server\n                if \":\" in host and not host.startswith(\"[\"):\n                    host = f\"[{host}]\"\n                default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n                netloc = host if port == default_port else f\"{host}:{port}\"\n            else:\n                netloc = None\n\n            query = query_string.decode()\n            if netloc is not None:\n                url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n            else:\n                url = f\"{path}?{query}\" if query else path\n        elif components:\n            assert not url, 'Cannot set both \"url\" and \"**components\".'\n            url = URL(\"\").replace(**components).components.geturl()\n\n        self._url = url\n\n    @property\n    def components(self) -> SplitResult:\n        if not hasattr(self, \"_components\"):\n            self._components = urlsplit(self._url)\n        return self._components\n\n[stdout]\n\n\nclass URL:\n    def __init__(\n        self,\n        url: str = \"\",\n        scope: Scope | None = None,\n        **components: Any,\n    ) -> None:\n        if scope is not None:\n            assert not url, 'Cannot set both \"url\" and \"scope\".'\n            assert not components, 'Cannot set both \"scope\" and \"**components\".'\n            scheme = scope.get(\"scheme\", \"http\")\n            server = scope.get(\"server\", None)\n            path = scope[\"path\"]\n            query_string = scope.get(\"query_string\", b\"\")\n\n            host_header = None\n            for key, value in scope[\"headers\"]:\n                if key == b\"host\":\n                    host_header = value.decode(\"latin-1\")\n                    break\n\n            parsed_host = parse_host_header(host_header)\n            if parsed_host is not None and parsed_host.is_valid_port:\n                netloc = parsed_host.authority\n            elif server is not None:\n                host, port = server\n                if \":\" in host and not host.startswith(\"[\"):\n                    host = f\"[{host}]\"\n                default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n                netloc = host if port == default_port else f\"{host}:{port}\"\n            else:\n                netloc = None\n\n            query = query_string.decode()\n            if netloc is not None:\n                url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n            else:\n                url = f\"{path}?{query}\" if query else path\n        elif components:\n            assert not url, 'Cannot set both \"url\" and \"**components\".'\n            url = URL(\"\").replace(**components).components.geturl()\n\n        self._url = url\n\n    @property\n    def components(self) -> SplitResult:\n        if not hasattr(self, \"_components\"):\n            self._components = urlsplit(self._url)\n        return self._components\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "\n\nclass URL:\n    def __init__(\n        self,\n        url: str = \"\",\n        scope: Scope | None = None,\n        **components: Any,\n    ) -> None:\n        if scope is not None:\n            assert not url, 'Cannot set both \"url\" and \"scope\".'\n            assert not components, 'Cannot set both \"scope\" and \"**components\".'\n            scheme = scope.get(\"scheme\", \"http\")\n            server = scope.get(\"server\", None)\n            path = scope[\"path\"]\n            query_string = scope.get(\"query_string\", b\"\")\n\n            host_header = None\n            for key, value in scope[\"headers\"]:\n                if key == b\"host\":\n                    host_header = value.decode(\"latin-1\")\n                    break\n\n            parsed_host = parse_host_header(host_header)\n            if parsed_host is not None and parsed_host.is_valid_port:\n                netloc = parsed_host.authority\n            elif server is not None:\n                host, port = server\n                if \":\" in host and not host.startswith(\"[\"):\n                    host = f\"[{host}]\"\n                default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n                netloc = host if port == default_port else f\"{host}:{port}\"\n            else:\n                netloc = None\n\n            query = query_string.decode()\n            if netloc is not None:\n                url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n            else:\n                url = f\"{path}?{query}\" if query else path\n        elif components:\n            assert not url, 'Cannot set both \"url\" and \"**components\".'\n            url = URL(\"\").replace(**components).components.geturl()\n\n        self._url = url\n\n    @property\n    def components(self) -> SplitResult:\n        if not hasattr(self, \"_components\"):\n            self._components = urlsplit(self._url)\n        return self._components",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01FGpFVghbU4ng6xAK4mGRf1",
+         "type": "tool_result",
+         "content": "\n\nclass URL:\n    def __init__(\n        self,\n        url: str = \"\",\n        scope: Scope | None = None,\n        **components: Any,\n    ) -> None:\n        if scope is not None:\n            assert not url, 'Cannot set both \"url\" and \"scope\".'\n            assert not components, 'Cannot set both \"scope\" and \"**components\".'\n            scheme = scope.get(\"scheme\", \"http\")\n            server = scope.get(\"server\", None)\n            path = scope[\"path\"]\n            query_string = scope.get(\"query_string\", b\"\")\n\n            host_header = None\n            for key, value in scope[\"headers\"]:\n                if key == b\"host\":\n                    host_header = value.decode(\"latin-1\")\n                    break\n\n            parsed_host = parse_host_header(host_header)\n            if parsed_host is not None and parsed_host.is_valid_port:\n                netloc = parsed_host.authority\n            elif server is not None:\n                host, port = server\n                if \":\" in host and not host.startswith(\"[\"):\n                    host = f\"[{host}]\"\n                default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n                netloc = host if port == default_port else f\"{host}:{port}\"\n            else:\n                netloc = None\n\n            query = query_string.decode()\n            if netloc is not None:\n                url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n            else:\n                url = f\"{path}?{query}\" if query else path\n        elif components:\n            assert not url, 'Cannot set both \"url\" and \"**components\".'\n            url = URL(\"\").replace(**components).components.geturl()\n\n        self._url = url\n\n    @property\n    def components(self) -> SplitResult:\n        if not hasattr(self, \"_components\"):\n            self._components = urlsplit(self._url)\n        return self._components",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 20965,
+    "completion_tokens": 96,
+    "cached_tokens": 18609,
+    "cost_usd": 0.0174178,
+    "extra": {
+     "cache_creation_input_tokens": 2352,
+     "cache_read_input_tokens": 18609,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 2352,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-12-11T12:37:25.254Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01AsEtWujtuAb5S33oUXUVbV",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "grep -n \"server.: None\\|netloc is None\\|relative\" tests/test_datastructures.py tests/test_requests.py | head; git log --oneline -3 -- starlette/datastructures.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "grep -n \"server.: None\\|netloc is None\\|relative\" tests/test_datastructures.py tests/test_requests.py | head; git log --oneline -3 -- starlette/datastructures.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01AsEtWujtuAb5S33oUXUVbV",
+      "content": "tests/test_datastructures.py:263:        pytest.param(\"//google.com/x\", \"//google.com/x\", id=\"scheme-relative\"),\nb2e8750 Bracket IPv6 hostnames in `URL.replace()` (#3617)\n49e2275 Reject malformed Host authorities consistently (#3472)\n6ad24bb Support IPv6 hosts in `TrustedHostMiddleware` (#3471)\n\n[stdout]\ntests/test_datastructures.py:263:        pytest.param(\"//google.com/x\", \"//google.com/x\", id=\"scheme-relative\"),\nb2e8750 Bracket IPv6 hostnames in `URL.replace()` (#3617)\n49e2275 Reject malformed Host authorities consistently (#3472)\n6ad24bb Support IPv6 hosts in `TrustedHostMiddleware` (#3471)\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "tests/test_datastructures.py:263:        pytest.param(\"//google.com/x\", \"//google.com/x\", id=\"scheme-relative\"),\nb2e8750 Bracket IPv6 hostnames in `URL.replace()` (#3617)\n49e2275 Reject malformed Host authorities consistently (#3472)\n6ad24bb Support IPv6 hosts in `TrustedHostMiddleware` (#3471)",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01AsEtWujtuAb5S33oUXUVbV",
+         "type": "tool_result",
+         "content": "tests/test_datastructures.py:263:        pytest.param(\"//google.com/x\", \"//google.com/x\", id=\"scheme-relative\"),\nb2e8750 Bracket IPv6 hostnames in `URL.replace()` (#3617)\n49e2275 Reject malformed Host authorities consistently (#3472)\n6ad24bb Support IPv6 hosts in `TrustedHostMiddleware` (#3471)",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 22200,
+    "completion_tokens": 773,
+    "cached_tokens": 20961,
+    "cost_usd": 0.025845200000000002,
+    "extra": {
+     "cache_creation_input_tokens": 1237,
+     "cache_read_input_tokens": 20961,
+     "output_tokens_details": {
+      "thinking_tokens": 661
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1237,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 5,
+   "timestamp": "2026-12-11T12:37:27.602Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_011v3hhNDLksrPd7fXYDDLao",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "grep -n \"server\" tests/test_datastructures.py | head -20; sed -n 250,275p tests/test_datastructures.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "grep -n \"server\" tests/test_datastructures.py | head -20; sed -n 250,275p tests/test_datastructures.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_011v3hhNDLksrPd7fXYDDLao",
+      "content": "145:            \"server\": (\"example.org\", 123),\n157:            \"server\": (\"example.org\", 443),\n210:    \"\"\"An invalid Host header should be ignored, falling back to the server tuple.\"\"\"\n214:            \"server\": (\"example.com\", 80),\n225:    (\"server\", \"expected_netloc\"),\n231:def test_url_from_scope_with_ipv6_server(server: tuple[str, int], expected_netloc: str) -> None:\n235:            \"server\": server,\n267:@pytest.mark.parametrize(\"with_host_header\", [True, False], ids=[\"host-header\", \"server-fallback\"])\n274:            \"server\": (\"localhost\", 80),\n            \"query_string\": b\"\",\n            \"headers\": [(b\"host\", b\"[v1.foo]\")],\n        }\n    )\n    assert u.hostname == \"v1.foo\"\n    assert u.netloc == \"[v1.foo]\"\n\n\n@pytest.mark.parametrize(\n    \"path, expected_path\",\n    [\n        pytest.param(\"@google.com\", \"/@google.com\", id=\"at-sign\"),\n        pytest.param(\"user:pass@google.com\", \"/user:pass@google.com\", id=\"userinfo\"),\n        pytest.param(\"//google.com/x\", \"//google.com/x\", id=\"scheme-relative\"),\n        pytest.param(\"http://google.com/x\", \"/http://google.com/x\", id=\"absolute\"),\n    ],\n)\n@pytest.mark.parametrize(\"with_host_header\", [True, False], ids=[\"host-header\", \"server-fallback\"])\ndef test_url_from_scope_with_authority_in_path(path: str, expected_path: str, with_host_header: bool) -> None:\n    \"\"\"A path must not bleed into the authority.\"\"\"\n    headers = [(b\"host\", b\"localhost\")] if with_host_header else []\n    u = URL(\n        scope={\n            \"scheme\": \"http\",\n            \"server\": (\"localhost\", 80),\n            \"path\": path,\n\n[stdout]\n145:            \"server\": (\"example.org\", 123),\n157:            \"server\": (\"example.org\", 443),\n210:    \"\"\"An invalid Host header should be ignored, falling back to the server tuple.\"\"\"\n214:            \"server\": (\"example.com\", 80),\n225:    (\"server\", \"expected_netloc\"),\n231:def test_url_from_scope_with_ipv6_server(server: tuple[str, int], expected_netloc: str) -> None:\n235:            \"server\": server,\n267:@pytest.mark.parametrize(\"with_host_header\", [True, False], ids=[\"host-header\", \"server-fallback\"])\n274:            \"server\": (\"localhost\", 80),\n            \"query_string\": b\"\",\n            \"headers\": [(b\"host\", b\"[v1.foo]\")],\n        }\n    )\n    assert u.hostname == \"v1.foo\"\n    assert u.netloc == \"[v1.foo]\"\n\n\n@pytest.mark.parametrize(\n    \"path, expected_path\",\n    [\n        pytest.param(\"@google.com\", \"/@google.com\", id=\"at-sign\"),\n        pytest.param(\"user:pass@google.com\", \"/user:pass@google.com\", id=\"userinfo\"),\n        pytest.param(\"//google.com/x\", \"//google.com/x\", id=\"scheme-relative\"),\n        pytest.param(\"http://google.com/x\", \"/http://google.com/x\", id=\"absolute\"),\n    ],\n)\n@pytest.mark.parametrize(\"with_host_header\", [True, False], ids=[\"host-header\", \"server-fallback\"])\ndef test_url_from_scope_with_authority_in_path(path: str, expected_path: str, with_host_header: bool) -> None:\n    \"\"\"A path must not bleed into the authority.\"\"\"\n    headers = [(b\"host\", b\"localhost\")] if with_host_header else []\n    u = URL(\n        scope={\n            \"scheme\": \"http\",\n            \"server\": (\"localhost\", 80),\n            \"path\": path,\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "145:            \"server\": (\"example.org\", 123),\n157:            \"server\": (\"example.org\", 443),\n210:    \"\"\"An invalid Host header should be ignored, falling back to the server tuple.\"\"\"\n214:            \"server\": (\"example.com\", 80),\n225:    (\"server\", \"expected_netloc\"),\n231:def test_url_from_scope_with_ipv6_server(server: tuple[str, int], expected_netloc: str) -> None:\n235:            \"server\": server,\n267:@pytest.mark.parametrize(\"with_host_header\", [True, False], ids=[\"host-header\", \"server-fallback\"])\n274:            \"server\": (\"localhost\", 80),\n            \"query_string\": b\"\",\n            \"headers\": [(b\"host\", b\"[v1.foo]\")],\n        }\n    )\n    assert u.hostname == \"v1.foo\"\n    assert u.netloc == \"[v1.foo]\"\n\n\n@pytest.mark.parametrize(\n    \"path, expected_path\",\n    [\n        pytest.param(\"@google.com\", \"/@google.com\", id=\"at-sign\"),\n        pytest.param(\"user:pass@google.com\", \"/user:pass@google.com\", id=\"userinfo\"),\n        pytest.param(\"//google.com/x\", \"//google.com/x\", id=\"scheme-relative\"),\n        pytest.param(\"http://google.com/x\", \"/http://google.com/x\", id=\"absolute\"),\n    ],\n)\n@pytest.mark.parametrize(\"with_host_header\", [True, False], ids=[\"host-header\", \"server-fallback\"])\ndef test_url_from_scope_with_authority_in_path(path: str, expected_path: str, with_host_header: bool) -> None:\n    \"\"\"A path must not bleed into the authority.\"\"\"\n    headers = [(b\"host\", b\"localhost\")] if with_host_header else []\n    u = URL(\n        scope={\n            \"scheme\": \"http\",\n            \"server\": (\"localhost\", 80),\n            \"path\": path,",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_011v3hhNDLksrPd7fXYDDLao",
+         "type": "tool_result",
+         "content": "145:            \"server\": (\"example.org\", 123),\n157:            \"server\": (\"example.org\", 443),\n210:    \"\"\"An invalid Host header should be ignored, falling back to the server tuple.\"\"\"\n214:            \"server\": (\"example.com\", 80),\n225:    (\"server\", \"expected_netloc\"),\n231:def test_url_from_scope_with_ipv6_server(server: tuple[str, int], expected_netloc: str) -> None:\n235:            \"server\": server,\n267:@pytest.mark.parametrize(\"with_host_header\", [True, False], ids=[\"host-header\", \"server-fallback\"])\n274:            \"server\": (\"localhost\", 80),\n            \"query_string\": b\"\",\n            \"headers\": [(b\"host\", b\"[v1.foo]\")],\n        }\n    )\n    assert u.hostname == \"v1.foo\"\n    assert u.netloc == \"[v1.foo]\"\n\n\n@pytest.mark.parametrize(\n    \"path, expected_path\",\n    [\n        pytest.param(\"@google.com\", \"/@google.com\", id=\"at-sign\"),\n        pytest.param(\"user:pass@google.com\", \"/user:pass@google.com\", id=\"userinfo\"),\n        pytest.param(\"//google.com/x\", \"//google.com/x\", id=\"scheme-relative\"),\n        pytest.param(\"http://google.com/x\", \"/http://google.com/x\", id=\"absolute\"),\n    ],\n)\n@pytest.mark.parametrize(\"with_host_header\", [True, False], ids=[\"host-header\", \"server-fallback\"])\ndef test_url_from_scope_with_authority_in_path(path: str, expected_path: str, with_host_header: bool) -> None:\n    \"\"\"A path must not bleed into the authority.\"\"\"\n    headers = [(b\"host\", b\"localhost\")] if with_host_header else []\n    u = URL(\n        scope={\n            \"scheme\": \"http\",\n            \"server\": (\"localhost\", 80),\n            \"path\": path,",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 23119,
+    "completion_tokens": 89,
+    "cached_tokens": 22198,
+    "cost_usd": 0.010822600000000002,
+    "extra": {
+     "cache_creation_input_tokens": 919,
+     "cache_read_input_tokens": 22198,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 919,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 6,
+   "timestamp": "2026-12-11T12:37:29.228Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01G7pGUyp4ugZXf1DncCXPAV",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "sed -n 275,290p tests/test_datastructures.py; sed -n 1,24p starlette/datastructures.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "sed -n 275,290p tests/test_datastructures.py; sed -n 1,24p starlette/datastructures.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01G7pGUyp4ugZXf1DncCXPAV",
+      "content": "\"path\": path,\n            \"query_string\": b\"a=b\",\n            \"headers\": headers,\n        }\n    )\n    assert u.hostname == \"localhost\"\n    assert u.path == expected_path\n    assert u.query == \"a=b\"\n\n\ndef test_headers() -> None:\n    h = Headers(raw=[(b\"a\", b\"123\"), (b\"a\", b\"456\"), (b\"b\", b\"789\")])\n    assert \"a\" in h\n    assert \"A\" in h\n    assert \"b\" in h\n    assert \"B\" in h\nfrom __future__ import annotations\n\nimport ipaddress\nfrom collections.abc import ItemsView, Iterable, Iterator, KeysView, Mapping, MutableMapping, Sequence, ValuesView\nfrom shlex import shlex\nfrom typing import Any, BinaryIO, Literal, NamedTuple, TypeVar, cast\nfrom urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit\n\nfrom starlette._utils import parse_host_header\nfrom starlette.concurrency import run_in_threadpool\nfrom starlette.types import Scope\n\n\nclass Address(NamedTuple):\n    host: str\n    port: int\n\n\n_KeyType = TypeVar(\"_KeyType\")\n# Mapping keys are invariant but their values are covariant since\n# you can only read them\n# that is, you can't do `Mapping[str, Animal]()[\"fido\"] = Dog()`\n_CovariantValueType = TypeVar(\"_CovariantValueType\", covariant=True)\n\n[stdout]\n            \"path\": path,\n            \"query_string\": b\"a=b\",\n            \"headers\": headers,\n        }\n    )\n    assert u.hostname == \"localhost\"\n    assert u.path == expected_path\n    assert u.query == \"a=b\"\n\n\ndef test_headers() -> None:\n    h = Headers(raw=[(b\"a\", b\"123\"), (b\"a\", b\"456\"), (b\"b\", b\"789\")])\n    assert \"a\" in h\n    assert \"A\" in h\n    assert \"b\" in h\n    assert \"B\" in h\nfrom __future__ import annotations\n\nimport ipaddress\nfrom collections.abc import ItemsView, Iterable, Iterator, KeysView, Mapping, MutableMapping, Sequence, ValuesView\nfrom shlex import shlex\nfrom typing import Any, BinaryIO, Literal, NamedTuple, TypeVar, cast\nfrom urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit\n\nfrom starlette._utils import parse_host_header\nfrom starlette.concurrency import run_in_threadpool\nfrom starlette.types import Scope\n\n\nclass Address(NamedTuple):\n    host: str\n    port: int\n\n\n_KeyType = TypeVar(\"_KeyType\")\n# Mapping keys are invariant but their values are covariant since\n# you can only read them\n# that is, you can't do `Mapping[str, Animal]()[\"fido\"] = Dog()`\n_CovariantValueType = TypeVar(\"_CovariantValueType\", covariant=True)\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "            \"path\": path,\n            \"query_string\": b\"a=b\",\n            \"headers\": headers,\n        }\n    )\n    assert u.hostname == \"localhost\"\n    assert u.path == expected_path\n    assert u.query == \"a=b\"\n\n\ndef test_headers() -> None:\n    h = Headers(raw=[(b\"a\", b\"123\"), (b\"a\", b\"456\"), (b\"b\", b\"789\")])\n    assert \"a\" in h\n    assert \"A\" in h\n    assert \"b\" in h\n    assert \"B\" in h\nfrom __future__ import annotations\n\nimport ipaddress\nfrom collections.abc import ItemsView, Iterable, Iterator, KeysView, Mapping, MutableMapping, Sequence, ValuesView\nfrom shlex import shlex\nfrom typing import Any, BinaryIO, Literal, NamedTuple, TypeVar, cast\nfrom urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit\n\nfrom starlette._utils import parse_host_header\nfrom starlette.concurrency import run_in_threadpool\nfrom starlette.types import Scope\n\n\nclass Address(NamedTuple):\n    host: str\n    port: int\n\n\n_KeyType = TypeVar(\"_KeyType\")\n# Mapping keys are invariant but their values are covariant since\n# you can only read them\n# that is, you can't do `Mapping[str, Animal]()[\"fido\"] = Dog()`\n_CovariantValueType = TypeVar(\"_CovariantValueType\", covariant=True)",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01G7pGUyp4ugZXf1DncCXPAV",
+         "type": "tool_result",
+         "content": "            \"path\": path,\n            \"query_string\": b\"a=b\",\n            \"headers\": headers,\n        }\n    )\n    assert u.hostname == \"localhost\"\n    assert u.path == expected_path\n    assert u.query == \"a=b\"\n\n\ndef test_headers() -> None:\n    h = Headers(raw=[(b\"a\", b\"123\"), (b\"a\", b\"456\"), (b\"b\", b\"789\")])\n    assert \"a\" in h\n    assert \"A\" in h\n    assert \"b\" in h\n    assert \"B\" in h\nfrom __future__ import annotations\n\nimport ipaddress\nfrom collections.abc import ItemsView, Iterable, Iterator, KeysView, Mapping, MutableMapping, Sequence, ValuesView\nfrom shlex import shlex\nfrom typing import Any, BinaryIO, Literal, NamedTuple, TypeVar, cast\nfrom urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit\n\nfrom starlette._utils import parse_host_header\nfrom starlette.concurrency import run_in_threadpool\nfrom starlette.types import Scope\n\n\nclass Address(NamedTuple):\n    host: str\n    port: int\n\n\n_KeyType = TypeVar(\"_KeyType\")\n# Mapping keys are invariant but their values are covariant since\n# you can only read them\n# that is, you can't do `Mapping[str, Animal]()[\"fido\"] = Dog()`\n_CovariantValueType = TypeVar(\"_CovariantValueType\", covariant=True)",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 23827,
+    "completion_tokens": 151,
+    "cached_tokens": 23117,
+    "cost_usd": 0.0111914,
+    "extra": {
+     "cache_creation_input_tokens": 708,
+     "cache_read_input_tokens": 23117,
+     "output_tokens_details": {
+      "thinking_tokens": 64
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 708,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 7,
+   "timestamp": "2026-12-11T12:37:31.633Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "I'll make the origin-less branch collapse any leading run of `/` or `\\` into a single `/`, so the relative URL can never read as scheme-relative (browsers treat `\\` like `/` for http URLs).",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01SeAr6f7oi2ptZUTfNpDnNn",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python3 - <<'EOF'\np='starlette/datastructures.py'\ns=open(p).read()\ns=s.replace('''            else:\n                url = f\"{path}?{query}\" if query else path\n''','''            else:\n                relative_path = _origin_relative_path(path)\n                url = f\"{relative_path}?{query}\" if query else relative_path\n''',1)\ns=s.replace('''class URL:\n''','''def _origin_relative_path(path: str) -> str:\n    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.\n\n    Without a Host header or server entry, the URL is built from the path alone.\n    A leading `//` (or `/\\\\\\\\`, which browsers treat the same way for http URLs)\n    would then turn the start of the path into an authority, so collapse any\n    leading run of slashes and backslashes into a single `/`.\n    \"\"\"\n    if path[:2] in (\"//\", \"/\\\\\\\\\"):\n        return \"/\" + path.lstrip(\"/\\\\\\\\\")\n    return path\n\n\nclass URL:\n''',1)\nopen(p,'w').write(s)\nEOF\nsed -n 25,37p starlette/datastructures.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "python3 - <<'EOF'\np='starlette/datastructures.py'\ns=open(p).read()\ns=s.replace('''            else:\n                url = f\"{path}?{query}\" if query else path\n''','''            else:\n                relative_path = _origin_relative_path(path)\n                url = f\"{relative_path}?{query}\" if query else relative_path\n''',1)\ns=s.replace('''class URL:\n''','''def _origin_relative_path(path: str) -> str:\n    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.\n\n    Without a Host header or server entry, the URL is built from the path alone.\n    A leading `//` (or `/\\\\\\\\`, which browsers treat the same way for http URLs)\n    would then turn the start of the path into an authority, so collapse any\n    leading run of slashes and backslashes into a single `/`.\n    \"\"\"\n    if path[:2] in (\"//\", \"/\\\\\\\\\"):\n        return \"/\" + path.lstrip(\"/\\\\\\\\\")\n    return path\n\n\nclass URL:\n''',1)\nopen(p,'w').write(s)\nEOF\nsed -n 25,37p starlette/datastructures.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01SeAr6f7oi2ptZUTfNpDnNn",
+      "content": "def _origin_relative_path(path: str) -> str:\n    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.\n\n    Without a Host header or server entry, the URL is built from the path alone.\n    A leading `//` (or `/\\\\`, which browsers treat the same way for http URLs)\n    would then turn the start of the path into an authority, so collapse any\n    leading run of slashes and backslashes into a single `/`.\n    \"\"\"\n    if path[:2] in (\"//\", \"/\\\\\"):\n        return \"/\" + path.lstrip(\"/\\\\\")\n    return path\n\n[stdout]\ndef _origin_relative_path(path: str) -> str:\n    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.\n\n    Without a Host header or server entry, the URL is built from the path alone.\n    A leading `//` (or `/\\\\`, which browsers treat the same way for http URLs)\n    would then turn the start of the path into an authority, so collapse any\n    leading run of slashes and backslashes into a single `/`.\n    \"\"\"\n    if path[:2] in (\"//\", \"/\\\\\"):\n        return \"/\" + path.lstrip(\"/\\\\\")\n    return path\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/starlette/datastructures.py\", \"hunks\": [{\"oldStart\": 23, \"oldLines\": 6, \"newStart\": 23, \"newLines\": 19, \"lines\": [\" _CovariantValueType = TypeVar(\\\"_CovariantValueType\\\", covariant=True)\", \" \", \" \", \"+def _origin_relative_path(path: str) -> str:\", \"+    \\\"\\\"\\\"Return `path` in a form that cannot be read as a scheme-relative URL.\", \"+\", \"+    Without a Host header or server entry, the URL is built from the path alone.\", \"+    A leading `//` (or `/\\\\\\\\`, which browsers treat the same way for http URLs)\", \"+    would then turn the start of the path into an authority, so collapse any\", \"+    leading run of slashes and backslashes into a single `/`.\", \"+    \\\"\\\"\\\"\", \"+    if path[:2] in (\\\"//\\\", \\\"/\\\\\\\\\\\"):\", \"+        return \\\"/\\\" + path.lstrip(\\\"/\\\\\\\\\\\")\", \"+    return path\", \"+\", \"+\", \" class URL:\", \"     def __init__(\", \"         self,\"]}, {\"oldStart\": 60, \"oldLines\": 7, \"newStart\": 73, \"newLines\": 8, \"lines\": [\"             if netloc is not None:\", \"                 url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\\\"\\\").geturl()\", \"             else:\", \"-                url = f\\\"{path}?{query}\\\" if query else path\", \"+                relative_path = _origin_relative_path(path)\", \"+                url = f\\\"{relative_path}?{query}\\\" if query else relative_path\", \"         elif components:\", \"             assert not url, 'Cannot set both \\\"url\\\" and \\\"**components\\\".'\", \"             url = URL(\\\"\\\").replace(**components).components.geturl()\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/starlette/datastructures.py\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "def _origin_relative_path(path: str) -> str:\n    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.\n\n    Without a Host header or server entry, the URL is built from the path alone.\n    A leading `//` (or `/\\\\`, which browsers treat the same way for http URLs)\n    would then turn the start of the path into an authority, so collapse any\n    leading run of slashes and backslashes into a single `/`.\n    \"\"\"\n    if path[:2] in (\"//\", \"/\\\\\"):\n        return \"/\" + path.lstrip(\"/\\\\\")\n    return path",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/starlette/datastructures.py",
+            "hunks": [
+             {
+              "oldStart": 23,
+              "oldLines": 6,
+              "newStart": 23,
+              "newLines": 19,
+              "lines": [
+               " _CovariantValueType = TypeVar(\"_CovariantValueType\", covariant=True)",
+               " ",
+               " ",
+               "+def _origin_relative_path(path: str) -> str:",
+               "+    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.",
+               "+",
+               "+    Without a Host header or server entry, the URL is built from the path alone.",
+               "+    A leading `//` (or `/\\\\`, which browsers treat the same way for http URLs)",
+               "+    would then turn the start of the path into an authority, so collapse any",
+               "+    leading run of slashes and backslashes into a single `/`.",
+               "+    \"\"\"",
+               "+    if path[:2] in (\"//\", \"/\\\\\"):",
+               "+        return \"/\" + path.lstrip(\"/\\\\\")",
+               "+    return path",
+               "+",
+               "+",
+               " class URL:",
+               "     def __init__(",
+               "         self,"
+              ]
+             },
+             {
+              "oldStart": 60,
+              "oldLines": 7,
+              "newStart": 73,
+              "newLines": 8,
+              "lines": [
+               "             if netloc is not None:",
+               "                 url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()",
+               "             else:",
+               "-                url = f\"{path}?{query}\" if query else path",
+               "+                relative_path = _origin_relative_path(path)",
+               "+                url = f\"{relative_path}?{query}\" if query else relative_path",
+               "         elif components:",
+               "             assert not url, 'Cannot set both \"url\" and \"**components\".'",
+               "             url = URL(\"\").replace(**components).components.geturl()"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/starlette/datastructures.py"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01SeAr6f7oi2ptZUTfNpDnNn",
+         "type": "tool_result",
+         "content": "def _origin_relative_path(path: str) -> str:\n    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.\n\n    Without a Host header or server entry, the URL is built from the path alone.\n    A leading `//` (or `/\\\\`, which browsers treat the same way for http URLs)\n    would then turn the start of the path into an authority, so collapse any\n    leading run of slashes and backslashes into a single `/`.\n    \"\"\"\n    if path[:2] in (\"//\", \"/\\\\\"):\n        return \"/\" + path.lstrip(\"/\\\\\")\n    return path",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 24510,
+    "completion_tokens": 494,
+    "cached_tokens": 23825,
+    "cost_usd": 0.018068,
+    "extra": {
+     "cache_creation_input_tokens": 683,
+     "cache_read_input_tokens": 23825,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 683,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 8,
+   "timestamp": "2026-12-11T12:37:36.256Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Now the tests:",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01AMgx8SW1WrFHmMA9yo9nNF",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python3 - <<'EOF'\np='tests/test_datastructures.py'\ns=open(p).read()\nanchor='''def test_headers() -> None:\n'''\ns=s.replace(anchor,'''@pytest.mark.parametrize(\n    \"path, expected_url\",\n    [\n        pytest.param(\"/x\", \"/x?a=1\", id=\"plain\"),\n        pytest.param(\"//evil.example/x\", \"/evil.example/x?a=1\", id=\"double-slash\"),\n        pytest.param(\"///evil.example/x\", \"/evil.example/x?a=1\", id=\"triple-slash\"),\n        pytest.param(\"/\\\\\\\\evil.example/x\", \"/evil.example/x?a=1\", id=\"backslash\"),\n    ],\n)\ndef test_url_from_scope_without_origin_is_not_scheme_relative(path: str, expected_url: str) -> None:\n    \"\"\"Without a Host header or server, a path must not become the authority.\"\"\"\n    u = URL(scope={\"scheme\": \"http\", \"server\": None, \"path\": path, \"query_string\": b\"a=1\", \"headers\": []})\n    assert str(u) == expected_url\n    assert u.netloc == \"\"\n    assert u.hostname is None\n\n\n'''+anchor,1)\nopen(p,'w').write(s)\n\np='tests/test_requests.py'\ns=open(p).read()\ns+='''\n\ndef test_request_url_without_origin_redirects_same_origin() -> None:\n    scope = {\n        \"type\": \"http\",\n        \"scheme\": \"http\",\n        \"path\": \"//evil.example/x\",\n        \"query_string\": b\"a=1\",\n        \"headers\": [],\n        \"server\": None,\n    }\n    url = Request(scope).url\n    assert url.netloc == \"\"\n    assert RedirectResponse(url).headers[\"location\"] == \"/evil.example/x?a=1\"\n'''\nopen(p,'w').write(s)\nEOF\ngrep -n \"^from starlette.responses\\|^import\\|^from\" tests/test_requests.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "python3 - <<'EOF'\np='tests/test_datastructures.py'\ns=open(p).read()\nanchor='''def test_headers() -> None:\n'''\ns=s.replace(anchor,'''@pytest.mark.parametrize(\n    \"path, expected_url\",\n    [\n        pytest.param(\"/x\", \"/x?a=1\", id=\"plain\"),\n        pytest.param(\"//evil.example/x\", \"/evil.example/x?a=1\", id=\"double-slash\"),\n        pytest.param(\"///evil.example/x\", \"/evil.example/x?a=1\", id=\"triple-slash\"),\n        pytest.param(\"/\\\\\\\\evil.example/x\", \"/evil.example/x?a=1\", id=\"backslash\"),\n    ],\n)\ndef test_url_from_scope_without_origin_is_not_scheme_relative(path: str, expected_url: str) -> None:\n    \"\"\"Without a Host header or server, a path must not become the authority.\"\"\"\n    u = URL(scope={\"scheme\": \"http\", \"server\": None, \"path\": path, \"query_string\": b\"a=1\", \"headers\": []})\n    assert str(u) == expected_url\n    assert u.netloc == \"\"\n    assert u.hostname is None\n\n\n'''+anchor,1)\nopen(p,'w').write(s)\n\np='tests/test_requests.py'\ns=open(p).read()\ns+='''\n\ndef test_request_url_without_origin_redirects_same_origin() -> None:\n    scope = {\n        \"type\": \"http\",\n        \"scheme\": \"http\",\n        \"path\": \"//evil.example/x\",\n        \"query_string\": b\"a=1\",\n        \"headers\": [],\n        \"server\": None,\n    }\n    url = Request(scope).url\n    assert url.netloc == \"\"\n    assert RedirectResponse(url).headers[\"location\"] == \"/evil.example/x?a=1\"\n'''\nopen(p,'w').write(s)\nEOF\ngrep -n \"^from starlette.responses\\|^import\\|^from\" tests/test_requests.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01AMgx8SW1WrFHmMA9yo9nNF",
+      "content": "1:from __future__ import annotations\n3:import sys\n4:from collections.abc import Iterator\n5:from typing import Any\n6:from unittest.mock import AsyncMock\n8:import anyio\n9:import pytest\n11:from starlette.datastructures import URL, Address, State\n12:from starlette.requests import ClientDisconnect, Request\n13:from starlette.responses import JSONResponse, PlainTextResponse, Response\n14:from starlette.types import Message, Receive, Scope, Send\n15:from tests.types import TestClientFactory\n\n[stdout]\n1:from __future__ import annotations\n3:import sys\n4:from collections.abc import Iterator\n5:from typing import Any\n6:from unittest.mock import AsyncMock\n8:import anyio\n9:import pytest\n11:from starlette.datastructures import URL, Address, State\n12:from starlette.requests import ClientDisconnect, Request\n13:from starlette.responses import JSONResponse, PlainTextResponse, Response\n14:from starlette.types import Message, Receive, Scope, Send\n15:from tests.types import TestClientFactory\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/tests/test_datastructures.py\", \"hunks\": [{\"oldStart\": 282, \"oldLines\": 6, \"newStart\": 282, \"newLines\": 23, \"lines\": [\"     assert u.query == \\\"a=b\\\"\", \" \", \" \", \"+@pytest.mark.parametrize(\", \"+    \\\"path, expected_url\\\",\", \"+    [\", \"+        pytest.param(\\\"/x\\\", \\\"/x?a=1\\\", id=\\\"plain\\\"),\", \"+        pytest.param(\\\"//evil.example/x\\\", \\\"/evil.example/x?a=1\\\", id=\\\"double-slash\\\"),\", \"+        pytest.param(\\\"///evil.example/x\\\", \\\"/evil.example/x?a=1\\\", id=\\\"triple-slash\\\"),\", \"+        pytest.param(\\\"/\\\\\\\\evil.example/x\\\", \\\"/evil.example/x?a=1\\\", id=\\\"backslash\\\"),\", \"+    ],\", \"+)\", \"+def test_url_from_scope_without_origin_is_not_scheme_relative(path: str, expected_url: str) -> None:\", \"+    \\\"\\\"\\\"Without a Host header or server, a path must not become the authority.\\\"\\\"\\\"\", \"+    u = URL(scope={\\\"scheme\\\": \\\"http\\\", \\\"server\\\": None, \\\"path\\\": path, \\\"query_string\\\": b\\\"a=1\\\", \\\"headers\\\": []})\", \"+    assert str(u) == expected_url\", \"+    assert u.netloc == \\\"\\\"\", \"+    assert u.hostname is None\", \"+\", \"+\", \" def test_headers() -> None:\", \"     h = Headers(raw=[(b\\\"a\\\", b\\\"123\\\"), (b\\\"a\\\", b\\\"456\\\"), (b\\\"b\\\", b\\\"789\\\")])\", \"     assert \\\"a\\\" in h\"]}]}, {\"filePath\": \"/app/tests/test_requests.py\", \"hunks\": [{\"oldStart\": 711, \"oldLines\": 3, \"newStart\": 711, \"newLines\": 17, \"lines\": [\"     client = test_client_factory(app)\", \"     client.get(\\\"/home\\\")\", \"     assert url_for == URL(\\\"http://testserver/home\\\")\", \"+\", \"+\", \"+def test_request_url_without_origin_redirects_same_origin() -> None:\", \"+    scope = {\", \"+        \\\"type\\\": \\\"http\\\",\", \"+        \\\"scheme\\\": \\\"http\\\",\", \"+        \\\"path\\\": \\\"//evil.example/x\\\",\", \"+        \\\"query_string\\\": b\\\"a=1\\\",\", \"+        \\\"headers\\\": [],\", \"+        \\\"server\\\": None,\", \"+    }\", \"+    url = Request(scope).url\", \"+    assert url.netloc == \\\"\\\"\", \"+    assert RedirectResponse(url).headers[\\\"location\\\"] == \\\"/evil.example/x?a=1\\\"\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/tests/test_datastructures.py\", \"/app/tests/test_requests.py\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "1:from __future__ import annotations\n3:import sys\n4:from collections.abc import Iterator\n5:from typing import Any\n6:from unittest.mock import AsyncMock\n8:import anyio\n9:import pytest\n11:from starlette.datastructures import URL, Address, State\n12:from starlette.requests import ClientDisconnect, Request\n13:from starlette.responses import JSONResponse, PlainTextResponse, Response\n14:from starlette.types import Message, Receive, Scope, Send\n15:from tests.types import TestClientFactory",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/tests/test_datastructures.py",
+            "hunks": [
+             {
+              "oldStart": 282,
+              "oldLines": 6,
+              "newStart": 282,
+              "newLines": 23,
+              "lines": [
+               "     assert u.query == \"a=b\"",
+               " ",
+               " ",
+               "+@pytest.mark.parametrize(",
+               "+    \"path, expected_url\",",
+               "+    [",
+               "+        pytest.param(\"/x\", \"/x?a=1\", id=\"plain\"),",
+               "+        pytest.param(\"//evil.example/x\", \"/evil.example/x?a=1\", id=\"double-slash\"),",
+               "+        pytest.param(\"///evil.example/x\", \"/evil.example/x?a=1\", id=\"triple-slash\"),",
+               "+        pytest.param(\"/\\\\evil.example/x\", \"/evil.example/x?a=1\", id=\"backslash\"),",
+               "+    ],",
+               "+)",
+               "+def test_url_from_scope_without_origin_is_not_scheme_relative(path: str, expected_url: str) -> None:",
+               "+    \"\"\"Without a Host header or server, a path must not become the authority.\"\"\"",
+               "+    u = URL(scope={\"scheme\": \"http\", \"server\": None, \"path\": path, \"query_string\": b\"a=1\", \"headers\": []})",
+               "+    assert str(u) == expected_url",
+               "+    assert u.netloc == \"\"",
+               "+    assert u.hostname is None",
+               "+",
+               "+",
+               " def test_headers() -> None:",
+               "     h = Headers(raw=[(b\"a\", b\"123\"), (b\"a\", b\"456\"), (b\"b\", b\"789\")])",
+               "     assert \"a\" in h"
+              ]
+             }
+            ]
+           },
+           {
+            "filePath": "/app/tests/test_requests.py",
+            "hunks": [
+             {
+              "oldStart": 711,
+              "oldLines": 3,
+              "newStart": 711,
+              "newLines": 17,
+              "lines": [
+               "     client = test_client_factory(app)",
+               "     client.get(\"/home\")",
+               "     assert url_for == URL(\"http://testserver/home\")",
+               "+",
+               "+",
+               "+def test_request_url_without_origin_redirects_same_origin() -> None:",
+               "+    scope = {",
+               "+        \"type\": \"http\",",
+               "+        \"scheme\": \"http\",",
+               "+        \"path\": \"//evil.example/x\",",
+               "+        \"query_string\": b\"a=1\",",
+               "+        \"headers\": [],",
+               "+        \"server\": None,",
+               "+    }",
+               "+    url = Request(scope).url",
+               "+    assert url.netloc == \"\"",
+               "+    assert RedirectResponse(url).headers[\"location\"] == \"/evil.example/x?a=1\""
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/tests/test_datastructures.py",
+           "/app/tests/test_requests.py"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01AMgx8SW1WrFHmMA9yo9nNF",
+         "type": "tool_result",
+         "content": "1:from __future__ import annotations\n3:import sys\n4:from collections.abc import Iterator\n5:from typing import Any\n6:from unittest.mock import AsyncMock\n8:import anyio\n9:import pytest\n11:from starlette.datastructures import URL, Address, State\n12:from starlette.requests import ClientDisconnect, Request\n13:from starlette.responses import JSONResponse, PlainTextResponse, Response\n14:from starlette.types import Message, Receive, Scope, Send\n15:from tests.types import TestClientFactory",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 25191,
+    "completion_tokens": 726,
+    "cached_tokens": 24508,
+    "cost_usd": 0.022834600000000004,
+    "extra": {
+     "cache_creation_input_tokens": 681,
+     "cache_read_input_tokens": 24508,
+     "output_tokens_details": {
+      "thinking_tokens": 36
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 681,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 9,
+   "timestamp": "2026-12-11T12:37:44.455Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01SwMqVQWCkxoHBrgydGPfbC",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "sed -i '13s/.*/from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response/' tests/test_requests.py\nsed -i 's/^    scope = {\\n        \"type\": \"http\",\\n        \"scheme\": \"http\",\\n        \"path\": \"\\/\\/evil/X/' tests/test_requests.py\npython3 - <<'EOF'\np='tests/test_requests.py'\ns=open(p).read()\ns=s.replace('''def test_request_url_without_origin_redirects_same_origin() -> None:\n    scope = {''','''def test_request_url_without_origin_redirects_same_origin() -> None:\n    scope: Scope = {''')\nopen(p,'w').write(s)\nEOF\npython -m pytest -q tests/test_datastructures.py tests/test_requests.py 2>&1 | tail -3; ruff check starlette tests && ruff format --check starlette tests; mypy starlette tests 2>&1 | tail -1"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "sed -i '13s/.*/from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response/' tests/test_requests.py\nsed -i 's/^    scope = {\\n        \"type\": \"http\",\\n        \"scheme\": \"http\",\\n        \"path\": \"\\/\\/evil/X/' tests/test_requests.py\npython3 - <<'EOF'\np='tests/test_requests.py'\ns=open(p).read()\ns=s.replace('''def test_request_url_without_origin_redirects_same_origin() -> None:\n    scope = {''','''def test_request_url_without_origin_redirects_same_origin() -> None:\n    scope: Scope = {''')\nopen(p,'w').write(s)\nEOF\npython -m pytest -q tests/test_datastructures.py tests/test_requests.py 2>&1 | tail -3; ruff check starlette tests && ruff format --check starlette tests; mypy starlette tests 2>&1 | tail -1"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01SwMqVQWCkxoHBrgydGPfbC",
+      "content": "........................................................................ [ 96%]\n......                                                                   [100%]\n150 passed in 0.21s\nAll checks passed!\n71 files already formatted\nSuccess: no issues found in 71 source files\n\n[stdout]\n........................................................................ [ 96%]\n......                                                                   [100%]\n150 passed in 0.21s\nAll checks passed!\n71 files already formatted\nSuccess: no issues found in 71 source files\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/tests/test_requests.py\", \"hunks\": [{\"oldStart\": 10, \"oldLines\": 7, \"newStart\": 10, \"newLines\": 7, \"lines\": [\" \", \" from starlette.datastructures import URL, Address, State\", \" from starlette.requests import ClientDisconnect, Request\", \"-from starlette.responses import JSONResponse, PlainTextResponse, Response\", \"+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response\", \" from starlette.types import Message, Receive, Scope, Send\", \" from tests.types import TestClientFactory\", \" \"]}, {\"oldStart\": 714, \"oldLines\": 7, \"newStart\": 714, \"newLines\": 7, \"lines\": [\" \", \" \", \" def test_request_url_without_origin_redirects_same_origin() -> None:\", \"-    scope = {\", \"+    scope: Scope = {\", \"         \\\"type\\\": \\\"http\\\",\", \"         \\\"scheme\\\": \\\"http\\\",\", \"         \\\"path\\\": \\\"//evil.example/x\\\",\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/tests/test_requests.py\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "........................................................................ [ 96%]\n......                                                                   [100%]\n150 passed in 0.21s\nAll checks passed!\n71 files already formatted\nSuccess: no issues found in 71 source files",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/tests/test_requests.py",
+            "hunks": [
+             {
+              "oldStart": 10,
+              "oldLines": 7,
+              "newStart": 10,
+              "newLines": 7,
+              "lines": [
+               " ",
+               " from starlette.datastructures import URL, Address, State",
+               " from starlette.requests import ClientDisconnect, Request",
+               "-from starlette.responses import JSONResponse, PlainTextResponse, Response",
+               "+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response",
+               " from starlette.types import Message, Receive, Scope, Send",
+               " from tests.types import TestClientFactory",
+               " "
+              ]
+             },
+             {
+              "oldStart": 714,
+              "oldLines": 7,
+              "newStart": 714,
+              "newLines": 7,
+              "lines": [
+               " ",
+               " ",
+               " def test_request_url_without_origin_redirects_same_origin() -> None:",
+               "-    scope = {",
+               "+    scope: Scope = {",
+               "         \"type\": \"http\",",
+               "         \"scheme\": \"http\",",
+               "         \"path\": \"//evil.example/x\","
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/tests/test_requests.py"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01SwMqVQWCkxoHBrgydGPfbC",
+         "type": "tool_result",
+         "content": "........................................................................ [ 96%]\n......                                                                   [100%]\n150 passed in 0.21s\nAll checks passed!\n71 files already formatted\nSuccess: no issues found in 71 source files",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 26103,
+    "completion_tokens": 374,
+    "cached_tokens": 25189,
+    "cost_usd": 0.0170858,
+    "extra": {
+     "cache_creation_input_tokens": 912,
+     "cache_read_input_tokens": 25189,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 912,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 10,
+   "timestamp": "2026-12-11T12:37:49.232Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Targeted tests, lint and type checks pass. Running the full suite and the quality check:",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01WCuiS7ddQUvy6wV26BDyMQ",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python -m pytest -q 2>&1 | tail -2"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "python -m pytest -q 2>&1 | tail -2"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01WCuiS7ddQUvy6wV26BDyMQ",
+      "content": "............................................................             [100%]\n1354 passed, 2 xfailed in 4.54s\n[stdout]\n............................................................             [100%]\n1354 passed, 2 xfailed in 4.54s\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "............................................................             [100%]\n1354 passed, 2 xfailed in 4.54s\n",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01WCuiS7ddQUvy6wV26BDyMQ",
+         "type": "tool_result",
+         "content": "............................................................             [100%]\n1354 passed, 2 xfailed in 4.54s\n",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 26545,
+    "completion_tokens": 165,
+    "cached_tokens": 26101,
+    "cost_usd": 0.0107382,
+    "extra": {
+     "cache_creation_input_tokens": 442,
+     "cache_read_input_tokens": 26101,
+     "output_tokens_details": {
+      "thinking_tokens": 32
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 442,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 11,
+   "timestamp": "2026-12-11T12:38:03.548Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "reasoning_content": "The quality check flags all of datastructures.py, which already scored 61.8 before my change, so I'm limiting the follow-up to the URL.__init__ scope-to-URL logic to keep that function flat.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01RWfdrFH5jFrp95e4aj8hN4",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python3 - <<'EOF'\np='starlette/datastructures.py'\ns=open(p).read()\nold_start=s.index('        if scope is not None:\\n            assert not url')\nold_end=s.index('        elif components:')\ns=s[:old_start]+'''        if scope is not None:\n            assert not url, 'Cannot set both \"url\" and \"scope\".'\n            assert not components, 'Cannot set both \"scope\" and \"**components\".'\n            url = _url_from_scope(scope)\n'''+s[old_end:]\ns=s.replace('''class URL:\n''','''def _scope_netloc(scope: Scope, scheme: str) -> str | None:\n    \"\"\"Return the authority for `scope`, or None when it carries no origin.\n\n    A valid Host header wins; the optional ASGI `server` entry is the fallback.\n    \"\"\"\n    host_header = next((value.decode(\"latin-1\") for key, value in scope[\"headers\"] if key == b\"host\"), None)\n    parsed_host = parse_host_header(host_header)\n    if parsed_host is not None and parsed_host.is_valid_port:\n        return parsed_host.authority\n\n    server = scope.get(\"server\")\n    if server is None:\n        return None\n    host, port = server\n    if \":\" in host and not host.startswith(\"[\"):\n        host = f\"[{host}]\"\n    default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n    return host if port == default_port else f\"{host}:{port}\"\n\n\ndef _url_from_scope(scope: Scope) -> str:\n    scheme = scope.get(\"scheme\", \"http\")\n    path = scope[\"path\"]\n    query = scope.get(\"query_string\", b\"\").decode()\n    netloc = _scope_netloc(scope, scheme)\n    if netloc is not None:\n        return SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n\n    relative_path = _origin_relative_path(path)\n    return f\"{relative_path}?{query}\" if query else relative_path\n\n\nclass URL:\n''',1)\nopen(p,'w').write(s)\nEOF\ngit diff starlette/datastructures.py | head -120"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "python3 - <<'EOF'\np='starlette/datastructures.py'\ns=open(p).read()\nold_start=s.index('        if scope is not None:\\n            assert not url')\nold_end=s.index('        elif components:')\ns=s[:old_start]+'''        if scope is not None:\n            assert not url, 'Cannot set both \"url\" and \"scope\".'\n            assert not components, 'Cannot set both \"scope\" and \"**components\".'\n            url = _url_from_scope(scope)\n'''+s[old_end:]\ns=s.replace('''class URL:\n''','''def _scope_netloc(scope: Scope, scheme: str) -> str | None:\n    \"\"\"Return the authority for `scope`, or None when it carries no origin.\n\n    A valid Host header wins; the optional ASGI `server` entry is the fallback.\n    \"\"\"\n    host_header = next((value.decode(\"latin-1\") for key, value in scope[\"headers\"] if key == b\"host\"), None)\n    parsed_host = parse_host_header(host_header)\n    if parsed_host is not None and parsed_host.is_valid_port:\n        return parsed_host.authority\n\n    server = scope.get(\"server\")\n    if server is None:\n        return None\n    host, port = server\n    if \":\" in host and not host.startswith(\"[\"):\n        host = f\"[{host}]\"\n    default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n    return host if port == default_port else f\"{host}:{port}\"\n\n\ndef _url_from_scope(scope: Scope) -> str:\n    scheme = scope.get(\"scheme\", \"http\")\n    path = scope[\"path\"]\n    query = scope.get(\"query_string\", b\"\").decode()\n    netloc = _scope_netloc(scope, scheme)\n    if netloc is not None:\n        return SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n\n    relative_path = _origin_relative_path(path)\n    return f\"{relative_path}?{query}\" if query else relative_path\n\n\nclass URL:\n''',1)\nopen(p,'w').write(s)\nEOF\ngit diff starlette/datastructures.py | head -120"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01RWfdrFH5jFrp95e4aj8hN4",
+      "content": "diff --git a/starlette/datastructures.py b/starlette/datastructures.py\nindex 662370b..8039f88 100644\n--- a/starlette/datastructures.py\n+++ b/starlette/datastructures.py\n@@ -23,6 +23,51 @@ _KeyType = TypeVar(\"_KeyType\")\n _CovariantValueType = TypeVar(\"_CovariantValueType\", covariant=True)\n \n \n+def _origin_relative_path(path: str) -> str:\n+    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.\n+\n+    Without a Host header or server entry, the URL is built from the path alone.\n+    A leading `//` (or `/\\\\`, which browsers treat the same way for http URLs)\n+    would then turn the start of the path into an authority, so collapse any\n+    leading run of slashes and backslashes into a single `/`.\n+    \"\"\"\n+    if path[:2] in (\"//\", \"/\\\\\"):\n+        return \"/\" + path.lstrip(\"/\\\\\")\n+    return path\n+\n+\n+def _scope_netloc(scope: Scope, scheme: str) -> str | None:\n+    \"\"\"Return the authority for `scope`, or None when it carries no origin.\n+\n+    A valid Host header wins; the optional ASGI `server` entry is the fallback.\n+    \"\"\"\n+    host_header = next((value.decode(\"latin-1\") for key, value in scope[\"headers\"] if key == b\"host\"), None)\n+    parsed_host = parse_host_header(host_header)\n+    if parsed_host is not None and parsed_host.is_valid_port:\n+        return parsed_host.authority\n+\n+    server = scope.get(\"server\")\n+    if server is None:\n+        return None\n+    host, port = server\n+    if \":\" in host and not host.startswith(\"[\"):\n+        host = f\"[{host}]\"\n+    default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n+    return host if port == default_port else f\"{host}:{port}\"\n+\n+\n+def _url_from_scope(scope: Scope) -> str:\n+    scheme = scope.get(\"scheme\", \"http\")\n+    path = scope[\"path\"]\n+    query = scope.get(\"query_string\", b\"\").decode()\n+    netloc = _scope_netloc(scope, scheme)\n+    if netloc is not None:\n+        return SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n+\n+    relative_path = _origin_relative_path(path)\n+    return f\"{relative_path}?{query}\" if query else relative_path\n+\n+\n class URL:\n     def __init__(\n         self,\n@@ -33,34 +78,7 @@ class URL:\n         if scope is not None:\n             assert not url, 'Cannot set both \"url\" and \"scope\".'\n             assert not components, 'Cannot set both \"scope\" and \"**components\".'\n-            scheme = scope.get(\"scheme\", \"http\")\n-            server = scope.get(\"server\", None)\n-            path = scope[\"path\"]\n-            query_string = scope.get(\"query_string\", b\"\")\n-\n-            host_header = None\n-            for key, value in scope[\"headers\"]:\n-                if key == b\"host\":\n-                    host_header = value.decode(\"latin-1\")\n-                    break\n-\n-            parsed_host = parse_host_header(host_header)\n-            if parsed_host is not None and parsed_host.is_valid_port:\n-                netloc = parsed_host.authority\n-            elif server is not None:\n-                host, port = server\n-                if \":\" in host and not host.startswith(\"[\"):\n-                    host = f\"[{host}]\"\n-                default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n-                netloc = host if port == default_port else f\"{host}:{port}\"\n-            else:\n-                netloc = None\n-\n-            query = query_string.decode()\n-            if netloc is not None:\n-                url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n-            else:\n-                url = f\"{path}?{query}\" if query else path\n+            url = _url_from_scope(scope)\n         elif components:\n             assert not url, 'Cannot set both \"url\" and \"**components\".'\n             url = URL(\"\").replace(**components).components.geturl()\n\n[stdout]\ndiff --git a/starlette/datastructures.py b/starlette/datastructures.py\nindex 662370b..8039f88 100644\n--- a/starlette/datastructures.py\n+++ b/starlette/datastructures.py\n@@ -23,6 +23,51 @@ _KeyType = TypeVar(\"_KeyType\")\n _CovariantValueType = TypeVar(\"_CovariantValueType\", covariant=True)\n \n \n+def _origin_relative_path(path: str) -> str:\n+    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.\n+\n+    Without a Host header or server entry, the URL is built from the path alone.\n+    A leading `//` (or `/\\\\`, which browsers treat the same way for http URLs)\n+    would then turn the start of the path into an authority, so collapse any\n+    leading run of slashes and backslashes into a single `/`.\n+    \"\"\"\n+    if path[:2] in (\"//\", \"/\\\\\"):\n+        return \"/\" + path.lstrip(\"/\\\\\")\n+    return path\n+\n+\n+def _scope_netloc(scope: Scope, scheme: str) -> str | None:\n+    \"\"\"Return the authority for `scope`, or None when it carries no origin.\n+\n+    A valid Host header wins; the optional ASGI `server` entry is the fallback.\n+    \"\"\"\n+    host_header = next((value.decode(\"latin-1\") for key, value in scope[\"headers\"] if key == b\"host\"), None)\n+    parsed_host = parse_host_header(host_header)\n+    if parsed_host is not None and parsed_host.is_valid_port:\n+        return parsed_host.authority\n+\n+    server = scope.get(\"server\")\n+    if server is None:\n+        return None\n+    host, port = server\n+    if \":\" in host and not host.startswith(\"[\"):\n+        host = f\"[{host}]\"\n+    default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n+    return host if port == default_port else f\"{host}:{port}\"\n+\n+\n+def _url_from_scope(scope: Scope) -> str:\n+    scheme = scope.get(\"scheme\", \"http\")\n+    path = scope[\"path\"]\n+    query = scope.get(\"query_string\", b\"\").decode()\n+    netloc = _scope_netloc(scope, scheme)\n+    if netloc is not None:\n+        return SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n+\n+    relative_path = _origin_relative_path(path)\n+    return f\"{relative_path}?{query}\" if query else relative_path\n+\n+\n class URL:\n     def __init__(\n         self,\n@@ -33,34 +78,7 @@ class URL:\n         if scope is not None:\n             assert not url, 'Cannot set both \"url\" and \"scope\".'\n             assert not components, 'Cannot set both \"scope\" and \"**components\".'\n-            scheme = scope.get(\"scheme\", \"http\")\n-            server = scope.get(\"server\", None)\n-            path = scope[\"path\"]\n-            query_string = scope.get(\"query_string\", b\"\")\n-\n-            host_header = None\n-            for key, value in scope[\"headers\"]:\n-                if key == b\"host\":\n-                    host_header = value.decode(\"latin-1\")\n-                    break\n-\n-            parsed_host = parse_host_header(host_header)\n-            if parsed_host is not None and parsed_host.is_valid_port:\n-                netloc = parsed_host.authority\n-            elif server is not None:\n-                host, port = server\n-                if \":\" in host and not host.startswith(\"[\"):\n-                    host = f\"[{host}]\"\n-                default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n-                netloc = host if port == default_port else f\"{host}:{port}\"\n-            else:\n-                netloc = None\n-\n-            query = query_string.decode()\n-            if netloc is not None:\n-                url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n-            else:\n-                url = f\"{path}?{query}\" if query else path\n+            url = _url_from_scope(scope)\n         elif components:\n             assert not url, 'Cannot set both \"url\" and \"**components\".'\n             url = URL(\"\").replace(**components).components.geturl()\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/starlette/datastructures.py\", \"hunks\": [{\"oldStart\": 36, \"oldLines\": 6, \"newStart\": 36, \"newLines\": 38, \"lines\": [\"     return path\", \" \", \" \", \"+def _scope_netloc(scope: Scope, scheme: str) -> str | None:\", \"+    \\\"\\\"\\\"Return the authority for `scope`, or None when it carries no origin.\", \"+\", \"+    A valid Host header wins; the optional ASGI `server` entry is the fallback.\", \"+    \\\"\\\"\\\"\", \"+    host_header = next((value.decode(\\\"latin-1\\\") for key, value in scope[\\\"headers\\\"] if key == b\\\"host\\\"), None)\", \"+    parsed_host = parse_host_header(host_header)\", \"+    if parsed_host is not None and parsed_host.is_valid_port:\", \"+        return parsed_host.authority\", \"+\", \"+    server = scope.get(\\\"server\\\")\", \"+    if server is None:\", \"+        return None\", \"+    host, port = server\", \"+    if \\\":\\\" in host and not host.startswith(\\\"[\\\"):\", \"+        host = f\\\"[{host}]\\\"\", \"+    default_port = {\\\"http\\\": 80, \\\"https\\\": 443, \\\"ws\\\": 80, \\\"wss\\\": 443}[scheme]\", \"+    return host if port == default_port else f\\\"{host}:{port}\\\"\", \"+\", \"+\", \"+def _url_from_scope(scope: Scope) -> str:\", \"+    scheme = scope.get(\\\"scheme\\\", \\\"http\\\")\", \"+    path = scope[\\\"path\\\"]\", \"+    query = scope.get(\\\"query_string\\\", b\\\"\\\").decode()\", \"+    netloc = _scope_netloc(scope, scheme)\", \"+    if netloc is not None:\", \"+        return SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\\\"\\\").geturl()\", \"+\", \"+    relative_path = _origin_relative_path(path)\", \"+    return f\\\"{relative_path}?{query}\\\" if query else relative_path\", \"+\", \"+\", \" class URL:\", \"     def __init__(\", \"         self,\"]}, {\"oldStart\": 46, \"oldLines\": 35, \"newStart\": 78, \"newLines\": 7, \"lines\": [\"         if scope is not None:\", \"             assert not url, 'Cannot set both \\\"url\\\" and \\\"scope\\\".'\", \"             assert not components, 'Cannot set both \\\"scope\\\" and \\\"**components\\\".'\", \"-            scheme = scope.get(\\\"scheme\\\", \\\"http\\\")\", \"-            server = scope.get(\\\"server\\\", None)\", \"-            path = scope[\\\"path\\\"]\", \"-            query_string = scope.get(\\\"query_string\\\", b\\\"\\\")\", \"-\", \"-            host_header = None\", \"-            for key, value in scope[\\\"headers\\\"]:\", \"-                if key == b\\\"host\\\":\", \"-                    host_header = value.decode(\\\"latin-1\\\")\", \"-                    break\", \"-\", \"-            parsed_host = parse_host_header(host_header)\", \"-            if parsed_host is not None and parsed_host.is_valid_port:\", \"-                netloc = parsed_host.authority\", \"-            elif server is not None:\", \"-                host, port = server\", \"-                if \\\":\\\" in host and not host.startswith(\\\"[\\\"):\", \"-                    host = f\\\"[{host}]\\\"\", \"-                default_port = {\\\"http\\\": 80, \\\"https\\\": 443, \\\"ws\\\": 80, \\\"wss\\\": 443}[scheme]\", \"-                netloc = host if port == default_port else f\\\"{host}:{port}\\\"\", \"-            else:\", \"-                netloc = None\", \"-\", \"-            query = query_string.decode()\", \"-            if netloc is not None:\", \"-                url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\\\"\\\").geturl()\", \"-            else:\", \"-                relative_path = _origin_relative_path(path)\", \"-                url = f\\\"{relative_path}?{query}\\\" if query else relative_path\", \"+            url = _url_from_scope(scope)\", \"         elif components:\", \"             assert not url, 'Cannot set both \\\"url\\\" and \\\"**components\\\".'\", \"             url = URL(\\\"\\\").replace(**components).components.geturl()\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/starlette/datastructures.py\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "diff --git a/starlette/datastructures.py b/starlette/datastructures.py\nindex 662370b..8039f88 100644\n--- a/starlette/datastructures.py\n+++ b/starlette/datastructures.py\n@@ -23,6 +23,51 @@ _KeyType = TypeVar(\"_KeyType\")\n _CovariantValueType = TypeVar(\"_CovariantValueType\", covariant=True)\n \n \n+def _origin_relative_path(path: str) -> str:\n+    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.\n+\n+    Without a Host header or server entry, the URL is built from the path alone.\n+    A leading `//` (or `/\\\\`, which browsers treat the same way for http URLs)\n+    would then turn the start of the path into an authority, so collapse any\n+    leading run of slashes and backslashes into a single `/`.\n+    \"\"\"\n+    if path[:2] in (\"//\", \"/\\\\\"):\n+        return \"/\" + path.lstrip(\"/\\\\\")\n+    return path\n+\n+\n+def _scope_netloc(scope: Scope, scheme: str) -> str | None:\n+    \"\"\"Return the authority for `scope`, or None when it carries no origin.\n+\n+    A valid Host header wins; the optional ASGI `server` entry is the fallback.\n+    \"\"\"\n+    host_header = next((value.decode(\"latin-1\") for key, value in scope[\"headers\"] if key == b\"host\"), None)\n+    parsed_host = parse_host_header(host_header)\n+    if parsed_host is not None and parsed_host.is_valid_port:\n+        return parsed_host.authority\n+\n+    server = scope.get(\"server\")\n+    if server is None:\n+        return None\n+    host, port = server\n+    if \":\" in host and not host.startswith(\"[\"):\n+        host = f\"[{host}]\"\n+    default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n+    return host if port == default_port else f\"{host}:{port}\"\n+\n+\n+def _url_from_scope(scope: Scope) -> str:\n+    scheme = scope.get(\"scheme\", \"http\")\n+    path = scope[\"path\"]\n+    query = scope.get(\"query_string\", b\"\").decode()\n+    netloc = _scope_netloc(scope, scheme)\n+    if netloc is not None:\n+        return SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n+\n+    relative_path = _origin_relative_path(path)\n+    return f\"{relative_path}?{query}\" if query else relative_path\n+\n+\n class URL:\n     def __init__(\n         self,\n@@ -33,34 +78,7 @@ class URL:\n         if scope is not None:\n             assert not url, 'Cannot set both \"url\" and \"scope\".'\n             assert not components, 'Cannot set both \"scope\" and \"**components\".'\n-            scheme = scope.get(\"scheme\", \"http\")\n-            server = scope.get(\"server\", None)\n-            path = scope[\"path\"]\n-            query_string = scope.get(\"query_string\", b\"\")\n-\n-            host_header = None\n-            for key, value in scope[\"headers\"]:\n-                if key == b\"host\":\n-                    host_header = value.decode(\"latin-1\")\n-                    break\n-\n-            parsed_host = parse_host_header(host_header)\n-            if parsed_host is not None and parsed_host.is_valid_port:\n-                netloc = parsed_host.authority\n-            elif server is not None:\n-                host, port = server\n-                if \":\" in host and not host.startswith(\"[\"):\n-                    host = f\"[{host}]\"\n-                default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n-                netloc = host if port == default_port else f\"{host}:{port}\"\n-            else:\n-                netloc = None\n-\n-            query = query_string.decode()\n-            if netloc is not None:\n-                url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n-            else:\n-                url = f\"{path}?{query}\" if query else path\n+            url = _url_from_scope(scope)\n         elif components:\n             assert not url, 'Cannot set both \"url\" and \"**components\".'\n             url = URL(\"\").replace(**components).components.geturl()",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/starlette/datastructures.py",
+            "hunks": [
+             {
+              "oldStart": 36,
+              "oldLines": 6,
+              "newStart": 36,
+              "newLines": 38,
+              "lines": [
+               "     return path",
+               " ",
+               " ",
+               "+def _scope_netloc(scope: Scope, scheme: str) -> str | None:",
+               "+    \"\"\"Return the authority for `scope`, or None when it carries no origin.",
+               "+",
+               "+    A valid Host header wins; the optional ASGI `server` entry is the fallback.",
+               "+    \"\"\"",
+               "+    host_header = next((value.decode(\"latin-1\") for key, value in scope[\"headers\"] if key == b\"host\"), None)",
+               "+    parsed_host = parse_host_header(host_header)",
+               "+    if parsed_host is not None and parsed_host.is_valid_port:",
+               "+        return parsed_host.authority",
+               "+",
+               "+    server = scope.get(\"server\")",
+               "+    if server is None:",
+               "+        return None",
+               "+    host, port = server",
+               "+    if \":\" in host and not host.startswith(\"[\"):",
+               "+        host = f\"[{host}]\"",
+               "+    default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]",
+               "+    return host if port == default_port else f\"{host}:{port}\"",
+               "+",
+               "+",
+               "+def _url_from_scope(scope: Scope) -> str:",
+               "+    scheme = scope.get(\"scheme\", \"http\")",
+               "+    path = scope[\"path\"]",
+               "+    query = scope.get(\"query_string\", b\"\").decode()",
+               "+    netloc = _scope_netloc(scope, scheme)",
+               "+    if netloc is not None:",
+               "+        return SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()",
+               "+",
+               "+    relative_path = _origin_relative_path(path)",
+               "+    return f\"{relative_path}?{query}\" if query else relative_path",
+               "+",
+               "+",
+               " class URL:",
+               "     def __init__(",
+               "         self,"
+              ]
+             },
+             {
+              "oldStart": 46,
+              "oldLines": 35,
+              "newStart": 78,
+              "newLines": 7,
+              "lines": [
+               "         if scope is not None:",
+               "             assert not url, 'Cannot set both \"url\" and \"scope\".'",
+               "             assert not components, 'Cannot set both \"scope\" and \"**components\".'",
+               "-            scheme = scope.get(\"scheme\", \"http\")",
+               "-            server = scope.get(\"server\", None)",
+               "-            path = scope[\"path\"]",
+               "-            query_string = scope.get(\"query_string\", b\"\")",
+               "-",
+               "-            host_header = None",
+               "-            for key, value in scope[\"headers\"]:",
+               "-                if key == b\"host\":",
+               "-                    host_header = value.decode(\"latin-1\")",
+               "-                    break",
+               "-",
+               "-            parsed_host = parse_host_header(host_header)",
+               "-            if parsed_host is not None and parsed_host.is_valid_port:",
+               "-                netloc = parsed_host.authority",
+               "-            elif server is not None:",
+               "-                host, port = server",
+               "-                if \":\" in host and not host.startswith(\"[\"):",
+               "-                    host = f\"[{host}]\"",
+               "-                default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]",
+               "-                netloc = host if port == default_port else f\"{host}:{port}\"",
+               "-            else:",
+               "-                netloc = None",
+               "-",
+               "-            query = query_string.decode()",
+               "-            if netloc is not None:",
+               "-                url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()",
+               "-            else:",
+               "-                relative_path = _origin_relative_path(path)",
+               "-                url = f\"{relative_path}?{query}\" if query else relative_path",
+               "+            url = _url_from_scope(scope)",
+               "         elif components:",
+               "             assert not url, 'Cannot set both \"url\" and \"**components\".'",
+               "             url = URL(\"\").replace(**components).components.geturl()"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/starlette/datastructures.py"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01RWfdrFH5jFrp95e4aj8hN4",
+         "type": "tool_result",
+         "content": "diff --git a/starlette/datastructures.py b/starlette/datastructures.py\nindex 662370b..8039f88 100644\n--- a/starlette/datastructures.py\n+++ b/starlette/datastructures.py\n@@ -23,6 +23,51 @@ _KeyType = TypeVar(\"_KeyType\")\n _CovariantValueType = TypeVar(\"_CovariantValueType\", covariant=True)\n \n \n+def _origin_relative_path(path: str) -> str:\n+    \"\"\"Return `path` in a form that cannot be read as a scheme-relative URL.\n+\n+    Without a Host header or server entry, the URL is built from the path alone.\n+    A leading `//` (or `/\\\\`, which browsers treat the same way for http URLs)\n+    would then turn the start of the path into an authority, so collapse any\n+    leading run of slashes and backslashes into a single `/`.\n+    \"\"\"\n+    if path[:2] in (\"//\", \"/\\\\\"):\n+        return \"/\" + path.lstrip(\"/\\\\\")\n+    return path\n+\n+\n+def _scope_netloc(scope: Scope, scheme: str) -> str | None:\n+    \"\"\"Return the authority for `scope`, or None when it carries no origin.\n+\n+    A valid Host header wins; the optional ASGI `server` entry is the fallback.\n+    \"\"\"\n+    host_header = next((value.decode(\"latin-1\") for key, value in scope[\"headers\"] if key == b\"host\"), None)\n+    parsed_host = parse_host_header(host_header)\n+    if parsed_host is not None and parsed_host.is_valid_port:\n+        return parsed_host.authority\n+\n+    server = scope.get(\"server\")\n+    if server is None:\n+        return None\n+    host, port = server\n+    if \":\" in host and not host.startswith(\"[\"):\n+        host = f\"[{host}]\"\n+    default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n+    return host if port == default_port else f\"{host}:{port}\"\n+\n+\n+def _url_from_scope(scope: Scope) -> str:\n+    scheme = scope.get(\"scheme\", \"http\")\n+    path = scope[\"path\"]\n+    query = scope.get(\"query_string\", b\"\").decode()\n+    netloc = _scope_netloc(scope, scheme)\n+    if netloc is not None:\n+        return SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n+\n+    relative_path = _origin_relative_path(path)\n+    return f\"{relative_path}?{query}\" if query else relative_path\n+\n+\n class URL:\n     def __init__(\n         self,\n@@ -33,34 +78,7 @@ class URL:\n         if scope is not None:\n             assert not url, 'Cannot set both \"url\" and \"scope\".'\n             assert not components, 'Cannot set both \"scope\" and \"**components\".'\n-            scheme = scope.get(\"scheme\", \"http\")\n-            server = scope.get(\"server\", None)\n-            path = scope[\"path\"]\n-            query_string = scope.get(\"query_string\", b\"\")\n-\n-            host_header = None\n-            for key, value in scope[\"headers\"]:\n-                if key == b\"host\":\n-                    host_header = value.decode(\"latin-1\")\n-                    break\n-\n-            parsed_host = parse_host_header(host_header)\n-            if parsed_host is not None and parsed_host.is_valid_port:\n-                netloc = parsed_host.authority\n-            elif server is not None:\n-                host, port = server\n-                if \":\" in host and not host.startswith(\"[\"):\n-                    host = f\"[{host}]\"\n-                default_port = {\"http\": 80, \"https\": 443, \"ws\": 80, \"wss\": 443}[scheme]\n-                netloc = host if port == default_port else f\"{host}:{port}\"\n-            else:\n-                netloc = None\n-\n-            query = query_string.decode()\n-            if netloc is not None:\n-                url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment=\"\").geturl()\n-            else:\n-                url = f\"{path}?{query}\" if query else path\n+            url = _url_from_scope(scope)\n         elif components:\n             assert not url, 'Cannot set both \"url\" and \"**components\".'\n             url = URL(\"\").replace(**components).components.geturl()",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 27209,
+    "completion_tokens": 1093,
+    "cached_tokens": 26543,
+    "cost_usd": 0.030496600000000002,
+    "extra": {
+     "cache_creation_input_tokens": 664,
+     "cache_read_input_tokens": 26543,
+     "output_tokens_details": {
+      "thinking_tokens": 228
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 664,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 12,
+   "timestamp": "2026-12-11T12:38:09.597Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01HskqW3a1ss4XNC15eTMjRs",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python -m pytest -q 2>&1 | tail -1; ruff check starlette tests && ruff format --check starlette tests; mypy starlette tests 2>&1 | tail -1"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "python -m pytest -q 2>&1 | tail -1; ruff check starlette tests && ruff format --check starlette tests; mypy starlette tests 2>&1 | tail -1"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01HskqW3a1ss4XNC15eTMjRs",
+      "content": "1354 passed, 2 xfailed in 4.31s\nAll checks passed!\n71 files already formatted\nSuccess: no issues found in 71 source files\n[stdout]\n1354 passed, 2 xfailed in 4.31s\nAll checks passed!\n71 files already formatted\nSuccess: no issues found in 71 source files\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "1354 passed, 2 xfailed in 4.31s\nAll checks passed!\n71 files already formatted\nSuccess: no issues found in 71 source files\n",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01HskqW3a1ss4XNC15eTMjRs",
+         "type": "tool_result",
+         "content": "1354 passed, 2 xfailed in 4.31s\nAll checks passed!\n71 files already formatted\nSuccess: no issues found in 71 source files\n",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 29742,
+    "completion_tokens": 151,
+    "cached_tokens": 27207,
+    "cost_usd": 0.021134400000000005,
+    "extra": {
+     "cache_creation_input_tokens": 2533,
+     "cache_read_input_tokens": 27207,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 2533,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 13,
+   "timestamp": "2026-12-11T12:38:18.440Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01GniqWucz6NoseimwHDBCkz",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python - <<'EOF'\nfrom starlette.requests import Request\nfrom starlette.responses import RedirectResponse\nscope = {\"type\":\"http\",\"scheme\":\"http\",\"path\":\"//evil.example/x\",\"query_string\":b\"a=1\",\"headers\":[],\"server\":None}\nurl = Request(scope).url\nprint(repr(str(url)), repr(url.netloc), RedirectResponse(url).headers[\"location\"])\nscope[\"server\"]=(\"victim.example\",80)\nprint(Request(scope).url)\nEOF"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "python - <<'EOF'\nfrom starlette.requests import Request\nfrom starlette.responses import RedirectResponse\nscope = {\"type\":\"http\",\"scheme\":\"http\",\"path\":\"//evil.example/x\",\"query_string\":b\"a=1\",\"headers\":[],\"server\":None}\nurl = Request(scope).url\nprint(repr(str(url)), repr(url.netloc), RedirectResponse(url).headers[\"location\"])\nscope[\"server\"]=(\"victim.example\",80)\nprint(Request(scope).url)\nEOF"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01GniqWucz6NoseimwHDBCkz",
+      "content": "'/evil.example/x?a=1' '' /evil.example/x?a=1\nhttp://victim.example//evil.example/x?a=1\n\n[stdout]\n'/evil.example/x?a=1' '' /evil.example/x?a=1\nhttp://victim.example//evil.example/x?a=1\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "'/evil.example/x?a=1' '' /evil.example/x?a=1\nhttp://victim.example//evil.example/x?a=1",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01GniqWucz6NoseimwHDBCkz",
+         "type": "tool_result",
+         "content": "'/evil.example/x?a=1' '' /evil.example/x?a=1\nhttp://victim.example//evil.example/x?a=1",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 30007,
+    "completion_tokens": 235,
+    "cached_tokens": 29740,
+    "cost_usd": 0.011981,
+    "extra": {
+     "cache_creation_input_tokens": 265,
+     "cache_read_input_tokens": 29740,
+     "output_tokens_details": {
+      "thinking_tokens": 26
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 265,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 14,
+   "timestamp": "2026-12-11T12:38:26.137Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "I fixed it: when a request has no `Host` header and no `server` entry, `Request.url` no longer treats the start of a `//` path as a host. Your reproduction now prints `/evil.example/x?a=1` with an empty `netloc`, so the redirect stays on the same site.\n\n**The fix** (`starlette/datastructures.py`)\n- A new helper, `_origin_relative_path`, is only used when the scope has no origin information. It turns any leading run of `/` or `\\` into a single `/`. Backslashes are included because browsers treat `/\\evil.example` the same as `//evil.example` for http URLs.\n- When a `Host` header or `server` entry is present, nothing changes. The path is kept as-is, so you still get `http://victim.example//evil.example/x?a=1`, and the existing test for that case still passes.\n- I also moved the code that builds a URL from the scope out of `URL.__init__` into two small private helpers (`_scope_netloc` and `_url_from_scope`). This keeps the constructor flat, and the public API is unchanged.\n\n**One trade-off:** in the no-origin case, `url.path` now reads `/evil.example/x` instead of `//evil.example/x`. A relative URL can't carry a path that starts with `//` without it being read as a host, so I chose safety over keeping the path exact.\n\n**Tests**\n- `tests/test_datastructures.py`: a new parametrized test covering `/x`, `//\u2026`, `///\u2026` and `/\\\u2026` with `server: None` and no headers. It checks the URL string, that `netloc` is empty, and that `hostname` is `None`.\n- `tests/test_requests.py`: a test that mirrors your report end to end, checking that the `RedirectResponse` `Location` is `/evil.example/x?a=1`.\n- The full suite passes (1354 passed, 2 xfailed), and ruff (lint and format check) and mypy are clean. I didn't change any CI or test runner configuration.",
+   "metrics": {
+    "prompt_tokens": 30291,
+    "completion_tokens": 646,
+    "cached_tokens": 30005,
+    "cost_usd": 0.020349,
+    "extra": {
+     "cache_creation_input_tokens": 284,
+     "cache_read_input_tokens": 30005,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 284,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "end_turn",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  }
+ ],
+ "final_metrics": {
+  "total_prompt_tokens": 328320,
+  "total_completion_tokens": 5165,
+  "total_cached_tokens": 316612,
+  "total_cost_usd": 0.26017440000000003,
+  "total_steps": 15,
+  "extra": {
+   "service_tiers": [
+    "standard"
+   ],
+   "total_cache_creation_input_tokens": 11680,
+   "total_cache_read_input_tokens": 316612
+  }
+ }
+}

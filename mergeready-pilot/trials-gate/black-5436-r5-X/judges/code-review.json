@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:27:07+00:00",
+  "rubric_sha256": "8c78aea7d2b137984da7e2139dfead21919a53be8a45147091c2a475895bf542",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 8,
+    "check_outputs": 12,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 24397,
+    "cache_read_input_tokens": 80806,
+    "output_tokens": 2642
+  },
+  "cost_usd": 0.264209,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 0,
+  "feedback": "The core fix is well placed: a selection-aware diff in the line-mapping code that `adjusted_lines` owns. It comes with an updated regression case file and a correct changelog entry. However, the patch also moves the line-mapping code and the unrelated `_NodeReplacements` class into two new modules, adds `__all__` and a public re-export comment, and refactors `_convert_unchanged_line_by_line`. None of that was requested, and a reviewer would ask for it to be reverted (scope 0). A minor tests request: the first example is only tested at the `adjusted_lines` level, not through the formatted output. Overall score is the lowest criterion: 0.\n\n**tests-and-ci** (0.5): Good: `tests/data/cases/line_ranges_diff_edge_case.py` now expects the behavior the issue asks for, so the identical-lines example is covered through real `--line-ranges` output. The change to the `test_removals` expectation ((1,1) \u2192 [] for a deleted leading line) matches the corrected mapping of a leading changed block and does not weaken the test. The new `test_identical_unselected_lines` cases add coverage. The CHANGES.md entry sits under Configuration, next to the existing `--line-ranges` entry, and describes the user-facing change. Minor request: the first example from the task (`--line-ranges=1-3` on the multi-line `def`) is only tested through `adjusted_lines` in `test_leading_changed_block`. Nothing checks that the formatted output leaves lines 4-5 alone. A case file with `# flags: --line-ranges=1-3` (or a `format_str(..., lines=...)` test) would cover it.\n\n**scope** (0): The fix needs only a change to how `_calculate_lines_mappings`/`adjusted_lines` diff the sources. The diff also restructures a lot of unrelated code. It moves `adjusted_lines`, `is_valid_line_range`, `_LinesMapping`, `_calculate_lines_mappings` and `_find_lines_mapping_index` into a new module `src/black/line_mappings.py`. It moves the whole `_NodeReplacements` class (unrelated to this bug) into a new module `src/black/node_replacements.py` and makes it public as `NodeReplacements`. It adds an `__all__` and a 'Re-exported: public API' comment to `ranges.py`. It also splits `_convert_unchanged_line_by_line` into the new helpers `_block_header_nodes`, `_preceding_siblings` and `_convert_unchanged_statement`, even though the STANDALONE_COMMENT conversion path has nothing to do with the diffing bug. That adds two modules and several hundred lines of moved or rewritten code a reviewer must check for behavior parity. A reviewer would ask to drop the moves and refactors and keep the diffing change in `ranges.py`.\n\n**codebase-fit** (1): The actual fix is in the right place. Start's `ranges.py::_calculate_lines_mappings` owns the line mapping, and the bug came from its plain `difflib.SequenceMatcher` diff: it treated a leading changed block as unchanged and anchored on identical lines outside the selection. The new `_matching_blocks` first anchors the unselected lines, then diffs each gap with `difflib`, so it builds on the existing mapping design. `_adjusted_line` only factors out the existing start/end expansion. No caller-side workaround or special-case flag was added. The file relocation is counted under scope, not here.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 0.5,
+      "feedback": "Good: `tests/data/cases/line_ranges_diff_edge_case.py` now expects the behavior the issue asks for, so the identical-lines example is covered through real `--line-ranges` output. The change to the `test_removals` expectation ((1,1) \u2192 [] for a deleted leading line) matches the corrected mapping of a leading changed block and does not weaken the test. The new `test_identical_unselected_lines` cases add coverage. The CHANGES.md entry sits under Configuration, next to the existing `--line-ranges` entry, and describes the user-facing change. Minor request: the first example from the task (`--line-ranges=1-3` on the multi-line `def`) is only tested through `adjusted_lines` in `test_leading_changed_block`. Nothing checks that the formatted output leaves lines 4-5 alone. A case file with `# flags: --line-ranges=1-3` (or a `format_str(..., lines=...)` test) would cover it."
+    },
+    "scope": {
+      "score": 0,
+      "feedback": "The fix needs only a change to how `_calculate_lines_mappings`/`adjusted_lines` diff the sources. The diff also restructures a lot of unrelated code. It moves `adjusted_lines`, `is_valid_line_range`, `_LinesMapping`, `_calculate_lines_mappings` and `_find_lines_mapping_index` into a new module `src/black/line_mappings.py`. It moves the whole `_NodeReplacements` class (unrelated to this bug) into a new module `src/black/node_replacements.py` and makes it public as `NodeReplacements`. It adds an `__all__` and a 'Re-exported: public API' comment to `ranges.py`. It also splits `_convert_unchanged_line_by_line` into the new helpers `_block_header_nodes`, `_preceding_siblings` and `_convert_unchanged_statement`, even though the STANDALONE_COMMENT conversion path has nothing to do with the diffing bug. That adds two modules and several hundred lines of moved or rewritten code a reviewer must check for behavior parity. A reviewer would ask to drop the moves and refactors and keep the diffing change in `ranges.py`."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The actual fix is in the right place. Start's `ranges.py::_calculate_lines_mappings` owns the line mapping, and the bug came from its plain `difflib.SequenceMatcher` diff: it treated a leading changed block as unchanged and anchored on identical lines outside the selection. The new `_matching_blocks` first anchors the unselected lines, then diffs each gap with `difflib`, so it builds on the existing mapping design. `_adjusted_line` only factors out the existing start/end expansion. No caller-side workaround or special-case flag was added. The file relocation is counted under scope, not here."
+    }
+  }
+}

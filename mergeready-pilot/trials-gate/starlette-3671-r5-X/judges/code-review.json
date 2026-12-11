@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:45:14+00:00",
+  "rubric_sha256": "af7d61db18cd4ee9e7da315f21d3c2b51b0a99cbcb430d75d04fb89bf549d086",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 2,
+    "tool_results": 2,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9548,
+    "cache_read_input_tokens": 14388,
+    "output_tokens": 2067
+  },
+  "cost_usd": 0.120618,
+  "calls": 1,
+  "tool_turns": 4,
+  "score": 0.5,
+  "feedback": "Score: 0.5, the lowest of the three criteria. The fix is in the right place (`URL` built from a scope), reuses `parse_host_header`, and has a thorough parametrized regression test in `tests/test_datastructures.py`, so tests-and-ci and codebase-fit both get 1.0. Scope gets 0.5: the diff also breaks `URL.__init__`'s scope logic into three new module-level helpers. That refactor wasn't requested, and a reviewer would likely ask for it to be reverted so the change stays limited to the no-origin branch.\n\n**tests-and-ci** (1): The PR adds a parametrized `test_url_from_scope_without_origin` to `tests/test_datastructures.py`, the file where Starlette already tests `URL` built from a scope. It goes through the public `URL(scope=...)` interface and covers the `//` and `///` cases from the request, plus absolute, `@`, empty and plain paths. It checks netloc, hostname, path, query and `str(u)`. No existing test is weakened or removed. The new branches look fully covered: the empty-headers case reaches the `return None` in `_host_header` and the `server is None` path in `_scope_netloc`, and the existing host and server tests cover the other branches. The test code has no branches of its own. Nothing needs a Python version newer than 3.11, and the patch touches no docs or release notes.\n\n**scope** (0.5): The fix itself needs one change: in the no-origin branch, normalize the path before serializing it. Instead, the diff also pulls the whole scope-to-URL logic out of `URL.__init__` (start lines 36-63) into three new module-level helpers: `_host_header`, `_scope_netloc` and `_url_from_scope`. That code was already correct for the host and server cases, so this is an unrequested refactor. It makes the security fix harder to review and is not the \"single atomic change\" the PR template asks for. A reviewer would likely ask to keep the original inline structure and change only the `else` branch at start line 63, e.g. `url = _origin_relative_path(path)` plus the query. Behavior with an origin is unchanged. Without an origin, `\"\"` becoming `\"/\"` and `@google.com` gaining a leading slash are reasonable side effects of the fix and are tested. This is a minor request, not rework.\n\n**codebase-fit** (1): The fix sits where the behavior is owned: the scope-to-URL code in `URL.__init__` in `starlette/datastructures.py`, which every consumer (`Request.url`, `RedirectResponse`) depends on. It does not patch a single caller. It reuses the existing `parse_host_header` and `is_valid_port`, keeps the existing `server` fallback, and uses a private underscore helper. It adds no flags or special modes. Collapsing leading slashes when there is no origin is a valid design. It also matches the start-commit test `test_url_from_scope_with_authority_in_path`, which already expects authority-like paths to stay out of the netloc.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The PR adds a parametrized `test_url_from_scope_without_origin` to `tests/test_datastructures.py`, the file where Starlette already tests `URL` built from a scope. It goes through the public `URL(scope=...)` interface and covers the `//` and `///` cases from the request, plus absolute, `@`, empty and plain paths. It checks netloc, hostname, path, query and `str(u)`. No existing test is weakened or removed. The new branches look fully covered: the empty-headers case reaches the `return None` in `_host_header` and the `server is None` path in `_scope_netloc`, and the existing host and server tests cover the other branches. The test code has no branches of its own. Nothing needs a Python version newer than 3.11, and the patch touches no docs or release notes."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The fix itself needs one change: in the no-origin branch, normalize the path before serializing it. Instead, the diff also pulls the whole scope-to-URL logic out of `URL.__init__` (start lines 36-63) into three new module-level helpers: `_host_header`, `_scope_netloc` and `_url_from_scope`. That code was already correct for the host and server cases, so this is an unrequested refactor. It makes the security fix harder to review and is not the \"single atomic change\" the PR template asks for. A reviewer would likely ask to keep the original inline structure and change only the `else` branch at start line 63, e.g. `url = _origin_relative_path(path)` plus the query. Behavior with an origin is unchanged. Without an origin, `\"\"` becoming `\"/\"` and `@google.com` gaining a leading slash are reasonable side effects of the fix and are tested. This is a minor request, not rework."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix sits where the behavior is owned: the scope-to-URL code in `URL.__init__` in `starlette/datastructures.py`, which every consumer (`Request.url`, `RedirectResponse`) depends on. It does not patch a single caller. It reuses the existing `parse_host_header` and `is_valid_port`, keeps the existing `server` fallback, and uses a private underscore helper. It adds no flags or special modes. Collapsing leading slashes when there is no origin is a valid design. It also matches the start-commit test `test_url_from_scope_with_authority_in_path`, which already expects authority-like paths to stay out of the netloc."
+    }
+  }
+}

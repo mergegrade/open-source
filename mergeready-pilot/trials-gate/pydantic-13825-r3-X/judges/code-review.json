@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:22:13+00:00",
+  "rubric_sha256": "fee4e37cb29b02eec9c675317ea10225f153c0b25ee862b58862cd70fd25f173",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 13214,
+    "cache_read_input_tokens": 27978,
+    "output_tokens": 2265
+  },
+  "cost_usd": 0.156632,
+  "calls": 1,
+  "tool_turns": 4,
+  "score": 0.5,
+  "feedback": "Reviewers would likely approve this after one small request, so the score is 0.5 (the lowest of the three criteria). The fix is in the right place: `ConfigWrapper` in `_config.py` now derives the alias settings without writing them back into the stored config, and `__getattr__` returns the derived values to existing readers. Tests in `tests/test_config.py` cover the inheritance case and the no-mutation case for `TypeAdapter` and `validate_call`, and `test_dynamic_default` was updated as the instruction asked. Scope gets 0.5 because the diff adds two comments that have nothing to do with the fix (on the `check=False` branch of `__init__` and on the final cast in `core_config`), which a reviewer would ask to remove in passing.\n\n**tests-and-ci** (1): The instruction asked for `test_dynamic_default` to check that the derived default is applied, not stored. The rewrite does that: it asserts `model_config == {'validate_by_alias': False}` and that `Model(x=1)` validates by name. Two new tests in `tests/test_config.py`, the repository's usual file for this, cover the reported cases through public APIs: the Parent/Child inheritance case (the child must use the alias), and `TypeAdapter`/`validate_call` not mutating the user's config. No existing test was skipped or weakened, and nothing needs a Python version newer than 3.10. The new code is annotated consistently (`ConfigDict` return values, `frozenset`), so the diff shows no likely pyright or codespell problem.\n\n**scope** (0.5): The functional change is limited to what the issue asks: derived alias settings are no longer written into `config_dict`. Public behaviour stays the same because the derivation is still applied in `core_config` and through `ConfigWrapper.__getattr__`, which the signature, dataclass and JSON schema code read. The diff also adds two comments that have nothing to do with the fix. One is on the `check=False` branch of `__init__` (\"With `check=False`, the caller guarantees ...\"). The other is above the final `cast` in `core_config` (\"Every key comes from `_config_dict_to_core_config_key` ...\"). Neither explains the change, and a reviewer would likely ask in passing to remove them. That is a minor request.\n\n**codebase-fit** (1): Start-commit `ConfigWrapper.core_config` in `pydantic/_internal/_config.py` owns this behaviour; it is where `config_dict` was being mutated. The fix stays in that module. It moves the existing derivation rules unchanged into a private helper, `_derived_alias_settings`, applies them to a copy inside `core_config`, and returns them from `ConfigWrapper.__getattr__`. That last point keeps existing consumers working: `_model_construction.py`, `_dataclasses.py` and `json_schema.py` all read `config_wrapper.validate_by_name`/`validate_by_alias`. No caller-specific workaround, flag or compatibility shim was added, and `ConfigWrapper` is private, so changing it is allowed.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The instruction asked for `test_dynamic_default` to check that the derived default is applied, not stored. The rewrite does that: it asserts `model_config == {'validate_by_alias': False}` and that `Model(x=1)` validates by name. Two new tests in `tests/test_config.py`, the repository's usual file for this, cover the reported cases through public APIs: the Parent/Child inheritance case (the child must use the alias), and `TypeAdapter`/`validate_call` not mutating the user's config. No existing test was skipped or weakened, and nothing needs a Python version newer than 3.10. The new code is annotated consistently (`ConfigDict` return values, `frozenset`), so the diff shows no likely pyright or codespell problem."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The functional change is limited to what the issue asks: derived alias settings are no longer written into `config_dict`. Public behaviour stays the same because the derivation is still applied in `core_config` and through `ConfigWrapper.__getattr__`, which the signature, dataclass and JSON schema code read. The diff also adds two comments that have nothing to do with the fix. One is on the `check=False` branch of `__init__` (\"With `check=False`, the caller guarantees ...\"). The other is above the final `cast` in `core_config` (\"Every key comes from `_config_dict_to_core_config_key` ...\"). Neither explains the change, and a reviewer would likely ask in passing to remove them. That is a minor request."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "Start-commit `ConfigWrapper.core_config` in `pydantic/_internal/_config.py` owns this behaviour; it is where `config_dict` was being mutated. The fix stays in that module. It moves the existing derivation rules unchanged into a private helper, `_derived_alias_settings`, applies them to a copy inside `core_config`, and returns them from `ConfigWrapper.__getattr__`. That last point keeps existing consumers working: `_model_construction.py`, `_dataclasses.py` and `json_schema.py` all read `config_wrapper.validate_by_name`/`validate_by_alias`. No caller-specific workaround, flag or compatibility shim was added, and `ConfigWrapper` is private, so changing it is allowed."
+    }
+  }
+}

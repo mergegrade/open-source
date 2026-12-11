@@ -1,0 +1,99 @@
+diff --git a/packages/vite/src/node/server/__tests__/watcher.spec.ts b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+index 2d6998bea..d9b21d1ba 100644
+--- a/packages/vite/src/node/server/__tests__/watcher.spec.ts
++++ b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+@@ -53,4 +53,45 @@ describe('watcher configuration', () => {
+       )
+     })
+   })
++
++  it('does not reopen the watcher when addWatchFile is called after close', async () => {
++    const root = fileURLToPath(
++      new URL('./fixtures/watcher/nested-root', import.meta.url),
++    )
++    const outsideRootFile = fileURLToPath(
++      new URL('./fixtures/watcher/custom-public/foo.txt', import.meta.url),
++    )
++    const hookStarted = Promise.withResolvers<void>()
++    const closeStarted = Promise.withResolvers<void>()
++
++    const closingServer = await createServer({
++      root,
++      configFile: false,
++      plugins: [
++        {
++          name: 'add-watch-file-after-close',
++          async transform(_code, id) {
++            if (id !== 'virtual.js') return
++            hookStarted.resolve()
++            await closeStarted.promise
++            this.addWatchFile(outsideRootFile)
++          },
++        },
++      ],
++    })
++
++    // The transform rejects with the "server closed" error once the hook returns
++    const transform = closingServer.environments.client.pluginContainer
++      .transform('', 'virtual.js')
++      .catch(() => {})
++    await hookStarted.promise
++    const addSpy = vi.spyOn(closingServer.watcher, 'add')
++    const close = closingServer.close()
++    closeStarted.resolve()
++    await Promise.all([transform, close])
++
++    // chokidar's `add()` reopens a closed watcher, keeping the process alive
++    expect(addSpy).not.toHaveBeenCalled()
++    await closingServer.watcher.close()
++  })
+ })
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..160f59936 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -185,7 +185,8 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+ 
+   private _started = false
+   private _buildStartPromise: Promise<void> | undefined
+-  private _closed = false
++  /** @internal */
++  _closed = false
+ 
+   /**
+    * @internal use `createEnvironmentPluginContainer` instead
+@@ -866,7 +867,10 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
++    // A hook still running when the server closes may call this afterwards.
++    // chokidar's `add()` reopens a closed watcher, which would keep the
++    // process alive, so only register files while the container is open.
++    if (this._container.watcher && !this._container._closed)
+       ensureWatchedFile(
+         this._container.watcher,
+         id,
+diff --git a/packages/vite/src/node/server/transformRequest.ts b/packages/vite/src/node/server/transformRequest.ts
+index a0c13dd54..03213928f 100644
+--- a/packages/vite/src/node/server/transformRequest.ts
++++ b/packages/vite/src/node/server/transformRequest.ts
+@@ -288,12 +288,12 @@ async function loadAndTransform(
+           throw e
+         }
+       }
+-      if (code != null && environment.pluginContainer.watcher) {
+-        ensureWatchedFile(
+-          environment.pluginContainer.watcher,
+-          file,
+-          config.root,
+-        )
++      // Skip once closing: adding to a closed chokidar watcher reopens it
++      const watcher = environment._closing
++        ? undefined
++        : environment.pluginContainer.watcher
++      if (code != null && watcher) {
++        ensureWatchedFile(watcher, file, config.root)
+       }
+     }
+     if (code) {

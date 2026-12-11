@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:11:19+00:00",
+  "rubric_sha256": "fb2fe6fdeb4887cab259af58c52991e782fee5c36e24f2dbe26fa425680f2257",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 9617,
+    "cache_read_input_tokens": 40325,
+    "output_tokens": 2277
+  },
+  "cost_usd": 0.130573,
+  "calls": 1,
+  "tool_turns": 7,
+  "score": 0,
+  "feedback": "The fix is in the right place and fits the codebase. The regression test, though, uses `Promise.withResolvers`, which doesn't exist on Node.js 20, one of the versions Vite's CI runs the unit tests on, so the test would fail there. The diff also includes several refactors the task didn't ask for: the `isPromiseLike` helper, the `_throwIfClosedAndRecoverable` extraction and the `LegacyErrorLocation` typing of error fields. Because the Node 20 failure means the change needs rework, the overall score is 0.\n\n**tests-and-ci** (0): A regression test was added to the existing `pluginContainer.spec.ts`, and that is the right file. The problem is that the test calls `Promise.withResolvers<void>()` twice. That API arrived in Node.js 22 and does not exist in Node.js 20. Vite's CI runs the unit tests on Node 20, the `engines` range includes `^20.19.0`, and there is no polyfill anywhere in the start tree (a grep for `withResolvers` finds nothing). On the Node 20 jobs the new test would throw a TypeError, so the change would fail CI. To fix it, create the deferred promises by hand with `new Promise(r => resolve = r)`. A smaller point: the test writes real temp files with `mkdtempSync` and `writeFileSync` even though the watcher is a mock, which it doesn't need. No existing tests were weakened.\n\n**scope** (0.5): The fix itself is small: an `!this._container.closed` guard in `addWatchFile`, plus an `@internal` `closed` getter. However, the diff also makes several refactors in `pluginContainer.ts` that the task didn't ask for. It adds an `isPromiseLike` helper and rewrites `handleHookPromise` to use it. It pulls the three repeated `_closed && dev.recoverable` checks in resolveId, load and transform out into `_throwIfClosedAndRecoverable`. It also adds a `LegacyErrorLocation` interface and rewrites the `(err as any).position/line/column` handling in `_formatLog`. None of these change behavior, but they are unrelated churn, and a reviewer would ask for them to be reverted.\n\n**codebase-fit** (1): The guard is in `PluginContext.addWatchFile`, which is where the start tree calls `ensureWatchedFile`, so it sits where the behavior is owned. It reuses the container's existing `_closed` state through an internal getter, which is needed because `PluginContext` is a separate class. It also matches the existing close-state checks elsewhere in the container. No special cases or new options were added.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 0,
+      "feedback": "A regression test was added to the existing `pluginContainer.spec.ts`, and that is the right file. The problem is that the test calls `Promise.withResolvers<void>()` twice. That API arrived in Node.js 22 and does not exist in Node.js 20. Vite's CI runs the unit tests on Node 20, the `engines` range includes `^20.19.0`, and there is no polyfill anywhere in the start tree (a grep for `withResolvers` finds nothing). On the Node 20 jobs the new test would throw a TypeError, so the change would fail CI. To fix it, create the deferred promises by hand with `new Promise(r => resolve = r)`. A smaller point: the test writes real temp files with `mkdtempSync` and `writeFileSync` even though the watcher is a mock, which it doesn't need. No existing tests were weakened."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The fix itself is small: an `!this._container.closed` guard in `addWatchFile`, plus an `@internal` `closed` getter. However, the diff also makes several refactors in `pluginContainer.ts` that the task didn't ask for. It adds an `isPromiseLike` helper and rewrites `handleHookPromise` to use it. It pulls the three repeated `_closed && dev.recoverable` checks in resolveId, load and transform out into `_throwIfClosedAndRecoverable`. It also adds a `LegacyErrorLocation` interface and rewrites the `(err as any).position/line/column` handling in `_formatLog`. None of these change behavior, but they are unrelated churn, and a reviewer would ask for them to be reverted."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The guard is in `PluginContext.addWatchFile`, which is where the start tree calls `ensureWatchedFile`, so it sits where the behavior is owned. It reuses the container's existing `_closed` state through an internal getter, which is needed because `PluginContext` is a separate class. It also matches the existing close-state checks elsewhere in the container. No special cases or new options were added."
+    }
+  }
+}

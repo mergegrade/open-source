@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:08:15+00:00",
+  "rubric_sha256": "33c9caa99585fb7b6d1bf4d1bfd683d6f1c1812ae33ae15a7df8b22598aa3a66",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 10966,
+    "cache_read_input_tokens": 26315,
+    "output_tokens": 2646
+  },
+  "cost_usd": 0.145935,
+  "calls": 1,
+  "tool_turns": 6,
+  "score": 0.5,
+  "feedback": "I'd score this 0.5, the lowest of the three criteria. The fix is in the right place: `render.ts`, where the `.catch(NOOP)` was swallowing async setup errors. It narrows that catch to serverPrefetch hooks, and the regression test runs through all three render paths in `render.spec.ts`. Scope is the only deduction. The patch also refactors `renderComponentVNode` (a new `runServerPrefetch` helper, removed locals, a restructured sync branch) more than the fix needs. A reviewer would likely ask to trim that in passing.\n\n**tests-and-ci** (1): The diff adds a regression test, `unhandled error in async setup should reject render`, to the existing `testRender` suite in `packages/server-renderer/__tests__/render.spec.ts`, so it runs through `renderToString`, `renderToNodeStream` and `pipeToNodeWritable`. It uses only public APIs (`createApp`, `h`). It asserts the expected setup warning, which `setup-vitest` requires. For `renderToString` it checks the rejection reason by identity. For the stream variants it checks only that the render rejected. That limit comes from the file's own `promisifyStream` helper (lines 34-47), which rejects with the partial output, and a code comment explains it. No existing test is skipped or weakened, no suppression comment is added, and no exported type changes. Nothing suggests an e2e, dts or tree-shaking failure.\n\n**scope** (0.5): The behavioral change is narrow. Errors from async setup are no longer swallowed, and serverPrefetch errors are still swallowed as before. Beyond that, the diff also restructures `renderComponentVNode` in `render.ts`. It removes the `hasAsyncSetup`/`prefetches` locals, extracts a new `runServerPrefetch` helper with a doc block, and turns the old `else { try \u2026 }` branch into an early-return form. The sync `try/catch` branch now has different structure but identical behavior. The contributing guide asks PRs to avoid unnecessary refactors. A smaller diff would do the same job: move the `.catch(NOOP)` from the outer chain onto the `Promise.all(prefetches\u2026)` call inside the existing `.then`. A reviewer would likely ask in passing to shrink the diff. This is not a blocker.\n\n**codebase-fit** (1): The fix is in the right place. At start, `runtime-core`'s `setupStatefulComponent` (component.ts:897-910) returns the SSR setup promise wrapped in `handleError`, which rethrows in dev when no handler captures the error. The swallowing happened in server-renderer's `render.ts` `.catch(NOOP)`, whose comment shows it was meant for prefetch hook errors. The patch narrows that catch to prefetch hooks. It reuses the existing `NOOP`, `isPromise` and `instance.sp` handling. It adds no flags or mode checks, changes no shared runtime-core behavior, and adds negligible runtime cost.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The diff adds a regression test, `unhandled error in async setup should reject render`, to the existing `testRender` suite in `packages/server-renderer/__tests__/render.spec.ts`, so it runs through `renderToString`, `renderToNodeStream` and `pipeToNodeWritable`. It uses only public APIs (`createApp`, `h`). It asserts the expected setup warning, which `setup-vitest` requires. For `renderToString` it checks the rejection reason by identity. For the stream variants it checks only that the render rejected. That limit comes from the file's own `promisifyStream` helper (lines 34-47), which rejects with the partial output, and a code comment explains it. No existing test is skipped or weakened, no suppression comment is added, and no exported type changes. Nothing suggests an e2e, dts or tree-shaking failure."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The behavioral change is narrow. Errors from async setup are no longer swallowed, and serverPrefetch errors are still swallowed as before. Beyond that, the diff also restructures `renderComponentVNode` in `render.ts`. It removes the `hasAsyncSetup`/`prefetches` locals, extracts a new `runServerPrefetch` helper with a doc block, and turns the old `else { try \u2026 }` branch into an early-return form. The sync `try/catch` branch now has different structure but identical behavior. The contributing guide asks PRs to avoid unnecessary refactors. A smaller diff would do the same job: move the `.catch(NOOP)` from the outer chain onto the `Promise.all(prefetches\u2026)` call inside the existing `.then`. A reviewer would likely ask in passing to shrink the diff. This is not a blocker."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is in the right place. At start, `runtime-core`'s `setupStatefulComponent` (component.ts:897-910) returns the SSR setup promise wrapped in `handleError`, which rethrows in dev when no handler captures the error. The swallowing happened in server-renderer's `render.ts` `.catch(NOOP)`, whose comment shows it was meant for prefetch hook errors. The patch narrows that catch to prefetch hooks. It reuses the existing `NOOP`, `isPromise` and `instance.sp` handling. It adds no flags or mode checks, changes no shared runtime-core behavior, and adds negligible runtime cost."
+    }
+  }
+}

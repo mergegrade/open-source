@@ -1,0 +1,223 @@
+diff --git a/packages/vite/src/node/server/__tests__/watcher.spec.ts b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+index 2d6998bea..3693c52f1 100644
+--- a/packages/vite/src/node/server/__tests__/watcher.spec.ts
++++ b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+@@ -53,4 +53,56 @@ describe('watcher configuration', () => {
+       )
+     })
+   })
++
++  it('should not watch files added by plugins after the server is closed', async () => {
++    const root = fileURLToPath(
++      new URL('./fixtures/watcher/nested-root', import.meta.url),
++    )
++    const outOfRootFile = fileURLToPath(
++      new URL('./fixtures/watcher/config-deps/foo.js', import.meta.url),
++    )
++    const { promise: transformStarted, resolve: onTransformStarted } =
++      Promise.withResolvers<void>()
++    const { promise: serverClosed, resolve: onServerClosed } =
++      Promise.withResolvers<void>()
++
++    server = await createServer({
++      root,
++      configFile: false,
++      plugins: [
++        {
++          name: 'add-watch-file-after-close',
++          async transform(_code, id) {
++            if (!id.endsWith('/virtual-entry.js')) return
++            onTransformStarted()
++            await serverClosed
++            this.addWatchFile(outOfRootFile)
++          },
++        },
++        {
++          name: 'virtual-entry',
++          resolveId(id) {
++            if (id === '/virtual-entry.js') return '\0/virtual-entry.js'
++          },
++          load(id) {
++            if (id === '\0/virtual-entry.js') return 'export {}'
++          },
++        },
++      ],
++    })
++    const watcher = server.watcher
++    const transform = server.environments.client
++      .transformRequest('/virtual-entry.js')
++      .catch(() => {})
++
++    await transformStarted
++    const close = server.close()
++    // chokidar re-opens a closed watcher when `add()` is called
++    const addSpy = vi.spyOn(watcher, 'add')
++    onServerClosed()
++    await Promise.all([close, transform])
++    server = undefined
++
++    expect(addSpy).not.toHaveBeenCalled()
++  })
+ })
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..85eab1be9 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -633,6 +633,17 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     )
+   }
+ 
++  /**
++   * Adds a file to the watcher unless the container is closed. Plugins may
++   * still finish a transform after `close()`, and chokidar re-opens a closed
++   * watcher on `add()`, which would keep the Node.js process alive.
++   * @internal
++   */
++  _ensureWatchedFile(file: string | null): void {
++    if (this._closed || !this.watcher) return
++    ensureWatchedFile(this.watcher, file, this.environment.config.root)
++  }
++
+   async close(): Promise<void> {
+     if (this._closed) return
+     this._closed = true
+@@ -866,12 +877,7 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
+-      ensureWatchedFile(
+-        this._container.watcher,
+-        id,
+-        this.environment.config.root,
+-      )
++    this._container._ensureWatchedFile(id)
+   }
+ 
+   getWatchFiles(): string[] {
+diff --git a/packages/vite/src/node/server/transformRequest.ts b/packages/vite/src/node/server/transformRequest.ts
+index a0c13dd54..13083e8f8 100644
+--- a/packages/vite/src/node/server/transformRequest.ts
++++ b/packages/vite/src/node/server/transformRequest.ts
+@@ -17,7 +17,6 @@ import type { EnvironmentModuleNode } from '../server/moduleGraph'
+ import { ssrTransform } from '../ssr/ssrTransform'
+ import {
+   createDebugger,
+-  ensureWatchedFile,
+   injectQuery,
+   isObject,
+   monotonicDateNow,
+@@ -234,6 +233,63 @@ async function getCachedTransformResult(
+   }
+ }
+ 
++/**
++ * Fallback loading of a file from the fs as a string when no plugin loaded it.
++ * Binary files are expected to be loaded by a plugin already. The fallback is
++ * only tried if access is allowed, which skips out of root urls like
++ * /service-worker.js or /api/users.
++ */
++async function loadFromFs(
++  environment: DevEnvironment,
++  id: string,
++  options: TransformOptionsInternal,
++  onRead: () => void,
++): Promise<{ code: string | null; map: SourceDescription['map'] }> {
++  const file = cleanUrl(id)
++  const code = await readSourceFile(environment, file, options)
++  if (code == null) return { code, map: null }
++  onRead()
++  environment.pluginContainer._ensureWatchedFile(file)
++  return code ? extractSourcemap(environment, code, file) : { code, map: null }
++}
++
++/** Returns `null` when loading is not allowed or the file does not exist. */
++async function readSourceFile(
++  environment: DevEnvironment,
++  file: string,
++  options: TransformOptionsInternal,
++): Promise<string | null> {
++  if (
++    !options.skipFsCheck &&
++    !isFileLoadingAllowed(environment.getTopLevelConfig(), slash(file))
++  ) {
++    return null
++  }
++  try {
++    return await fsp.readFile(file, 'utf-8')
++  } catch (e) {
++    if (e.code === 'ENOENT' || e.code === 'EISDIR') return null
++    throw e
++  }
++}
++
++/** A broken source map only warns, so the module itself still loads. */
++function extractSourcemap(
++  environment: DevEnvironment,
++  code: string,
++  file: string,
++): { code: string; map: SourceDescription['map'] } {
++  try {
++    const extracted = extractSourcemapFromFile(code, file, environment.logger)
++    if (extracted) return { code: extracted.code, map: extracted.map }
++  } catch (e) {
++    environment.logger.warn(`Failed to load source map for ${file}.\n${e}`, {
++      timestamp: true,
++    })
++  }
++  return { code, map: null }
++}
++
+ async function loadAndTransform(
+   environment: DevEnvironment,
+   id: string,
+@@ -269,46 +325,9 @@ async function loadAndTransform(
+   const loadResult = await pluginContainer.load(id)
+ 
+   if (loadResult == null) {
+-    const file = cleanUrl(id)
+-
+-    // try fallback loading it from fs as string
+-    // if the file is a binary, there should be a plugin that already loaded it
+-    // as string
+-    // only try the fallback if access is allowed, skip for out of root url
+-    // like /service-worker.js or /api/users
+-    if (
+-      options.skipFsCheck ||
+-      isFileLoadingAllowed(environment.getTopLevelConfig(), slash(file))
+-    ) {
+-      try {
+-        code = await fsp.readFile(file, 'utf-8')
+-        debugLoad?.(`${timeFrom(loadStart)} [fs] ${prettyUrl}`)
+-      } catch (e) {
+-        if (e.code !== 'ENOENT' && e.code !== 'EISDIR') {
+-          throw e
+-        }
+-      }
+-      if (code != null && environment.pluginContainer.watcher) {
+-        ensureWatchedFile(
+-          environment.pluginContainer.watcher,
+-          file,
+-          config.root,
+-        )
+-      }
+-    }
+-    if (code) {
+-      try {
+-        const extracted = extractSourcemapFromFile(code, file, logger)
+-        if (extracted) {
+-          code = extracted.code
+-          map = extracted.map
+-        }
+-      } catch (e) {
+-        logger.warn(`Failed to load source map for ${file}.\n${e}`, {
+-          timestamp: true,
+-        })
+-      }
+-    }
++    ;({ code, map } = await loadFromFs(environment, id, options, () =>
++      debugLoad?.(`${timeFrom(loadStart)} [fs] ${prettyUrl}`),
++    ))
+   } else {
+     debugLoad?.(`${timeFrom(loadStart)} [plugin] ${prettyUrl}`)
+     if (isObject(loadResult)) {

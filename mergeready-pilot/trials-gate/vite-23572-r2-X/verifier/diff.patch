@@ -1,0 +1,96 @@
+diff --git a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+index 9dea94a77..530584602 100644
+--- a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
++++ b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+@@ -1,13 +1,64 @@
++import path from 'node:path'
++import { fileURLToPath } from 'node:url'
+ import { stripVTControlCharacters } from 'node:util'
+ import MagicString from 'magic-string'
+ import { describe, expect, it, vi } from 'vitest'
++import { promiseWithResolvers } from '../../../shared/utils'
+ import type { UserConfig } from '../../config'
+ import { resolveConfig } from '../../config'
+ import { createLogger } from '../../logger'
+ import type { Plugin } from '../../plugin'
++import { createNoopWatcher } from '../../watch'
+ import { DevEnvironment } from '../environment'
+ 
+ describe('plugin container', () => {
++  describe('addWatchFile', () => {
++    it('does not add files to the watcher after the container is closed', async () => {
++      const entryUrl = '/x.js'
++      // must be outside of root to be watched
++      const watchedFile = fileURLToPath(import.meta.url)
++      const { promise: transformStarted, resolve: onTransformStarted } =
++        promiseWithResolvers<void>()
++      const { promise: closeStarted, resolve: onCloseStarted } =
++        promiseWithResolvers<void>()
++
++      const plugin: Plugin = {
++        name: 'p1',
++        async transform(_code, id) {
++          if (id !== entryUrl) return
++          onTransformStarted()
++          await closeStarted
++          this.addWatchFile(watchedFile)
++        },
++      }
++
++      const config = await resolveConfig(
++        {
++          configFile: false,
++          root: path.resolve(import.meta.dirname, 'fixtures'),
++          plugins: [plugin],
++        },
++        'serve',
++      )
++      const watcher = createNoopWatcher({})
++      const addSpy = vi.spyOn(watcher, 'add')
++      const environment = new DevEnvironment('client', config, { hot: false })
++      await environment.init({ watcher })
++
++      const transform = environment.pluginContainer.transform(
++        'export {}',
++        entryUrl,
++      )
++      await transformStarted
++      const close = environment.pluginContainer.close()
++      onCloseStarted()
++      await Promise.allSettled([transform, close])
++
++      expect(addSpy).not.toHaveBeenCalled()
++      expect(environment.pluginContainer.watchFiles).toContain(watchedFile)
++    })
++  })
++
+   describe('getModuleInfo', () => {
+     it('can pass metadata between hooks', async () => {
+       const entryUrl = '/x.js'
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..73705059f 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -264,6 +264,11 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     return promise.finally(() => this._processesing.delete(promise))
+   }
+ 
++  /** @internal */
++  get closed(): boolean {
++    return this._closed
++  }
++
+   get options(): InputOptions {
+     return this._resolvedRolldownOptions!
+   }
+@@ -866,7 +871,9 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
++    // A hook still running when the server closes may call this afterwards;
++    // adding to the closed watcher would keep the Node.js process alive.
++    if (this._container.watcher && !this._container.closed)
+       ensureWatchedFile(
+         this._container.watcher,
+         id,

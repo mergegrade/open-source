@@ -1,0 +1,142 @@
+diff --git a/pydantic/_internal/_config.py b/pydantic/_internal/_config.py
+index 5fcfe38a..7de09db1 100644
+--- a/pydantic/_internal/_config.py
++++ b/pydantic/_internal/_config.py
+@@ -177,13 +177,11 @@ class ConfigWrapper:
+     if not TYPE_CHECKING:  # pragma: no branch
+ 
+         def __getattr__(self, name: str) -> Any:
+-            try:
+-                return self.config_dict[name]
+-            except KeyError:
+-                try:
+-                    return config_defaults[name]
+-                except KeyError:
+-                    raise AttributeError(f'Config has no attribute {name!r}') from None
++            # Lookup order: declared values, then values derived from them, then global defaults.
++            for source in (self.config_dict, _derived_alias_settings(self.config_dict), config_defaults):
++                if name in source:
++                    return source[name]
++            raise AttributeError(f'Config has no attribute {name!r}')
+ 
+     def core_config(self, title: str | None) -> core_schema.CoreConfig:
+         """Create a pydantic-core config.
+@@ -209,23 +207,12 @@ class ConfigWrapper:
+                 stacklevel=2,
+             )
+ 
+-        if (populate_by_name := config.get('populate_by_name')) is not None:
+-            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.
+-            # Thus, the above warning and this patch can be removed then as well.
+-            if config.get('validate_by_name') is None:
+-                config['validate_by_alias'] = True
+-                config['validate_by_name'] = populate_by_name
+-
+-        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False
+-        # and validate_by_name is not explicitly set.
+-        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:
+-            config['validate_by_name'] = True
+-
+-        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):
+-            raise PydanticUserError(
+-                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',
+-                code='validate-by-alias-and-name-false',
+-            )
++        # Derived alias settings are merged into a local copy only: storing them in `config_dict`
++        # would leak them into `model_config` (and user-owned mappings), where subclasses would
++        # inherit them as if they had been declared.
++        config = config.copy()
++        config.update(_derived_alias_settings(config))
++        _check_alias_settings(config)
+ 
+         core_config_values: dict[str, Any] = {}
+         for k, v in config.items():
+@@ -242,6 +229,45 @@ class ConfigWrapper:
+         return f'ConfigWrapper({c})'
+ 
+ 
++def _derived_alias_settings(config: ConfigDict) -> ConfigDict:
++    """Compute the alias settings implied by, but not explicitly set in, `config`.
++
++    The result is never written back to `config`, so that only declared values are inherited.
++
++    Args:
++        config: The declared configuration.
++
++    Returns:
++        The `validate_by_alias`/`validate_by_name` values to apply on top of `config`.
++    """
++    if config.get('validate_by_name') is not None:
++        return ConfigDict()
++    populate_by_name = config.get('populate_by_name')
++    if populate_by_name is not None:
++        # Backwards compatibility: `populate_by_name` will be deprecated in v3.0 and likely removed in v4.0.
++        return ConfigDict(validate_by_alias=True, validate_by_name=populate_by_name)
++    if config.get('validate_by_alias') is False:
++        # Validating by name is the only remaining option when aliases are disabled.
++        return ConfigDict(validate_by_name=True)
++    return ConfigDict()
++
++
++def _check_alias_settings(config: ConfigDict) -> None:
++    """Ensure fields can be validated by alias, by name, or both.
++
++    Args:
++        config: The configuration, including derived alias settings.
++
++    Raises:
++        PydanticUserError: If both `validate_by_alias` and `validate_by_name` are disabled.
++    """
++    if not config.get('validate_by_alias', True) and not config.get('validate_by_name', False):
++        raise PydanticUserError(
++            'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',
++            code='validate-by-alias-and-name-false',
++        )
++
++
+ class ConfigWrapperStack:
+     """A stack of `ConfigWrapper` instances."""
+ 
+diff --git a/tests/test_config.py b/tests/test_config.py
+index 9da5aa41..fa0de18c 100644
+--- a/tests/test_config.py
++++ b/tests/test_config.py
+@@ -999,5 +999,37 @@ def test_user_error_on_alias_settings() -> None:
+ def test_dynamic_default() -> None:
+     class Model(BaseModel):
+         model_config = ConfigDict(validate_by_alias=False)
++        a: int = Field(alias='A')
++
++    assert Model.model_config == {'validate_by_alias': False}
++    # The derived `validate_by_name=True` is applied without being stored on `model_config`:
++    assert Model(a=1).a == 1
++
++
++def test_derived_alias_settings_not_inherited() -> None:
++    class Parent(BaseModel):
++        model_config = ConfigDict(populate_by_name=True)
++        p: int = 0
++
++    class Child(Parent):
++        model_config = ConfigDict(populate_by_name=False)
++        x: int = Field(alias='X')
++
++    assert Parent.model_config == {'populate_by_name': True}
++    assert Child.model_config == {'populate_by_name': False}
++    assert Parent(p=1).p == 1
++    with pytest.raises(ValidationError):
++        Child(x=1)
++    assert Child(X=1).x == 1
++
++
++def test_derived_alias_settings_do_not_mutate_user_config() -> None:
++    config = ConfigDict(populate_by_name=True)
++    assert TypeAdapter(int, config=config).validate_python(1) == 1
++
++    @validate_call(config=config)
++    def f(x: int) -> int:
++        return x
+ 
+-    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}
++    assert f(1) == 1
++    assert config == {'populate_by_name': True}

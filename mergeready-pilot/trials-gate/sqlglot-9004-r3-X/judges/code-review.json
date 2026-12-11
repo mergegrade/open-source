@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:32:40+00:00",
+  "rubric_sha256": "195b7bd67f62e82d39b775042dcc3a2682e70857ae002e891b5b97f516a99756",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 13596,
+    "cache_read_input_tokens": 43239,
+    "output_tokens": 2733
+  },
+  "cost_usd": 0.172108,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 0,
+  "feedback": "Reviewers would ask for rework before approving, so the score is 0.0, set by codebase-fit. Tests and CI (1.0): good tests were added to tests/test_tokens.py and tests/test_transpile.py, and nothing breaks on Python 3.9. Scope (1.0): the change stays focused on comments inside multi-word keywords. Codebase fit (0.0): the fix sits in the right place, but it duplicates `_scan_comment`'s boundary, line-ending and nested-comment logic in about 70 lines of new helpers, and it adds a comment lookup inside the mypyc-compiled per-character keyword loop.\n\n**tests-and-ci** (1): The diff adds regression tests in the files the repo already uses for this: `test_comments_inside_space_keywords` in tests/test_tokens.py covers block, line, nested and multiple comments, a non-keyword fallback and the hint exclusion, and new `validate` cases in `test_comments` in tests/test_transpile.py cover GROUP/ORDER/PARTITION BY end to end. No existing test is weakened. tokenizer_core.py starts with `from __future__ import annotations`, so the `tuple[int, str]` annotations are safe on Python 3.9, and the `list[str]` annotation on a local variable is never evaluated at runtime.\n\n**scope** (1): The change only affects inputs where a comment sits between the words of a multi-word keyword. The keyword comments are added to `self._comments` only when the multi-word keyword actually matches. Hints are excluded, and dialect flags (nested comments, the dash-comment boundary rule, newline-only termination) are respected. No public API, defaults or other token streams change, and the change adds no extra options.\n\n**codebase-fit** (0): The fix is in the right component (`_scan_keywords` in tokenizer_core.py), but it adds about 70 lines in three new helpers, `_comment_at`, `_line_comment_starts_at`, `_line_comment_end` and `_block_comment_at`. These re-implement logic that start's `_scan_comment` (tokenizer_core.py:888-942) already has: the `dash_comment_requires_boundary` check is copied almost word for word from lines 892-899, and so are the carriage-return termination (933-941) and the nested block-comment counting (909-931). A reviewer would ask to refactor `_scan_comment` so comment measurement is shared rather than keeping two parallel copies that could drift apart. The new code also runs inside the per-character loop of `_scan_keywords`, which is mypyc-compiled and performance-critical according to AGENTS.md. Under `if prev_space or \" \" in trie`, it calls `_comment_at` for each such character, and that loops over every comment delimiter with `startswith`. That is extra hot-path work that only matters next to a comment. Rework is needed: reuse or factor out the existing comment scanner and keep the per-character cost minimal.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The diff adds regression tests in the files the repo already uses for this: `test_comments_inside_space_keywords` in tests/test_tokens.py covers block, line, nested and multiple comments, a non-keyword fallback and the hint exclusion, and new `validate` cases in `test_comments` in tests/test_transpile.py cover GROUP/ORDER/PARTITION BY end to end. No existing test is weakened. tokenizer_core.py starts with `from __future__ import annotations`, so the `tuple[int, str]` annotations are safe on Python 3.9, and the `list[str]` annotation on a local variable is never evaluated at runtime."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change only affects inputs where a comment sits between the words of a multi-word keyword. The keyword comments are added to `self._comments` only when the multi-word keyword actually matches. Hints are excluded, and dialect flags (nested comments, the dash-comment boundary rule, newline-only termination) are respected. No public API, defaults or other token streams change, and the change adds no extra options."
+    },
+    "codebase-fit": {
+      "score": 0,
+      "feedback": "The fix is in the right component (`_scan_keywords` in tokenizer_core.py), but it adds about 70 lines in three new helpers, `_comment_at`, `_line_comment_starts_at`, `_line_comment_end` and `_block_comment_at`. These re-implement logic that start's `_scan_comment` (tokenizer_core.py:888-942) already has: the `dash_comment_requires_boundary` check is copied almost word for word from lines 892-899, and so are the carriage-return termination (933-941) and the nested block-comment counting (909-931). A reviewer would ask to refactor `_scan_comment` so comment measurement is shared rather than keeping two parallel copies that could drift apart. The new code also runs inside the per-character loop of `_scan_keywords`, which is mypyc-compiled and performance-critical according to AGENTS.md. Under `if prev_space or \" \" in trie`, it calls `_comment_at` for each such character, and that loops over every comment delimiter with `startswith`. That is extra hot-path work that only matters next to a comment. Rework is needed: reuse or factor out the existing comment scanner and keep the per-character cost minimal."
+    }
+  }
+}

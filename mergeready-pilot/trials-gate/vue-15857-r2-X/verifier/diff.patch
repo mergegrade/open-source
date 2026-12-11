@@ -1,0 +1,122 @@
+diff --git a/packages/server-renderer/__tests__/render.spec.ts b/packages/server-renderer/__tests__/render.spec.ts
+index 256d027ff..0e4351a2e 100644
+--- a/packages/server-renderer/__tests__/render.spec.ts
++++ b/packages/server-renderer/__tests__/render.spec.ts
+@@ -1272,6 +1272,50 @@ function testRender(type: string, render: typeof renderToString) {
+       ).toHaveBeenWarned()
+     })
+ 
++    test('unhandled async setup error rejects the render', async () => {
++      const app = createApp({
++        async setup() {
++          throw new Error('async setup error')
++        },
++        render() {
++          return h('div', 'should not render')
++        },
++      })
++
++      await expect(render(app)).rejects.toThrow('async setup error')
++      expect(
++        'Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
++    test('unhandled async setup error in child rejects the render', async () => {
++      const Child = {
++        async setup() {
++          await nextTick()
++          throw new Error('async child setup error')
++        },
++        render() {
++          return h('span')
++        },
++      }
++      const app = createApp({
++        render() {
++          return h('div', h(Child))
++        },
++      })
++
++      const result = render(app)
++      // stream helpers reject with the partially rendered output
++      if (type === 'renderToString') {
++        await expect(result).rejects.toThrow('async child setup error')
++      } else {
++        await expect(result).rejects.toBe('<div>')
++      }
++      expect(
++        'Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
+     test('computed reactivity during SSR with onServerPrefetch', async () => {
+       const store = {
+         // initial state could be hydrated
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index cb45c8816..45c7475e4 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -104,31 +104,38 @@ export function renderComponentVNode(
+   if (__DEV__) pushWarningContext(vnode)
+   const res = setupComponent(instance, true /* isSSR */)
+   if (__DEV__) popWarningContext()
+-  const hasAsyncSetup = isPromise(res)
+-  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */
+-  if (hasAsyncSetup || prefetches) {
+-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)
+-      .then(() => {
+-        // instance.sp may be null until an async setup resolves, so evaluate it here
+-        if (hasAsyncSetup) prefetches = instance.sp
+-        if (prefetches) {
+-          return Promise.all(
+-            prefetches.map(prefetch => prefetch.call(instance.proxy)),
+-          )
+-        }
+-      })
+-      // Note: error display is already done by the wrapped lifecycle hook function.
+-      .catch(NOOP)
+-    return p.then(() => renderComponentSubTree(instance, slotScopeId))
+-  } else {
+-    try {
+-      return renderComponentSubTree(instance, slotScopeId)
+-    } catch (err) {
+-      // let the SSR buffer propagate the error so parent render functions
+-      // don't handle the same error again
+-      return Promise.reject(err)
+-    }
++  if (isPromise(res) || instance.sp) {
++    return waitForSetupAndPrefetch(instance, res).then(() =>
++      renderComponentSubTree(instance, slotScopeId),
++    )
+   }
++  try {
++    return renderComponentSubTree(instance, slotScopeId)
++  } catch (err) {
++    // let the SSR buffer propagate the error so parent render functions
++    // don't handle the same error again
++    return Promise.reject(err)
++  }
++}
++
++/**
++ * Waits for an async setup() and then runs serverPrefetch hooks.
++ * Async setup errors have already gone through handleError(), so a rejection
++ * here means nothing handled the error and it must reach the render caller.
++ * Prefetch errors are swallowed because the wrapped lifecycle hook has already
++ * reported them.
++ */
++async function waitForSetupAndPrefetch(
++  instance: ComponentInternalInstance,
++  setupResult: unknown,
++): Promise<void> {
++  await setupResult
++  // instance.sp may only be registered once an async setup resolves
++  const prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */
++  if (!prefetches) return
++  await Promise.all(
++    prefetches.map(prefetch => prefetch.call(instance.proxy)),
++  ).catch(NOOP)
+ }
+ 
+ function renderComponentSubTree(

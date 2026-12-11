@@ -1,0 +1,134 @@
+diff --git a/starlette/datastructures.py b/starlette/datastructures.py
+index 662370b..f7be3d5 100644
+--- a/starlette/datastructures.py
++++ b/starlette/datastructures.py
+@@ -23,6 +23,37 @@ _KeyType = TypeVar("_KeyType")
+ _CovariantValueType = TypeVar("_CovariantValueType", covariant=True)
+ 
+ 
++def _netloc_from_scope(scope: Scope, scheme: str, server: tuple[str, int] | None) -> str | None:
++    """
++    Return the authority for a request scope, or `None` when the scope has no origin.
++
++    A valid `Host` header wins; otherwise the ASGI `server` tuple is used, omitting the
++    port when it is the scheme's default.
++    """
++    host_header = next((value.decode("latin-1") for key, value in scope["headers"] if key == b"host"), None)
++    parsed_host = parse_host_header(host_header)
++    if parsed_host is not None and parsed_host.is_valid_port:
++        return parsed_host.authority
++    if server is None:
++        return None
++    host, port = server
++    if ":" in host and not host.startswith("["):
++        host = f"[{host}]"
++    default_port = {"http": 80, "https": 443, "ws": 80, "wss": 443}[scheme]
++    return host if port == default_port else f"{host}:{port}"
++
++
++def _origin_relative_path(path: str) -> str:
++    """
++    Return `path` in a form that can only be parsed as a path relative to the current origin.
++
++    Without a netloc the URL string starts with the path itself, so a path such as
++    `//evil.example/x` would be read as a scheme-relative URL, and `http://evil.example`
++    as an absolute one. Forcing exactly one leading slash keeps it on the same origin.
++    """
++    return "/" + path.lstrip("/")
++
++
+ class URL:
+     def __init__(
+         self,
+@@ -38,28 +69,12 @@ class URL:
+             path = scope["path"]
+             query_string = scope.get("query_string", b"")
+ 
+-            host_header = None
+-            for key, value in scope["headers"]:
+-                if key == b"host":
+-                    host_header = value.decode("latin-1")
+-                    break
+-
+-            parsed_host = parse_host_header(host_header)
+-            if parsed_host is not None and parsed_host.is_valid_port:
+-                netloc = parsed_host.authority
+-            elif server is not None:
+-                host, port = server
+-                if ":" in host and not host.startswith("["):
+-                    host = f"[{host}]"
+-                default_port = {"http": 80, "https": 443, "ws": 80, "wss": 443}[scheme]
+-                netloc = host if port == default_port else f"{host}:{port}"
+-            else:
+-                netloc = None
+-
++            netloc = _netloc_from_scope(scope, scheme, server)
+             query = query_string.decode()
+             if netloc is not None:
+                 url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment="").geturl()
+             else:
++                path = _origin_relative_path(path)
+                 url = f"{path}?{query}" if query else path
+         elif components:
+             assert not url, 'Cannot set both "url" and "**components".'
+diff --git a/tests/test_datastructures.py b/tests/test_datastructures.py
+index 7d12aee..5e1cc1f 100644
+--- a/tests/test_datastructures.py
++++ b/tests/test_datastructures.py
+@@ -282,6 +282,25 @@ def test_url_from_scope_with_authority_in_path(path: str, expected_path: str, wi
+     assert u.query == "a=b"
+ 
+ 
++@pytest.mark.parametrize(
++    "path, expected_path",
++    [
++        pytest.param("/path", "/path", id="plain"),
++        pytest.param("//evil.example/x", "/evil.example/x", id="scheme-relative"),
++        pytest.param("///evil.example/x", "/evil.example/x", id="triple-slash"),
++        pytest.param("http://evil.example/x", "/http://evil.example/x", id="absolute"),
++        pytest.param("@evil.example", "/@evil.example", id="at-sign"),
++    ],
++)
++def test_url_from_scope_without_origin_keeps_path_relative(path: str, expected_path: str) -> None:
++    """Without a Host header or server, the path must not be parsed as an authority."""
++    u = URL(scope={"scheme": "http", "server": None, "path": path, "query_string": b"a=1", "headers": []})
++    assert u.scheme == ""
++    assert u.netloc == ""
++    assert u.path == expected_path
++    assert u == f"{expected_path}?a=1"
++
++
+ def test_headers() -> None:
+     h = Headers(raw=[(b"a", b"123"), (b"a", b"456"), (b"b", b"789")])
+     assert "a" in h
+diff --git a/tests/test_requests.py b/tests/test_requests.py
+index e672495..0dd0890 100644
+--- a/tests/test_requests.py
++++ b/tests/test_requests.py
+@@ -10,7 +10,7 @@ import pytest
+ 
+ from starlette.datastructures import URL, Address, State
+ from starlette.requests import ClientDisconnect, Request
+-from starlette.responses import JSONResponse, PlainTextResponse, Response
++from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+ from starlette.types import Message, Receive, Scope, Send
+ from tests.types import TestClientFactory
+ 
+@@ -711,3 +711,17 @@ def test_request_url_starlette_context(test_client_factory: TestClientFactory) -
+     client = test_client_factory(app)
+     client.get("/home")
+     assert url_for == URL("http://testserver/home")
++
++
++def test_request_url_without_origin_redirects_same_origin() -> None:
++    scope: Scope = {
++        "type": "http",
++        "scheme": "http",
++        "path": "//evil.example/x",
++        "query_string": b"a=1",
++        "headers": [],
++        "server": None,
++    }
++    url = Request(scope).url
++    assert url.netloc == ""
++    assert RedirectResponse(url).headers["location"] == "/evil.example/x?a=1"

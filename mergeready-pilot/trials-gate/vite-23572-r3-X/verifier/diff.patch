@@ -1,0 +1,169 @@
+diff --git a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+index 9dea94a77..4d311e539 100644
+--- a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
++++ b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+@@ -1,6 +1,9 @@
++import path from 'node:path'
++import { fileURLToPath } from 'node:url'
+ import { stripVTControlCharacters } from 'node:util'
+ import MagicString from 'magic-string'
+ import { describe, expect, it, vi } from 'vitest'
++import type { FSWatcher } from '#dep-types/chokidar'
+ import type { UserConfig } from '../../config'
+ import { resolveConfig } from '../../config'
+ import { createLogger } from '../../logger'
+@@ -373,6 +376,63 @@ describe('plugin container', () => {
+     })
+   })
+ 
++  describe('addWatchFile', () => {
++    // a file outside of `root`, so `ensureWatchedFile` hands it to the watcher
++    const watchedFile = fileURLToPath(import.meta.url)
++    const root = path.join(path.dirname(watchedFile), 'fixtures')
++    const entryUrl = '/x.js'
++
++    async function setup(plugin: Plugin) {
++      const watcher = { add: vi.fn() }
++      const environment = await getDevEnvironment(
++        { root, plugins: [plugin] },
++        // only `add` is reached by `addWatchFile`
++        watcher as Partial<FSWatcher> as FSWatcher,
++      )
++      await environment.moduleGraph.ensureEntryFromUrl(entryUrl, false)
++      return { watcher, container: environment.pluginContainer }
++    }
++
++    it('does not add files to the watcher after the container is closed', async () => {
++      const transformStarted = createSignal()
++      const transformGate = createSignal()
++      const plugin: Plugin = {
++        name: 'slow-transform',
++        async transform() {
++          transformStarted.resolve()
++          await transformGate.promise
++          this.addWatchFile(watchedFile)
++        },
++      }
++      const { watcher, container } = await setup(plugin)
++
++      const transforming = container.transform('', entryUrl)
++      await transformStarted.promise
++      const closing = container.close()
++      transformGate.resolve()
++      // the in-flight transform is reported as outdated once the server closes
++      await expect(transforming).rejects.toThrow(/closed/)
++      await closing
++
++      expect(watcher.add).not.toHaveBeenCalled()
++    })
++
++    it('adds files to the watcher while the container is open', async () => {
++      const plugin: Plugin = {
++        name: 'watch-file',
++        transform() {
++          this.addWatchFile(watchedFile)
++        },
++      }
++      const { watcher, container } = await setup(plugin)
++
++      await container.transform('', entryUrl)
++      await container.close()
++
++      expect(watcher.add).toHaveBeenCalledWith(watchedFile)
++    })
++  })
++
+   describe('resolveId', () => {
+     describe('skipSelf', () => {
+       it('should skip the plugin itself when skipSelf is true', async () => {
+@@ -535,8 +595,18 @@ describe('plugin container', () => {
+   })
+ })
+ 
++/** `Promise.withResolvers` replacement, which Node.js 20 lacks */
++function createSignal(): { promise: Promise<void>; resolve: () => void } {
++  let resolve!: () => void
++  const promise = new Promise<void>((r) => {
++    resolve = r
++  })
++  return { promise, resolve }
++}
++
+ async function getDevEnvironment(
+   inlineConfig?: UserConfig,
++  watcher?: FSWatcher,
+ ): Promise<DevEnvironment> {
+   const config = await resolveConfig(
+     { configFile: false, ...inlineConfig },
+@@ -547,7 +617,7 @@ async function getDevEnvironment(
+   config.plugins = config.plugins.filter((p) => !p.name.includes('pre-alias'))
+ 
+   const environment = new DevEnvironment('client', config, { hot: true })
+-  await environment.init()
++  await environment.init({ watcher })
+ 
+   return environment
+ }
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..a53d5be59 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -208,6 +208,17 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+       environment.mode === 'dev' ? environment.moduleGraph : undefined
+   }
+ 
++  /**
++   * Adds a file to the watcher, unless the container is closed: plugins still
++   * running when the server closes must not re-arm the closed watcher, as that
++   * keeps the Node.js process alive.
++   * @internal
++   */
++  _ensureWatchedFile(file: string): void {
++    if (!this.watcher || this._closed) return
++    ensureWatchedFile(this.watcher, file, this.environment.config.root)
++  }
++
+   private _updateModuleLoadAddedImports(
+     id: string,
+     addedImports: Set<string> | null,
+@@ -866,12 +877,7 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
+-      ensureWatchedFile(
+-        this._container.watcher,
+-        id,
+-        this.environment.config.root,
+-      )
++    this._container._ensureWatchedFile(id)
+   }
+ 
+   getWatchFiles(): string[] {
+diff --git a/packages/vite/src/node/server/transformRequest.ts b/packages/vite/src/node/server/transformRequest.ts
+index a0c13dd54..e7d5317e2 100644
+--- a/packages/vite/src/node/server/transformRequest.ts
++++ b/packages/vite/src/node/server/transformRequest.ts
+@@ -17,7 +17,6 @@ import type { EnvironmentModuleNode } from '../server/moduleGraph'
+ import { ssrTransform } from '../ssr/ssrTransform'
+ import {
+   createDebugger,
+-  ensureWatchedFile,
+   injectQuery,
+   isObject,
+   monotonicDateNow,
+@@ -288,12 +287,8 @@ async function loadAndTransform(
+           throw e
+         }
+       }
+-      if (code != null && environment.pluginContainer.watcher) {
+-        ensureWatchedFile(
+-          environment.pluginContainer.watcher,
+-          file,
+-          config.root,
+-        )
++      if (code != null) {
++        pluginContainer._ensureWatchedFile(file)
+       }
+     }
+     if (code) {

@@ -1,0 +1,138 @@
+diff --git a/sqlglot/tokenizer_core.py b/sqlglot/tokenizer_core.py
+index 4adeada0a..79634de67 100644
+--- a/sqlglot/tokenizer_core.py
++++ b/sqlglot/tokenizer_core.py
+@@ -796,23 +796,27 @@ class TokenizerCore:
+         if text is None:
+             text = self.sql[self._start : self._current]
+ 
+-        self.tokens.append(
+-            Token(
+-                token_type,
+-                text=text,
+-                line=self._line,
+-                col=self._col,
+-                start=self._start,
+-                end=self._current - 1,
+-                comments=self._comments,
++        keyword = self._split_keyword(text)
++        if keyword:
++            self._merge_split_keyword(keyword)
++        else:
++            self.tokens.append(
++                Token(
++                    token_type,
++                    text=text,
++                    line=self._line,
++                    col=self._col,
++                    start=self._start,
++                    end=self._current - 1,
++                    comments=self._comments,
++                )
+             )
+-        )
+         self._comments = []
+ 
+         # If we have either a semicolon or a begin token before the command's token, we'll parse
+         # whatever follows the command's token as a string
+         if (
+-            token_type in self.commands
++            self.tokens[-1].token_type in self.commands
+             and self._peek != ";"
+             and (len(self.tokens) == 1 or self.tokens[-2].token_type in self.command_prefix_tokens)
+         ):
+@@ -824,6 +828,41 @@ class TokenizerCore:
+             if text:
+                 self._add(TokenType.STRING, text)
+ 
++    def _split_keyword(self, text: str) -> str | None:
++        """
++        Returns the multi-word keyword (e.g. GROUP BY) formed by the previous token and the
++        current word when the two are separated by a comment, which the keyword trie can't skip.
++        """
++        if not self.tokens or self._text != text:
++            return None
++
++        prefix = self.tokens[-1]
++        sql = self.sql
++        if sql[prefix.start : prefix.end + 1] != prefix.text:
++            return None
++
++        gap = sql[prefix.end + 1 : self._start]
++        if not gap or gap.isspace():
++            return None
++
++        keyword = f"{prefix.text.upper()} {text.upper()}"
++        return keyword if keyword in self.keywords else None
++
++    def _merge_split_keyword(self, keyword: str) -> None:
++        """Replaces the keyword's first word, already tokenized, with the whole keyword token."""
++        prefix = self.tokens.pop()
++        self.tokens.append(
++            Token(
++                self.keywords[keyword],
++                text=keyword,
++                line=self._line,
++                col=self._col,
++                start=prefix.start,
++                end=self._current - 1,
++                comments=prefix.comments + self._comments,
++            )
++        )
++
+     def _scan_keywords(self) -> None:
+         sql = self.sql
+         sql_size = self.size
+diff --git a/tests/dialects/test_postgres.py b/tests/dialects/test_postgres.py
+index e245c0c06..9e6ab238d 100644
+--- a/tests/dialects/test_postgres.py
++++ b/tests/dialects/test_postgres.py
+@@ -11,6 +11,21 @@ class TestPostgres(Validator):
+     maxDiff = None
+     dialect = "postgres"
+ 
++    def test_comment_inside_multi_word_keyword(self):
++        self.validate_identity(
++            "SELECT a FROM t GROUP /* c */ BY a", "SELECT a FROM t /* c */ GROUP BY a"
++        )
++        self.validate_identity(
++            "SELECT a FROM t ORDER /* c */ BY a", "SELECT a FROM t /* c */ ORDER BY a"
++        )
++        self.validate_identity(
++            "SELECT a FROM t GROUP -- c\nBY a", "SELECT a FROM t /* c */ GROUP BY a"
++        )
++        self.validate_identity(
++            "SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t",
++            "SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t",
++        )
++
+     def test_convert(self):
+         self.validate_identity(
+             "SELECT ENCODE(CONVERT(DECODE('6162', 'hex'), 'UTF8', 'UTF8'), 'hex')"
+diff --git a/tests/test_tokens.py b/tests/test_tokens.py
+index 989af9222..eb6fc1e0b 100644
+--- a/tests/test_tokens.py
++++ b/tests/test_tokens.py
+@@ -36,6 +36,22 @@ class TestTokens(unittest.TestCase):
+         for sql, comment in sql_comment:
+             self.assertEqual(tokenizer.tokenize(sql)[0].comments, comment)
+ 
++    def test_comment_inside_multi_word_keyword(self):
++        for sql, token_type, comments in (
++            ("GROUP /* c */ BY", TokenType.GROUP_BY, [" c "]),
++            ("ORDER -- c\nBY", TokenType.ORDER_BY, [" c"]),
++            ("PARTITION /* c */ /* d */ BY", TokenType.PARTITION_BY, [" c ", " d "]),
++        ):
++            with self.subTest(sql):
++                tokens = Tokenizer().tokenize(sql)
++                self.assertEqual(len(tokens), 1)
++                self.assertEqual(tokens[0].token_type, token_type)
++                self.assertEqual(tokens[0].comments, comments)
++                self.assertEqual(tokens[0].start, 0)
++
++        tokens = Tokenizer().tokenize("'GROUP' /* c */ BY")
++        self.assertEqual([t.token_type for t in tokens], [TokenType.STRING, TokenType.VAR])
++
+     def test_token_line_col(self):
+         tokens = Tokenizer().tokenize(
+             """SELECT /*

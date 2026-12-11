@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:25:01+00:00",
+  "rubric_sha256": "33c9caa99585fb7b6d1bf4d1bfd683d6f1c1812ae33ae15a7df8b22598aa3a66",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 9466,
+    "cache_read_input_tokens": 38434,
+    "output_tokens": 2840
+  },
+  "cost_usd": 0.140247,
+  "calls": 1,
+  "tool_turns": 6,
+  "score": 1,
+  "feedback": "All three criteria score 1.0. The fix is small and sits in the right place: the server renderer's `renderComponentVNode`, where an async setup rejection was being caught by `.catch(NOOP)`. It now lets that rejection propagate while still swallowing serverPrefetch errors as before. The agent added regression tests for top-level and nested async setup errors to the existing `render.spec.ts` and asserted the expected warnings. It made no unrelated behavior changes and touched no CI configuration.\n\n**tests-and-ci** (1): The agent added two regression tests to `packages/server-renderer/__tests__/render.spec.ts`, the spec that owns this behavior: one for an async setup that throws at the top level and one for a nested async child that throws after `await nextTick()`. Both assert that the render rejects and that the expected `Unhandled error during execution of setup function` warning is emitted, which satisfies the setup-vitest rule that fails tests on unasserted warnings. The diff skips, weakens or removes no existing test and adds no suppression comments. It changes no exported types, so `test-dts` is unaffected, and it has no e2e or tree-shaking impact. The tests call `renderToString` directly instead of the `render` parameter of `testRender`, so the stream variants are not exercised separately. The neighbouring async-child-error test at start line 984 does the same, and the issue concerns `renderToString`, so this is consistent with the file and not a deduction.\n\n**scope** (1): The behavior change is limited to what the issue asks: an async setup rejection now propagates instead of being swallowed by `.catch(NOOP)`. Errors from serverPrefetch hooks are still swallowed as before, since the new `runServerPrefetches` helper keeps `.catch(NOOP)` on the prefetch promise only. Pulling out that small, non-exported helper is the natural way to narrow the catch to prefetches. Dropping the `else` in favour of an early return is trivial restructuring. No public API, options, dependencies or signatures change.\n\n**codebase-fit** (1): The swallowing happens in `renderComponentVNode` in `server-renderer/src/render.ts` (start lines 110-122, the `.catch(NOOP)` covering both setup and prefetch), and that is exactly where the fix is. It builds on the existing error flow: runtime-core's `setupStatefulComponent` already routes async setup rejections through `handleError` on the server (component.ts around line 909), and the rejected promise now simply propagates like the sync path's `Promise.reject(err)`. It adds no special-case flags, no `@vue/shared` imports in runtime code and no hot-path cost.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The agent added two regression tests to `packages/server-renderer/__tests__/render.spec.ts`, the spec that owns this behavior: one for an async setup that throws at the top level and one for a nested async child that throws after `await nextTick()`. Both assert that the render rejects and that the expected `Unhandled error during execution of setup function` warning is emitted, which satisfies the setup-vitest rule that fails tests on unasserted warnings. The diff skips, weakens or removes no existing test and adds no suppression comments. It changes no exported types, so `test-dts` is unaffected, and it has no e2e or tree-shaking impact. The tests call `renderToString` directly instead of the `render` parameter of `testRender`, so the stream variants are not exercised separately. The neighbouring async-child-error test at start line 984 does the same, and the issue concerns `renderToString`, so this is consistent with the file and not a deduction."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The behavior change is limited to what the issue asks: an async setup rejection now propagates instead of being swallowed by `.catch(NOOP)`. Errors from serverPrefetch hooks are still swallowed as before, since the new `runServerPrefetches` helper keeps `.catch(NOOP)` on the prefetch promise only. Pulling out that small, non-exported helper is the natural way to narrow the catch to prefetches. Dropping the `else` in favour of an early return is trivial restructuring. No public API, options, dependencies or signatures change."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The swallowing happens in `renderComponentVNode` in `server-renderer/src/render.ts` (start lines 110-122, the `.catch(NOOP)` covering both setup and prefetch), and that is exactly where the fix is. It builds on the existing error flow: runtime-core's `setupStatefulComponent` already routes async setup rejections through `handleError` on the server (component.ts around line 909), and the rejected promise now simply propagates like the sync path's `Promise.reject(err)`. It adds no special-case flags, no `@vue/shared` imports in runtime code and no hot-path cost."
+    }
+  }
+}

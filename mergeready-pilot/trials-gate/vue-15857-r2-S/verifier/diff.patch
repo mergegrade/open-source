@@ -1,0 +1,312 @@
+diff --git a/packages/server-renderer/__tests__/render.spec.ts b/packages/server-renderer/__tests__/render.spec.ts
+index 256d027ff..9c49c85bb 100644
+--- a/packages/server-renderer/__tests__/render.spec.ts
++++ b/packages/server-renderer/__tests__/render.spec.ts
+@@ -991,6 +991,21 @@ function testRender(type: string, render: typeof renderToString) {
+       expect(fn2).toBeCalledWith('async child error')
+     })
+ 
++    test('unhandled error in async setup should reject', async () => {
++      const app = createApp({
++        name: 'App',
++        async setup() {
++          throw new Error('async setup error')
++        },
++        render: () => h('div', 'should not render'),
++      })
++
++      await expect(renderToString(app)).rejects.toThrow('async setup error')
++      expect(
++        '[Vue warn]: Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
+     // https://github.com/vuejs/core/issues/3322
+     test('effect onInvalidate does not error', async () => {
+       const noop = () => {}
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index cb45c8816..12b0bbe43 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -91,6 +91,21 @@ export function createBuffer() {
+   }
+ }
+ 
++/**
++ * Run the component's serverPrefetch hooks. Failures are deliberately
++ * swallowed: the hooks are wrapped with error handling, which already reports
++ * them, and the component still renders with whatever state it has.
++ */
++function runServerPrefetches(
++  instance: ComponentInternalInstance,
++  prefetches: ComponentInternalInstance['sp'],
++): Promise<unknown> | undefined {
++  if (!prefetches) return
++  return Promise.all(
++    prefetches.map(prefetch => prefetch.call(instance.proxy)),
++  ).catch(NOOP)
++}
++
+ export function renderComponentVNode(
+   vnode: VNode,
+   parentComponent: ComponentInternalInstance | null = null,
+@@ -105,130 +120,152 @@ export function renderComponentVNode(
+   const res = setupComponent(instance, true /* isSSR */)
+   if (__DEV__) popWarningContext()
+   const hasAsyncSetup = isPromise(res)
+-  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */
++  const prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */
+   if (hasAsyncSetup || prefetches) {
+-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)
+-      .then(() => {
+-        // instance.sp may be null until an async setup resolves, so evaluate it here
+-        if (hasAsyncSetup) prefetches = instance.sp
+-        if (prefetches) {
+-          return Promise.all(
+-            prefetches.map(prefetch => prefetch.call(instance.proxy)),
+-          )
+-        }
+-      })
+-      // Note: error display is already done by the wrapped lifecycle hook function.
+-      .catch(NOOP)
++    // async setup errors are not caught here: unhandled ones must reject the
++    // render, handled ones never reject.
++    const p = Promise.resolve(res).then(() =>
++      // instance.sp may be null until an async setup resolves, so evaluate it here
++      runServerPrefetches(instance, hasAsyncSetup ? instance.sp : prefetches),
++    )
+     return p.then(() => renderComponentSubTree(instance, slotScopeId))
+-  } else {
+-    try {
+-      return renderComponentSubTree(instance, slotScopeId)
+-    } catch (err) {
+-      // let the SSR buffer propagate the error so parent render functions
+-      // don't handle the same error again
+-      return Promise.reject(err)
+-    }
++  }
++  try {
++    return renderComponentSubTree(instance, slotScopeId)
++  } catch (err) {
++    // let the SSR buffer propagate the error so parent render functions
++    // don't handle the same error again
++    return Promise.reject(err)
+   }
+ }
+ 
++/**
++ * Resolve the attrs an SSR-optimized render should fall through to its root,
++ * including scope IDs inherited from non-SSR-compiled parents rendering this
++ * component as their root and scope IDs of the enclosing slot.
++ * `instance.attrs` is cloned before scope IDs are added so the instance's own
++ * attrs object is never mutated.
++ */
++function resolveFallthroughAttrs(
++  instance: ComponentInternalInstance,
++  slotScopeId?: string,
++): Record<string, unknown> | undefined {
++  const inherited = instance.inheritAttrs !== false ? instance.attrs : undefined
++  const scopeIds: string[] = []
++  let cur = instance
++  while (true) {
++    if (cur.vnode.scopeId) scopeIds.push(cur.vnode.scopeId)
++    const parent = cur.parent
++    // stop unless the parent renders this component as its root
++    if (!parent || !parent.subTree || parent.subTree !== cur.vnode) break
++    cur = parent
++  }
++  if (slotScopeId) scopeIds.push(...slotScopeId.trim().split(' '))
++  if (!scopeIds.length) return inherited
++
++  const attrs: Record<string, unknown> = { ...inherited }
++  for (const id of scopeIds) attrs[id] = ''
++  return attrs
++}
++
+ function renderComponentSubTree(
+   instance: ComponentInternalInstance,
+   slotScopeId?: string,
+ ): SSRBuffer | Promise<SSRBuffer> {
+   if (__DEV__) pushWarningContext(instance.vnode)
+-  const comp = instance.type as Component
+   const { getBuffer, push } = createBuffer()
+-  if (isFunction(comp)) {
+-    let root = renderComponentRoot(instance)
+-    // #5817 scope ID attrs not falling through if functional component doesn't
+-    // have props
+-    if (!(comp as FunctionalComponent).props) {
+-      for (const key in instance.attrs) {
+-        if (key.startsWith(`data-v-`)) {
+-          ;(root.props || (root.props = {}))[key] = ``
+-        }
+-      }
+-    }
+-    renderVNode(push, (instance.subTree = root), instance, slotScopeId)
+-  } else {
+-    if (
+-      (!instance.render || instance.render === NOOP) &&
+-      !instance.ssrRender &&
+-      !comp.ssrRender &&
+-      isString(comp.template)
+-    ) {
+-      comp.ssrRender = ssrCompile(comp.template, instance)
+-    }
+-
+-    const ssrRender = instance.ssrRender || comp.ssrRender
+-    if (ssrRender) {
+-      // optimized
+-      // resolve fallthrough attrs
+-      let attrs = instance.inheritAttrs !== false ? instance.attrs : undefined
+-      let hasCloned = false
++  renderComponentInto(push, instance, slotScopeId)
++  if (__DEV__) popWarningContext()
++  return getBuffer()
++}
+ 
+-      let cur = instance
+-      while (true) {
+-        const scopeId = cur.vnode.scopeId
+-        if (scopeId) {
+-          if (!hasCloned) {
+-            attrs = { ...attrs }
+-            hasCloned = true
+-          }
+-          attrs![scopeId] = ''
+-        }
+-        const parent = cur.parent
+-        if (parent && parent.subTree && parent.subTree === cur.vnode) {
+-          // parent is a non-SSR compiled component and is rendering this
+-          // component as root. inherit its scopeId if present.
+-          cur = parent
+-        } else {
+-          break
+-        }
+-      }
++/**
++ * Render a component through the best available path: the SSR-optimized
++ * `ssrRender` (compiling a string template on demand), falling back to the
++ * vnode-based `render`, and finally to an empty comment with a warning.
++ */
++function renderComponentInto(
++  push: PushFn,
++  instance: ComponentInternalInstance,
++  slotScopeId?: string,
++): void {
++  const comp = instance.type as Component
++  if (isFunction(comp)) {
++    renderFunctionalComponent(push, instance, slotScopeId)
++    return
++  }
++  const hasRender = !!instance.render && instance.render !== NOOP
++  if (
++    !hasRender &&
++    !instance.ssrRender &&
++    !comp.ssrRender &&
++    isString(comp.template)
++  ) {
++    comp.ssrRender = ssrCompile(comp.template, instance)
++  }
+ 
+-      if (slotScopeId) {
+-        if (!hasCloned) attrs = { ...attrs }
+-        const slotScopeIdList = slotScopeId.trim().split(' ')
+-        for (let i = 0; i < slotScopeIdList.length; i++) {
+-          attrs![slotScopeIdList[i]] = ''
+-        }
+-      }
++  const ssrRender = instance.ssrRender || comp.ssrRender
++  if (ssrRender) {
++    renderWithSSRRender(push, instance, ssrRender, slotScopeId)
++  } else if (hasRender) {
++    renderVNode(
++      push,
++      (instance.subTree = renderComponentRoot(instance)),
++      instance,
++      slotScopeId,
++    )
++  } else {
++    const componentName = comp.name || comp.__file || `<Anonymous>`
++    warn(`Component ${componentName} is missing template or render function.`)
++    push(`<!---->`)
++  }
++}
+ 
+-      // set current rendering instance for asset resolution
+-      const prev = setCurrentRenderingInstance(instance)
+-      try {
+-        ssrRender(
+-          instance.proxy,
+-          push,
+-          instance,
+-          attrs,
+-          // compiler-optimized bindings
+-          instance.props,
+-          instance.setupState,
+-          instance.data,
+-          instance.ctx,
+-        )
+-      } catch (err) {
+-        handleError(err, instance, ErrorCodes.RENDER_FUNCTION)
+-      } finally {
+-        setCurrentRenderingInstance(prev)
++function renderFunctionalComponent(
++  push: PushFn,
++  instance: ComponentInternalInstance,
++  slotScopeId?: string,
++): void {
++  const comp = instance.type as FunctionalComponent
++  const root = renderComponentRoot(instance)
++  // #5817 scope ID attrs not falling through if functional component doesn't
++  // have props
++  if (!comp.props) {
++    for (const key in instance.attrs) {
++      if (key.startsWith(`data-v-`)) {
++        ;(root.props || (root.props = {}))[key] = ``
+       }
+-    } else if (instance.render && instance.render !== NOOP) {
+-      renderVNode(
+-        push,
+-        (instance.subTree = renderComponentRoot(instance)),
+-        instance,
+-        slotScopeId,
+-      )
+-    } else {
+-      const componentName = comp.name || comp.__file || `<Anonymous>`
+-      warn(`Component ${componentName} is missing template or render function.`)
+-      push(`<!---->`)
+     }
+   }
+-  if (__DEV__) popWarningContext()
+-  return getBuffer()
++  renderVNode(push, (instance.subTree = root), instance, slotScopeId)
++}
++
++function renderWithSSRRender(
++  push: PushFn,
++  instance: ComponentInternalInstance,
++  ssrRender: NonNullable<ComponentInternalInstance['ssrRender']>,
++  slotScopeId?: string,
++): void {
++  const attrs = resolveFallthroughAttrs(instance, slotScopeId)
++  // set current rendering instance for asset resolution
++  const prev = setCurrentRenderingInstance(instance)
++  try {
++    ssrRender(
++      instance.proxy,
++      push,
++      instance,
++      attrs,
++      // compiler-optimized bindings
++      instance.props,
++      instance.setupState,
++      instance.data,
++      instance.ctx,
++    )
++  } catch (err) {
++    handleError(err, instance, ErrorCodes.RENDER_FUNCTION)
++  } finally {
++    setCurrentRenderingInstance(prev)
++  }
+ }
+ 
+ export function renderVNode(

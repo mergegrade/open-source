@@ -1,0 +1,220 @@
+diff --git a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+index 9dea94a77..899e377a8 100644
+--- a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
++++ b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+@@ -1,6 +1,10 @@
++import fs from 'node:fs'
++import os from 'node:os'
++import path from 'node:path'
+ import { stripVTControlCharacters } from 'node:util'
+ import MagicString from 'magic-string'
+ import { describe, expect, it, vi } from 'vitest'
++import type { FSWatcher } from '#dep-types/chokidar'
+ import type { UserConfig } from '../../config'
+ import { resolveConfig } from '../../config'
+ import { createLogger } from '../../logger'
+@@ -478,6 +482,53 @@ describe('plugin container', () => {
+     })
+   })
+ 
++  describe('addWatchFile', () => {
++    it('does not add files to the watcher after the container is closed', async () => {
++      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vite-watch-'))
++      const beforeCloseFile = path.join(tmpDir, 'before-close.css')
++      const afterCloseFile = path.join(tmpDir, 'after-close.css')
++      fs.writeFileSync(beforeCloseFile, '')
++      fs.writeFileSync(afterCloseFile, '')
++
++      const { promise: closeStarted, resolve: onCloseStarted } =
++        Promise.withResolvers<void>()
++      const { promise: transformStarted, resolve: onTransformStarted } =
++        Promise.withResolvers<void>()
++      const watcher = { add: vi.fn() }
++      const environment = await getDevEnvironment(
++        {
++          plugins: [
++            {
++              name: 'slow-transform',
++              async transform(code) {
++                this.addWatchFile(beforeCloseFile)
++                onTransformStarted()
++                await closeStarted
++                this.addWatchFile(afterCloseFile)
++                return code
++              },
++            },
++          ],
++        },
++        watcher as Partial<FSWatcher> as FSWatcher,
++      )
++
++      try {
++        const transform = environment.pluginContainer.transform('', '/x.css')
++        await transformStarted
++        const close = environment.pluginContainer.close()
++        onCloseStarted()
++        await Promise.allSettled([transform, close])
++
++        expect(watcher.add).toHaveBeenCalledTimes(1)
++        expect(watcher.add).toHaveBeenCalledWith(beforeCloseFile)
++        expect(environment.pluginContainer.watchFiles).toContain(afterCloseFile)
++      } finally {
++        fs.rmSync(tmpDir, { recursive: true, force: true })
++      }
++    })
++  })
++
+   describe('closeBundle', () => {
+     it('passes buildEnd errors to closeBundle', async () => {
+       const buildEndError = new Error('buildEnd failed')
+@@ -537,6 +588,7 @@ describe('plugin container', () => {
+ 
+ async function getDevEnvironment(
+   inlineConfig?: UserConfig,
++  watcher?: FSWatcher,
+ ): Promise<DevEnvironment> {
+   const config = await resolveConfig(
+     { configFile: false, ...inlineConfig },
+@@ -547,7 +599,7 @@ async function getDevEnvironment(
+   config.plugins = config.plugins.filter((p) => !p.name.includes('pre-alias'))
+ 
+   const environment = new DevEnvironment('client', config, { hot: true })
+-  await environment.init()
++  await environment.init({ watcher })
+ 
+   return environment
+ }
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..d632706c0 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -124,6 +124,21 @@ const debugPluginContainerContext = createDebugger(
+ 
+ export const ERR_CLOSED_SERVER = 'ERR_CLOSED_SERVER'
+ 
++/**
++ * Location fields some rollup plugins set on errors instead of `pos`/`loc`.
++ */
++interface LegacyErrorLocation {
++  position?: number
++  line?: number
++  column?: number
++}
++
++function isPromiseLike<T>(
++  value: undefined | T | Promise<T>,
++): value is Promise<T> {
++  return !!(value as { then?: unknown } | undefined)?.then
++}
++
+ export function throwClosedServerError(): never {
+   const err: any = new Error(
+     'The server is being restarted or closed. Request is outdated',
+@@ -187,6 +202,13 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+   private _buildStartPromise: Promise<void> | undefined
+   private _closed = false
+ 
++  /**
++   * @internal
++   */
++  get closed(): boolean {
++    return this._closed
++  }
++
+   /**
+    * @internal use `createEnvironmentPluginContainer` instead
+    */
+@@ -254,12 +276,21 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     return module.info ?? null
+   }
+ 
++  /**
++   * In recoverable dev mode, hooks that start after close would only produce
++   * outdated results, so they are aborted with a recognizable error instead.
++   */
++  private _throwIfClosedAndRecoverable(): void {
++    if (this._closed && this.environment.config.dev.recoverable)
++      throwClosedServerError()
++  }
++
+   // keeps track of hook promises so that we can wait for them all to finish upon closing the server
+   private handleHookPromise<T>(maybePromise: undefined | T | Promise<T>) {
+-    if (!(maybePromise as any)?.then) {
++    if (!isPromiseLike(maybePromise)) {
+       return maybePromise
+     }
+-    const promise = maybePromise as Promise<T>
++    const promise = maybePromise
+     this._processesing.add(promise)
+     return promise.finally(() => this._processesing.delete(promise))
+   }
+@@ -389,8 +420,7 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     let id: string | null = null
+     const partial: Partial<PartialResolvedId> = {}
+     for (const plugin of this.getSortedPlugins('resolveId')) {
+-      if (this._closed && this.environment.config.dev.recoverable)
+-        throwClosedServerError()
++      this._throwIfClosedAndRecoverable()
+       if (mergedSkip?.has(plugin)) continue
+ 
+       const filter = getCachedFilterForPlugin(plugin, 'resolveId')
+@@ -479,8 +509,7 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     const options = { ssr }
+     const ctx = new LoadPluginContext(this)
+     for (const plugin of this.getSortedPlugins('load')) {
+-      if (this._closed && this.environment.config.dev.recoverable)
+-        throwClosedServerError()
++      this._throwIfClosedAndRecoverable()
+ 
+       const filter = getCachedFilterForPlugin(plugin, 'load')
+       if (filter && !filter(id)) continue
+@@ -547,8 +576,7 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     ctx._addedImports = this._getAddedImports(id)
+ 
+     for (const plugin of this.getSortedPlugins('transform')) {
+-      if (this._closed && this.environment.config.dev.recoverable)
+-        throwClosedServerError()
++      this._throwIfClosedAndRecoverable()
+ 
+       const filter = getCachedFilterForPlugin(plugin, 'transform')
+       if (filter && !filter(id, code, optionsWithSSR.moduleType)) continue
+@@ -866,7 +894,10 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
++    // Plugins may still be transforming when the container closes. Adding a
++    // file to the watcher at that point would keep the Node.js process alive,
++    // so only record it in `watchFiles`.
++    if (this._container.watcher && !this._container.closed)
+       ensureWatchedFile(
+         this._container.watcher,
+         id,
+@@ -935,8 +966,10 @@ class PluginContext
+     if (this._activeCode) {
+       err.pluginCode = this._activeCode
+ 
+-      // some rollup plugins, e.g. json, sets err.position instead of err.pos
+-      const pos = position ?? err.pos ?? (err as any).position
++      // Some rollup plugins report locations through non-standard fields:
++      // e.g. json sets err.position instead of err.pos, others set line/column.
++      const legacyLoc: E & LegacyErrorLocation = err
++      const pos = position ?? err.pos ?? legacyLoc.position
+ 
+       if (pos != null) {
+         let errLocation
+@@ -969,11 +1002,11 @@ class PluginContext
+           }
+           err.frame = generateCodeFrame(code, err.loc)
+         }
+-      } else if ((err as any).line && (err as any).column) {
++      } else if (legacyLoc.line && legacyLoc.column) {
+         err.loc = {
+           file: err.id,
+-          line: (err as any).line,
+-          column: (err as any).column,
++          line: legacyLoc.line,
++          column: legacyLoc.column,
+         }
+         err.frame = err.frame || generateCodeFrame(this._activeCode, err.loc)
+       }

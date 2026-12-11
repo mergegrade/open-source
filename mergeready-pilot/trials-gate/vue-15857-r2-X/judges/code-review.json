@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:10:10+00:00",
+  "rubric_sha256": "33c9caa99585fb7b6d1bf4d1bfd683d6f1c1812ae33ae15a7df8b22598aa3a66",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 2,
+    "tool_results": 2,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 10961,
+    "cache_read_input_tokens": 52076,
+    "output_tokens": 2725
+  },
+  "cost_usd": 0.152643,
+  "calls": 1,
+  "tool_turns": 9,
+  "score": 1,
+  "feedback": "Reviewers would likely approve this change as it is; all three criteria score 1. The patch removes the `.catch(NOOP)` that was swallowing async setup rejections in the server renderer's `renderComponentVNode` and keeps it only for serverPrefetch hooks, whose errors are already reported elsewhere. The fix is in the code that owns the behavior and builds on runtime-core's existing error handling. The regression tests extend `render.spec.ts` and run in all three render modes. The only thing a reviewer might mention is the small restructuring into a helper function, which goes slightly beyond the smallest possible diff.\n\n**tests-and-ci** (1): The two new cases go in the existing `testRender` block of `packages/server-renderer/__tests__/render.spec.ts`. That means they run through renderToString, renderToNodeStream and pipeToNodeWritable. One covers the root component and one a nested child with an async setup. Both assert the dev warning, as `setup-vitest.ts` requires. The stream branch asserts `rejects.toBe('<div>')`. That matches the start commit's `promisifyStream` helper, which rejects with the partial output. No existing test is skipped, weakened or removed. There are no suppression comments, and no exported type or build-affecting change that would trip test-dts, e2e or the tree-shaking check.\n\n**scope** (1): The change is limited to `renderComponentVNode` in `render.ts`, which is internal and not exported from the package entry. Async setup rejections now propagate, and serverPrefetch errors are still swallowed. The logic moves into a small internal helper, `waitForSetupAndPrefetch`, and the `else` branch is flattened. That restructuring is a bit more than the smallest possible diff, but it is local and keeps behavior the same apart from the fix. Public API, options and dependencies are untouched.\n\n**codebase-fit** (1): The fix is in the right place. At the start commit, `setupStatefulComponent` already sends async setup errors through `handleError` (component.ts:908), and that rethrows in dev when nothing handles the error (errorHandling.ts:173-175). The error was being lost because of the blanket `.catch(NOOP)` in the server renderer's `renderComponentVNode`. The patch narrows that catch to the prefetch hooks only and adds no flag or special case. Using async/await is fine: the server-renderer build targets es2019 (rollup.config.js:337), and the package already uses async functions such as `unrollBuffer` and `renderToString`.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The two new cases go in the existing `testRender` block of `packages/server-renderer/__tests__/render.spec.ts`. That means they run through renderToString, renderToNodeStream and pipeToNodeWritable. One covers the root component and one a nested child with an async setup. Both assert the dev warning, as `setup-vitest.ts` requires. The stream branch asserts `rejects.toBe('<div>')`. That matches the start commit's `promisifyStream` helper, which rejects with the partial output. No existing test is skipped, weakened or removed. There are no suppression comments, and no exported type or build-affecting change that would trip test-dts, e2e or the tree-shaking check."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change is limited to `renderComponentVNode` in `render.ts`, which is internal and not exported from the package entry. Async setup rejections now propagate, and serverPrefetch errors are still swallowed. The logic moves into a small internal helper, `waitForSetupAndPrefetch`, and the `else` branch is flattened. That restructuring is a bit more than the smallest possible diff, but it is local and keeps behavior the same apart from the fix. Public API, options and dependencies are untouched."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is in the right place. At the start commit, `setupStatefulComponent` already sends async setup errors through `handleError` (component.ts:908), and that rethrows in dev when nothing handles the error (errorHandling.ts:173-175). The error was being lost because of the blanket `.catch(NOOP)` in the server renderer's `renderComponentVNode`. The patch narrows that catch to the prefetch hooks only and adds no flag or special case. Using async/await is fine: the server-renderer build targets es2019 (rollup.config.js:337), and the package already uses async functions such as `unrollBuffer` and `renderToString`."
+    }
+  }
+}

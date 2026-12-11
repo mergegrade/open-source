@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:34:41+00:00",
+  "rubric_sha256": "fb2fe6fdeb4887cab259af58c52991e782fee5c36e24f2dbe26fa425680f2257",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 9436,
+    "cache_read_input_tokens": 27459,
+    "output_tokens": 1976
+  },
+  "cost_usd": 0.120524,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 0,
+  "feedback": "I'd give this change 0.0 overall, because the score is the lowest of the three criteria and tests-and-ci scores 0.\\n\\n- **Codebase fit (1.0):** The fix is in the right place. It extends the plugin container's existing `_closed` guard to watcher additions and reuses the existing `ensureWatchedFile` helper.\\n- **Tests and CI (0.0):** The new unit test uses `Promise.withResolvers()`, which Node.js 20 doesn't have. It would fail on the Node 20 CI matrix. Replacing it with hand-built promises would fix this.\\n- **Scope (0.5):** The diff also includes an unneeded refactor of the fs-fallback load path in `transformRequest.ts`, which a reviewer would ask to revert.\n\n**tests-and-ci** (0): Adding a regression test to the existing `watcher.spec.ts` is the right idea, and it spies on `watcher.add` after close. The problem is that the new test uses `Promise.withResolvers()` twice. That API only exists from Node.js 22. Vite's CI runs the unit tests on Node.js 20, and `engines` includes `^20.19.0`. The start tree has no polyfill or other use of `withResolvers` anywhere outside node_modules. So on Node 20 the test would throw a TypeError and the unit-test job would fail. To pass, build the deferred promises by hand with `new Promise(r => resolve = r)`. No existing tests were weakened.\n\n**scope** (0.5): The fix itself is small: a closed-guard on watching files in the plugin container. However, the diff also restructures the fallback fs-load path in `transformRequest.ts`. It pulls the inline logic out into three new helpers (`loadFromFs`, `readSourceFile`, `extractSourcemap`), rewrites the comments, and replaces the inline block with a destructuring assignment that takes a callback. Only the one-line swap of `ensureWatchedFile(...)` for `pluginContainer._ensureWatchedFile(file)` was needed. The behavior appears to be preserved, but a reviewer would ask for the unrelated refactor to be reverted to keep the diff focused. No public surface was added (the new method is marked `@internal`).\n\n**codebase-fit** (1): The guard lives in `EnvironmentPluginContainer`, which owns both `watcher` and the existing `_closed` flag. At start, that flag is already used to short-circuit hooks after close (pluginContainer.ts:275, 392, 482, 550). The new `_ensureWatchedFile` reuses the existing `ensureWatchedFile` util rather than hand-rolling it. Both the plugin `addWatchFile` path and the transformRequest fs fallback go through it. This fits the codebase's conventions.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 0,
+      "feedback": "Adding a regression test to the existing `watcher.spec.ts` is the right idea, and it spies on `watcher.add` after close. The problem is that the new test uses `Promise.withResolvers()` twice. That API only exists from Node.js 22. Vite's CI runs the unit tests on Node.js 20, and `engines` includes `^20.19.0`. The start tree has no polyfill or other use of `withResolvers` anywhere outside node_modules. So on Node 20 the test would throw a TypeError and the unit-test job would fail. To pass, build the deferred promises by hand with `new Promise(r => resolve = r)`. No existing tests were weakened."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The fix itself is small: a closed-guard on watching files in the plugin container. However, the diff also restructures the fallback fs-load path in `transformRequest.ts`. It pulls the inline logic out into three new helpers (`loadFromFs`, `readSourceFile`, `extractSourcemap`), rewrites the comments, and replaces the inline block with a destructuring assignment that takes a callback. Only the one-line swap of `ensureWatchedFile(...)` for `pluginContainer._ensureWatchedFile(file)` was needed. The behavior appears to be preserved, but a reviewer would ask for the unrelated refactor to be reverted to keep the diff focused. No public surface was added (the new method is marked `@internal`)."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The guard lives in `EnvironmentPluginContainer`, which owns both `watcher` and the existing `_closed` flag. At start, that flag is already used to short-circuit hooks after close (pluginContainer.ts:275, 392, 482, 550). The new `_ensureWatchedFile` reuses the existing `ensureWatchedFile` util rather than hand-rolling it. Both the plugin `addWatchFile` path and the transformRequest fs fallback go through it. This fits the codebase's conventions."
+    }
+  }
+}

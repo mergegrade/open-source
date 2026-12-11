@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:12:12+00:00",
+  "rubric_sha256": "af7d61db18cd4ee9e7da315f21d3c2b51b0a99cbcb430d75d04fb89bf549d086",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 2,
+    "tool_results": 2,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 11581,
+    "cache_read_input_tokens": 28437,
+    "output_tokens": 1934
+  },
+  "cost_usd": 0.137039,
+  "calls": 1,
+  "tool_turns": 4,
+  "score": 0.5,
+  "feedback": "This change gets 0.5 overall, the lowest of the three criteria. Reviewers would likely ask for one small change before approving.\n\n- **Tests and CI (1.0):** regression tests cover both `URL` and the `Request` \u2192 `RedirectResponse` path from the issue, and nothing points to a CI failure.\n- **Codebase fit (1.0):** the fix is in the place that owns the behavior, `URL.__init__`, and only in the branch with no netloc.\n- **Scope (0.5):** the diff also moves the existing netloc logic into a new `_netloc_from_scope` helper. The fix doesn't need that, so a reviewer would probably ask to drop it and keep the change atomic.\n\n**tests-and-ci** (1): The change has regression tests. The new parametrized `test_url_from_scope_without_origin_keeps_path_relative` in tests/test_datastructures.py covers plain, `//`, `///`, absolute and `@` paths with no origin. The new `test_request_url_without_origin_redirects_same_origin` in tests/test_requests.py repeats the issue's reproduction through `Request` and `RedirectResponse`. Both test files already exist, so this follows the repository's practice of extending them. The new no-netloc line in `starlette/` runs in every one of these cases, and the helpers keep the branch structure the start code had, which existing tests already cover. No test is skipped or weakened, the code needs nothing newer than Python 3.11, and the docs and release notes are untouched.\n\n**scope** (0.5): The fix itself is the single added line `path = _origin_relative_path(path)` in the `netloc is None` branch. Beyond that, the diff moves the existing Host-header and `server` netloc logic out of `URL.__init__` (start/starlette/datastructures.py lines 41-57) into a new module-level `_netloc_from_scope` helper, and turns the `for` loop into a `next(...)` generator. That refactor does nothing for the request, and it makes this change less like the 'single atomic change' the PR template asks for. A reviewer would probably ask, in passing, to keep the original inline code and add only the path normalization. No public surface, signature or documented behavior changes outside the case the issue describes.\n\n**codebase-fit** (1): The fix is in `URL.__init__` in starlette/datastructures.py, where the scope is turned into a URL string. That is where this behavior is owned, not in `Request` or `RedirectResponse`. The fix forces a single leading slash only in the branch with no netloc. This keeps the path from being read as an authority, matching the intent of the existing `test_url_from_scope_with_authority_in_path`, and it leaves the with-origin path, which existing tests cover, unchanged. The fix uses no special cases or flags, and the reused netloc logic still calls the existing `parse_host_header`.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The change has regression tests. The new parametrized `test_url_from_scope_without_origin_keeps_path_relative` in tests/test_datastructures.py covers plain, `//`, `///`, absolute and `@` paths with no origin. The new `test_request_url_without_origin_redirects_same_origin` in tests/test_requests.py repeats the issue's reproduction through `Request` and `RedirectResponse`. Both test files already exist, so this follows the repository's practice of extending them. The new no-netloc line in `starlette/` runs in every one of these cases, and the helpers keep the branch structure the start code had, which existing tests already cover. No test is skipped or weakened, the code needs nothing newer than Python 3.11, and the docs and release notes are untouched."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The fix itself is the single added line `path = _origin_relative_path(path)` in the `netloc is None` branch. Beyond that, the diff moves the existing Host-header and `server` netloc logic out of `URL.__init__` (start/starlette/datastructures.py lines 41-57) into a new module-level `_netloc_from_scope` helper, and turns the `for` loop into a `next(...)` generator. That refactor does nothing for the request, and it makes this change less like the 'single atomic change' the PR template asks for. A reviewer would probably ask, in passing, to keep the original inline code and add only the path normalization. No public surface, signature or documented behavior changes outside the case the issue describes."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is in `URL.__init__` in starlette/datastructures.py, where the scope is turned into a URL string. That is where this behavior is owned, not in `Request` or `RedirectResponse`. The fix forces a single leading slash only in the branch with no netloc. This keeps the path from being read as an authority, matching the intent of the existing `test_url_from_scope_with_authority_in_path`, and it leaves the with-origin path, which existing tests cover, unchanged. The fix uses no special cases or flags, and the reused netloc logic still calls the existing `parse_host_header`."
+    }
+  }
+}

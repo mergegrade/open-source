@@ -1,0 +1,690 @@
+diff --git a/CHANGES.md b/CHANGES.md
+index 5022aa7..673015b 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -16,6 +16,8 @@
+ - Fix a long Jupyter notebook assignment magic (for example `x = !ls -la`) being wrapped
+   in parentheses, which IPython can no longer run; such cells are now left unchanged
+   (#5481)
++- Fix `--line-ranges` formatting lines outside the given ranges when the source starts
++  with a reformatted block or contains repeated identical lines (#4033)
+ 
+ ### Preview style
+ 
+diff --git a/src/black/line_diff.py b/src/black/line_diff.py
+new file mode 100644
+index 0000000..eb04d90
+--- /dev/null
++++ b/src/black/line_diff.py
+@@ -0,0 +1,297 @@
++"""Maps line ranges from an original source to its partially formatted version.
++
++Formatting selected lines runs twice, and the second pass must format the same
++lines as the first one, at their new positions. These positions are found by
++diffing the original and the formatted source line by line.
++"""
++
++import difflib
++from bisect import bisect_left
++from collections.abc import Collection, Sequence
++from dataclasses import dataclass
++
++# Mirrors difflib's "autojunk" heuristic: in sequences of at least this many
++# lines, a line occurring in more than 1% of them (blank lines, closing brackets)
++# is too common to anchor a match. Such lines still join a match by extension.
++_POPULAR_MIN_LINES = 200
++
++
++def is_valid_line_range(lines: tuple[int, int]) -> bool:
++    """Returns whether the line range is valid."""
++    return lines[0] <= lines[1]
++
++
++def _index_lines(lines: Sequence[str]) -> dict[str, list[int]]:
++    """Maps each line to the sorted indexes where it occurs, minus popular lines."""
++    index: dict[str, list[int]] = {}
++    for position, line in enumerate(lines):
++        index.setdefault(line, []).append(position)
++    if len(lines) < _POPULAR_MIN_LINES:
++        return index
++    max_occurrences = len(lines) // 100 + 1
++    return {line: hits for line, hits in index.items() if len(hits) <= max_occurrences}
++
++
++class DiagonalSequenceMatcher(difflib.SequenceMatcher[str]):
++    """A `SequenceMatcher` over lines that keeps equal lines aligned in place.
++
++    `difflib.SequenceMatcher.find_longest_match` breaks ties between equally long
++    matches by picking the one that starts earliest in the first sequence. When
++    the source has repeated lines this pairs lines far away from each other. For
++    example, formatting only lines 2-3 of five identical lines `X` gives
++    `X Y Y X X`, and the stock matcher pairs the original lines 1-2 with the
++    formatted lines 4-5, mapping line ranges to the wrong formatted lines.
++
++    This matcher breaks ties by picking the match closest to the diagonal of the
++    searched block instead, i.e. the one whose offset into the original lines is
++    closest to its offset into the modified lines. Formatting leaves most lines
++    in place, so this is the alignment that matches what actually changed.
++
++    The `alo`/`ahi`/`blo`/`bhi` parameter names come from the overridden method:
++    the searched block is original[alo:ahi] against modified[blo:bhi].
++    """
++
++    def __init__(
++        self, original_lines: Sequence[str], modified_lines: Sequence[str]
++    ) -> None:
++        self._original = original_lines
++        self._modified = modified_lines
++        self._modified_index = _index_lines(modified_lines)
++        # Popular lines are handled by `_index_lines`, so difflib needn't index.
++        super().__init__(None, original_lines, modified_lines, autojunk=False)
++
++    def find_longest_match(
++        self, alo: int = 0, ahi: int | None = None, blo: int = 0, bhi: int | None = None
++    ) -> difflib.Match:
++        ahi = len(self._original) if ahi is None else ahi
++        bhi = len(self._modified) if bhi is None else bhi
++        original_pos, modified_pos, size = self._find_core_match(alo, ahi, blo, bhi)
++        # The core match can't contain popular lines, so grow it over equal
++        # lines on both sides.
++        while (
++            original_pos > alo
++            and modified_pos > blo
++            and self._lines_equal(original_pos - 1, modified_pos - 1)
++        ):
++            original_pos, modified_pos, size = (
++                original_pos - 1,
++                modified_pos - 1,
++                size + 1,
++            )
++        while (
++            original_pos + size < ahi
++            and modified_pos + size < bhi
++            and self._lines_equal(original_pos + size, modified_pos + size)
++        ):
++            size += 1
++        return difflib.Match(original_pos, modified_pos, size)
++
++    def _lines_equal(self, original_pos: int, modified_pos: int) -> bool:
++        return self._original[original_pos] == self._modified[modified_pos]
++
++    def _find_core_match(
++        self, alo: int, ahi: int, blo: int, bhi: int
++    ) -> tuple[int, int, int]:
++        """Returns (original_pos, modified_pos, size) of the best indexed match."""
++        best = (alo, blo, 0)
++        best_distance = 0
++        # Length of the match ending at the previous original line, keyed by the
++        # modified position it ends at.
++        match_size_ending_at: dict[int, int] = {}
++        for original_pos in range(alo, ahi):
++            sizes: dict[int, int] = {}
++            line = self._original[original_pos]
++            for modified_pos in self._modified_positions(line, blo, bhi):
++                size = match_size_ending_at.get(modified_pos - 1, 0) + 1
++                sizes[modified_pos] = size
++                # Every match on a diagonal has the same distance, so it can be
++                # computed from the match end instead of its start.
++                distance = abs((original_pos - alo) - (modified_pos - blo))
++                if size > best[2] or (size == best[2] and distance < best_distance):
++                    best = (original_pos - size + 1, modified_pos - size + 1, size)
++                    best_distance = distance
++            match_size_ending_at = sizes
++        return best
++
++    def _modified_positions(self, line: str, blo: int, bhi: int) -> Sequence[int]:
++        """Returns the sorted indexes of `line` in modified[blo:bhi]."""
++        positions = self._modified_index.get(line, [])
++        start = bisect_left(positions, blo)
++        end = bisect_left(positions, bhi, lo=start)
++        return positions[start:end]
++
++
++@dataclass
++class _LinesMapping:
++    """1-based lines mapping from original source to modified source.
++
++    Lines [original_start, original_end] from original source
++    are mapped to [modified_start, modified_end].
++
++    The ranges are inclusive on both ends.
++    """
++
++    original_start: int
++    original_end: int
++    modified_start: int
++    modified_end: int
++    # Whether this range corresponds to a changed block, or an unchanged block.
++    is_changed_block: bool
++
++
++def _calculate_lines_mappings(
++    original_source: str,
++    modified_source: str,
++) -> Sequence[_LinesMapping]:
++    """Returns a sequence of _LinesMapping by diffing the sources.
++
++    For example, given the following diff:
++        import re
++      - def func(arg1,
++      -   arg2, arg3):
++      + def func(arg1, arg2, arg3):
++          pass
++    It returns the following mappings:
++      original -> modified
++       (1, 1)  ->  (1, 1), is_changed_block=False (the "import re" line)
++       (2, 3)  ->  (2, 2), is_changed_block=True (the diff)
++       (4, 4)  ->  (3, 3), is_changed_block=False (the "pass" line)
++
++    You can think of this visually as if it brings up a side-by-side diff, and tries
++    to map the line ranges from the left side to the right side:
++
++      (1, 1)->(1, 1)    1. import re          1. import re
++      (2, 3)->(2, 2)    2. def func(arg1,     2. def func(arg1, arg2, arg3):
++                        3.   arg2, arg3):
++      (4, 4)->(3, 3)    4.   pass             3.   pass
++
++    Args:
++      original_source: the original source.
++      modified_source: the modified source.
++    """
++    matcher = DiagonalSequenceMatcher(
++        original_source.splitlines(keepends=True),
++        modified_source.splitlines(keepends=True),
++    )
++    # Each matching block is an unchanged mapping, and every gap before a block
++    # (including the one before the first block) is a changed mapping. The
++    # blocks are 0-based and end with an empty sentinel block at the ends of
++    # both sources, which closes the last gap.
++    lines_mappings: list[_LinesMapping] = []
++    original_end = modified_end = 0
++    for block in matcher.get_matching_blocks():
++        if block.a > original_end or block.b > modified_end:
++            lines_mappings.append(
++                _LinesMapping(
++                    original_start=original_end + 1,
++                    original_end=block.a,
++                    modified_start=modified_end + 1,
++                    modified_end=block.b,
++                    is_changed_block=True,
++                )
++            )
++        original_end, modified_end = block.a + block.size, block.b + block.size
++        if block.size:
++            lines_mappings.append(
++                _LinesMapping(
++                    original_start=block.a + 1,
++                    original_end=original_end,
++                    modified_start=block.b + 1,
++                    modified_end=modified_end,
++                    is_changed_block=False,
++                )
++            )
++    return lines_mappings
++
++
++def _find_lines_mapping_index(
++    original_line: int,
++    lines_mappings: Sequence[_LinesMapping],
++    start_index: int,
++) -> int:
++    """Returns the original index of the lines mappings for the original line."""
++    index = start_index
++    while index < len(lines_mappings):
++        mapping = lines_mappings[index]
++        if mapping.original_start <= original_line <= mapping.original_end:
++            return index
++        index += 1
++    return index
++
++
++def _adjusted_start(start: int, mapping: _LinesMapping) -> int:
++    if mapping.is_changed_block:
++        # When the line falls into a changed block, expands to the whole block.
++        return mapping.modified_start
++    return start - mapping.original_start + mapping.modified_start
++
++
++def _adjusted_end(end: int, mapping: _LinesMapping) -> int:
++    if mapping.is_changed_block:
++        # When the line falls into a changed block, expands to the whole block.
++        return mapping.modified_end
++    return end - mapping.original_start + mapping.modified_start
++
++
++def adjusted_lines(
++    lines: Collection[tuple[int, int]],
++    original_source: str,
++    modified_source: str,
++) -> list[tuple[int, int]]:
++    """Returns the adjusted line ranges based on edits from the original code.
++
++    This computes the new line ranges by diffing original_source and
++    modified_source, and adjust each range based on how the range overlaps with
++    the diffs.
++
++    Note the diff can contain lines outside of the original line ranges. This can
++    happen when the formatting has to be done in adjacent to maintain consistent
++    local results. For example:
++
++    1. def my_func(arg1, arg2,
++    2.             arg3,):
++    3.   pass
++
++    If it restricts to line 2-2, it can't simply reformat line 2, it also has
++    to reformat line 1:
++
++    1. def my_func(
++    2.     arg1,
++    3.     arg2,
++    4.     arg3,
++    5. ):
++    6.   pass
++
++    In this case, we will expand the line ranges to also include the whole diff
++    block.
++
++    Args:
++      lines: a collection of line ranges.
++      original_source: the original source.
++      modified_source: the modified source.
++    """
++    lines_mappings = _calculate_lines_mappings(original_source, modified_source)
++
++    new_lines = []
++    # Keep an index of the current search. Since the lines and lines_mappings are
++    # sorted, this makes the search complexity linear.
++    current_mapping_index = 0
++    for start, end in sorted(lines):
++        start_mapping_index = _find_lines_mapping_index(
++            start, lines_mappings, current_mapping_index
++        )
++        end_mapping_index = _find_lines_mapping_index(
++            end, lines_mappings, start_mapping_index
++        )
++        current_mapping_index = start_mapping_index
++        if end_mapping_index >= len(lines_mappings):
++            # Protect against invalid inputs. The end index is never below the
++            # start index, so this also covers an out-of-range start.
++            continue
++        new_range = (
++            _adjusted_start(start, lines_mappings[start_mapping_index]),
++            _adjusted_end(end, lines_mappings[end_mapping_index]),
++        )
++        if is_valid_line_range(new_range):
++            new_lines.append(new_range)
++    return new_lines
+diff --git a/src/black/ranges.py b/src/black/ranges.py
+index fc86ed3..da7707a 100644
+--- a/src/black/ranges.py
++++ b/src/black/ranges.py
+@@ -1,9 +1,8 @@
+ """Functions related to Black's formatting by line ranges feature."""
+ 
+-import difflib
+ from collections.abc import Collection, Iterator, Sequence
+-from dataclasses import dataclass
+ 
++from black.line_diff import adjusted_lines, is_valid_line_range
+ from black.nodes import (
+     LN,
+     STANDALONE_COMMENT,
+@@ -17,6 +16,16 @@
+ )
+ from blib2to3.pgen2.token import ASYNC, NEWLINE
+ 
++# `adjusted_lines` and `is_valid_line_range` live in `black.line_diff` and are
++# re-exported here, as part of this module's line ranges API.
++__all__ = [
++    "adjusted_lines",
++    "convert_unchanged_lines",
++    "is_valid_line_range",
++    "parse_line_ranges",
++    "sanitized_lines",
++]
++
+ 
+ def parse_line_ranges(line_ranges: Sequence[str]) -> list[tuple[int, int]]:
+     lines: list[tuple[int, int]] = []
+@@ -50,11 +59,6 @@ def parse_line_ranges(line_ranges: Sequence[str]) -> list[tuple[int, int]]:
+     return lines
+ 
+ 
+-def is_valid_line_range(lines: tuple[int, int]) -> bool:
+-    """Returns whether the line range is valid."""
+-    return lines[0] <= lines[1]
+-
+-
+ def sanitized_lines(
+     lines: Collection[tuple[int, int]], src_contents: str
+ ) -> Collection[tuple[int, int]]:
+@@ -83,86 +87,6 @@ def sanitized_lines(
+     return good_lines
+ 
+ 
+-def adjusted_lines(
+-    lines: Collection[tuple[int, int]],
+-    original_source: str,
+-    modified_source: str,
+-) -> list[tuple[int, int]]:
+-    """Returns the adjusted line ranges based on edits from the original code.
+-
+-    This computes the new line ranges by diffing original_source and
+-    modified_source, and adjust each range based on how the range overlaps with
+-    the diffs.
+-
+-    Note the diff can contain lines outside of the original line ranges. This can
+-    happen when the formatting has to be done in adjacent to maintain consistent
+-    local results. For example:
+-
+-    1. def my_func(arg1, arg2,
+-    2.             arg3,):
+-    3.   pass
+-
+-    If it restricts to line 2-2, it can't simply reformat line 2, it also has
+-    to reformat line 1:
+-
+-    1. def my_func(
+-    2.     arg1,
+-    3.     arg2,
+-    4.     arg3,
+-    5. ):
+-    6.   pass
+-
+-    In this case, we will expand the line ranges to also include the whole diff
+-    block.
+-
+-    Args:
+-      lines: a collection of line ranges.
+-      original_source: the original source.
+-      modified_source: the modified source.
+-    """
+-    lines_mappings = _calculate_lines_mappings(original_source, modified_source)
+-
+-    new_lines = []
+-    # Keep an index of the current search. Since the lines and lines_mappings are
+-    # sorted, this makes the search complexity linear.
+-    current_mapping_index = 0
+-    for start, end in sorted(lines):
+-        start_mapping_index = _find_lines_mapping_index(
+-            start,
+-            lines_mappings,
+-            current_mapping_index,
+-        )
+-        end_mapping_index = _find_lines_mapping_index(
+-            end,
+-            lines_mappings,
+-            start_mapping_index,
+-        )
+-        current_mapping_index = start_mapping_index
+-        if start_mapping_index >= len(lines_mappings) or end_mapping_index >= len(
+-            lines_mappings
+-        ):
+-            # Protect against invalid inputs.
+-            continue
+-        start_mapping = lines_mappings[start_mapping_index]
+-        end_mapping = lines_mappings[end_mapping_index]
+-        if start_mapping.is_changed_block:
+-            # When the line falls into a changed block, expands to the whole block.
+-            new_start = start_mapping.modified_start
+-        else:
+-            new_start = (
+-                start - start_mapping.original_start + start_mapping.modified_start
+-            )
+-        if end_mapping.is_changed_block:
+-            # When the line falls into a changed block, expands to the whole block.
+-            new_end = end_mapping.modified_end
+-        else:
+-            new_end = end - end_mapping.original_start + end_mapping.modified_start
+-        new_range = (new_start, new_end)
+-        if is_valid_line_range(new_range):
+-            new_lines.append(new_range)
+-    return new_lines
+-
+-
+ def convert_unchanged_lines(src_node: Node, lines: Collection[tuple[int, int]]) -> None:
+     r"""Converts unchanged lines to STANDALONE_COMMENT.
+ 
+@@ -543,115 +467,3 @@ def _get_line_range(node_or_nodes: LN | list[LN]) -> set[int]:
+                 return set(range(first.lineno, _leaf_line_end(last) + 1))
+             else:
+                 return set()
+-
+-
+-@dataclass
+-class _LinesMapping:
+-    """1-based lines mapping from original source to modified source.
+-
+-    Lines [original_start, original_end] from original source
+-    are mapped to [modified_start, modified_end].
+-
+-    The ranges are inclusive on both ends.
+-    """
+-
+-    original_start: int
+-    original_end: int
+-    modified_start: int
+-    modified_end: int
+-    # Whether this range corresponds to a changed block, or an unchanged block.
+-    is_changed_block: bool
+-
+-
+-def _calculate_lines_mappings(
+-    original_source: str,
+-    modified_source: str,
+-) -> Sequence[_LinesMapping]:
+-    """Returns a sequence of _LinesMapping by diffing the sources.
+-
+-    For example, given the following diff:
+-        import re
+-      - def func(arg1,
+-      -   arg2, arg3):
+-      + def func(arg1, arg2, arg3):
+-          pass
+-    It returns the following mappings:
+-      original -> modified
+-       (1, 1)  ->  (1, 1), is_changed_block=False (the "import re" line)
+-       (2, 3)  ->  (2, 2), is_changed_block=True (the diff)
+-       (4, 4)  ->  (3, 3), is_changed_block=False (the "pass" line)
+-
+-    You can think of this visually as if it brings up a side-by-side diff, and tries
+-    to map the line ranges from the left side to the right side:
+-
+-      (1, 1)->(1, 1)    1. import re          1. import re
+-      (2, 3)->(2, 2)    2. def func(arg1,     2. def func(arg1, arg2, arg3):
+-                        3.   arg2, arg3):
+-      (4, 4)->(3, 3)    4.   pass             3.   pass
+-
+-    Args:
+-      original_source: the original source.
+-      modified_source: the modified source.
+-    """
+-    matcher = difflib.SequenceMatcher(
+-        None,
+-        original_source.splitlines(keepends=True),
+-        modified_source.splitlines(keepends=True),
+-    )
+-    matching_blocks = matcher.get_matching_blocks()
+-    lines_mappings: list[_LinesMapping] = []
+-    # matching_blocks is a sequence of "same block of code ranges", see
+-    # https://docs.python.org/3/library/difflib.html#difflib.SequenceMatcher.get_matching_blocks
+-    # Each block corresponds to a _LinesMapping with is_changed_block=False,
+-    # and the ranges between two blocks corresponds to a _LinesMapping with
+-    # is_changed_block=True,
+-    # NOTE: matching_blocks is 0-based, but _LinesMapping is 1-based.
+-    for i, block in enumerate(matching_blocks):
+-        if i == 0:
+-            if block.a != 0 or block.b != 0:
+-                lines_mappings.append(
+-                    _LinesMapping(
+-                        original_start=1,
+-                        original_end=block.a,
+-                        modified_start=1,
+-                        modified_end=block.b,
+-                        is_changed_block=False,
+-                    )
+-                )
+-        else:
+-            previous_block = matching_blocks[i - 1]
+-            lines_mappings.append(
+-                _LinesMapping(
+-                    original_start=previous_block.a + previous_block.size + 1,
+-                    original_end=block.a,
+-                    modified_start=previous_block.b + previous_block.size + 1,
+-                    modified_end=block.b,
+-                    is_changed_block=True,
+-                )
+-            )
+-        if i < len(matching_blocks) - 1:
+-            lines_mappings.append(
+-                _LinesMapping(
+-                    original_start=block.a + 1,
+-                    original_end=block.a + block.size,
+-                    modified_start=block.b + 1,
+-                    modified_end=block.b + block.size,
+-                    is_changed_block=False,
+-                )
+-            )
+-    return lines_mappings
+-
+-
+-def _find_lines_mapping_index(
+-    original_line: int,
+-    lines_mappings: Sequence[_LinesMapping],
+-    start_index: int,
+-) -> int:
+-    """Returns the original index of the lines mappings for the original line."""
+-    index = start_index
+-    while index < len(lines_mappings):
+-        mapping = lines_mappings[index]
+-        if mapping.original_start <= original_line <= mapping.original_end:
+-            return index
+-        index += 1
+-    return index
+diff --git a/tests/data/cases/line_ranges_diff_edge_case.py b/tests/data/cases/line_ranges_diff_edge_case.py
+index f5cb2d0..a5efffe 100644
+--- a/tests/data/cases/line_ranges_diff_edge_case.py
++++ b/tests/data/cases/line_ranges_diff_edge_case.py
+@@ -1,10 +1,9 @@
+-# flags: --line-ranges=10-11
++# flags: --line-ranges=9-10
+ # NOTE: If you need to modify this file, pay special attention to the --line-ranges=
+ # flag above as it's formatting specifically these lines.
+ 
+ # Reproducible example for https://github.com/psf/black/issues/4033.
+-# This can be fixed in the future if we use a better diffing algorithm, or make Black
+-# perform formatting in a single pass.
++# Repeated identical lines must not cause lines outside the ranges to be formatted.
+ 
+ print ( "format me" )
+ print ( "format me" )
+@@ -13,16 +12,15 @@
+ print ( "format me" )
+ 
+ # output
+-# flags: --line-ranges=10-11
++# flags: --line-ranges=9-10
+ # NOTE: If you need to modify this file, pay special attention to the --line-ranges=
+ # flag above as it's formatting specifically these lines.
+ 
+ # Reproducible example for https://github.com/psf/black/issues/4033.
+-# This can be fixed in the future if we use a better diffing algorithm, or make Black
+-# perform formatting in a single pass.
++# Repeated identical lines must not cause lines outside the ranges to be formatted.
+ 
+ print ( "format me" )
+ print("format me")
+ print("format me")
+-print("format me")
+-print("format me")
++print ( "format me" )
++print ( "format me" )
+diff --git a/tests/data/cases/line_ranges_first_line_changed.py b/tests/data/cases/line_ranges_first_line_changed.py
+new file mode 100644
+index 0000000..c36e4df
+--- /dev/null
++++ b/tests/data/cases/line_ranges_first_line_changed.py
+@@ -0,0 +1,19 @@
++# flags: --line-ranges=5-7
++# NOTE: If you need to modify this file, pay special attention to the --line-ranges=
++# flag above as it's formatting specifically these lines.
++
++def restrict_to_this_line(arg1,
++  arg2,
++  arg3):
++    print  ( "This should not be formatted." )
++    print  ( "This should not be formatted." )
++
++# output
++# flags: --line-ranges=5-7
++# NOTE: If you need to modify this file, pay special attention to the --line-ranges=
++# flag above as it's formatting specifically these lines.
++
++
++def restrict_to_this_line(arg1, arg2, arg3):
++    print  ( "This should not be formatted." )
++    print  ( "This should not be formatted." )
+diff --git a/tests/test_ranges.py b/tests/test_ranges.py
+index 189461d..def7c99 100644
+--- a/tests/test_ranges.py
++++ b/tests/test_ranges.py
+@@ -92,7 +92,7 @@ def func(arg1, arg2, arg3):
+     [
+         (
+             [(1, 1)],
+-            [(1, 1)],
++            [],
+         ),
+         (
+             [(1, 2)],
+@@ -211,6 +211,50 @@ def test_diffs(lines: list[tuple[int, int]], adjusted: list[tuple[int, int]]) ->
+     assert adjusted == adjusted_lines(lines, original_source, modified_source)
+ 
+ 
++@pytest.mark.parametrize(
++    "lines,adjusted",
++    [
++        ([(1, 3)], [(1, 1)]),
++        ([(1, 1)], [(1, 1)]),
++        ([(4, 5)], [(2, 3)]),
++    ],
++)
++def test_diff_at_start(
++    lines: list[tuple[int, int]], adjusted: list[tuple[int, int]]
++) -> None:
++    original_source = """\
++def func(arg1,
++  arg2,
++  arg3):
++  pass
++  pass
++"""
++    modified_source = """\
++def func(arg1, arg2, arg3):
++  pass
++  pass
++"""
++    assert adjusted == adjusted_lines(lines, original_source, modified_source)
++
++
++@pytest.mark.parametrize(
++    "lines,modified_source,adjusted",
++    [
++        ([(2, 3)], "X\nY\nY\nX\nX\n", [(2, 3)]),
++        ([(2, 2), (4, 4)], "X\nY\nX\nY\nX\n", [(2, 2), (4, 4)]),
++        ([(5, 5)], "X\nX\nX\nX\nY\n", [(5, 5)]),
++        ([(1, 1), (5, 5)], "Y\nX\nX\nX\nY\n", [(1, 1), (5, 5)]),
++    ],
++)
++def test_diffs_with_repeated_lines(
++    lines: list[tuple[int, int]],
++    modified_source: str,
++    adjusted: list[tuple[int, int]],
++) -> None:
++    original_source = "X\nX\nX\nX\nX\n"
++    assert adjusted == adjusted_lines(lines, original_source, modified_source)
++
++
+ @pytest.mark.parametrize(
+     "lines,sanitized",
+     [

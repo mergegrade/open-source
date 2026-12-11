@@ -1,0 +1,176 @@
+diff --git a/sqlglot/tokenizer_core.py b/sqlglot/tokenizer_core.py
+index 4adeada0a..d2843a0e3 100644
+--- a/sqlglot/tokenizer_core.py
++++ b/sqlglot/tokenizer_core.py
+@@ -587,6 +587,7 @@ class TokenizerCore:
+         "numeric_escapes_are_bytes",
+         "byte_strings_are_bytes",
+         "lone_surrogate_replacement",
++        "comment_start_chars",
+     )
+ 
+     def __init__(
+@@ -658,6 +659,7 @@ class TokenizerCore:
+         self.numeric_escapes_are_bytes = numeric_escapes_are_bytes
+         self.byte_strings_are_bytes = byte_strings_are_bytes
+         self.lone_surrogate_replacement = lone_surrogate_replacement
++        self.comment_start_chars = {start[0] for start in comments}
+         self.sql = ""
+         self.size = 0
+         self.tokens: list[Token] = []
+@@ -837,6 +839,12 @@ class TokenizerCore:
+         skip = False
+         trie = self.keyword_trie
+         single_token = char in single_tokens
++        comment_start_chars = self.comment_start_chars
++        word_size = 0
++        # Comments inside a multi-word keyword (e.g. GROUP /* c */ BY) act as whitespace. They
++        # are only consumed here if a longer keyword is matched past them, see word_comments.
++        comments: list[str] = []
++        word_comments = 0
+ 
+         while chars:
+             if not skip:
+@@ -846,12 +854,22 @@ class TokenizerCore:
+                 trie = sub
+                 if 0 in trie:
+                     word = chars
++                    word_size = size
++                    word_comments = len(comments)
+ 
+             end = self._current + size
+             size += 1
+ 
+             if end < sql_size:
+                 char = sql[end]
++
++                if char in comment_start_chars and (prev_space or " " in trie):
++                    comment = self._keyword_comment_at(end)
++                    if comment:
++                        comment_end, comment_text = comment
++                        comments.append(comment_text)
++                        size += comment_end - end - 1
++                        char = " "
+                 single_token = single_token or char in single_tokens
+                 is_space = char.isspace()
+ 
+@@ -875,7 +893,8 @@ class TokenizerCore:
+             if prev_space or single_token or not char:
+                 word = word.upper()
+                 if word in self.keywords:
+-                    self._advance(size - 1)
++                    self._comments.extend(comments[:word_comments])
++                    self._advance(word_size)
+                     self._add(self.keywords[word], text=word)
+                     return
+ 
+@@ -885,6 +904,67 @@ class TokenizerCore:
+ 
+         self._scan_var()
+ 
++    def _keyword_comment_at(self, start: int) -> tuple[int, str] | None:
++        """Returns the end index (exclusive) and text of the comment starting at `start`, if any.
++
++        Unlike `_scan_comment`, this only looks ahead and doesn't move the cursor, so that the
++        caller can back out if the comment doesn't end up inside a matched keyword.
++        """
++        sql = self.sql
++        # The longest delimiter wins, e.g. a hint start "/*+" over "/*"
++        comment_start = max(
++            (delimiter for delimiter in self.comments if sql.startswith(delimiter, start)),
++            key=len,
++            default="",
++        )
++        if not comment_start:
++            return None
++
++        text_start = start + len(comment_start)
++        comment_end = self.comments[comment_start]
++        if comment_end:
++            return self._block_comment_end(comment_start, comment_end, text_start)
++        if not self._is_line_comment_start(comment_start, text_start):
++            return None
++
++        end = self._line_comment_end(text_start)
++        return end, sql[text_start:end]
++
++    def _is_line_comment_start(self, comment_start: str, text_start: int) -> bool:
++        if comment_start != "--" or not self.dash_comment_requires_boundary:
++            return True
++        boundary = self.sql[text_start : text_start + 1]
++        return not boundary or boundary.isspace() or ord(boundary) < 32 or ord(boundary) == 127
++
++    def _line_comment_end(self, end: int) -> int:
++        sql = self.sql
++        stop_at_carriage_return = not self.comments_terminate_at_newline_only
++        while end < self.size and sql[end] != "\n":
++            if stop_at_carriage_return and sql[end] == "\r":
++                break
++            end += 1
++        return end
++
++    def _block_comment_end(
++        self, comment_start: str, comment_end: str, end: int
++    ) -> tuple[int, str] | None:
++        """Matches `_scan_comment` for block comments; an unterminated one yields None."""
++        sql = self.sql
++        text_start = end
++        depth = 1
++        while depth:
++            if end >= self.size:
++                return None
++            if sql.startswith(comment_end, end):
++                depth -= 1
++                end += len(comment_end)
++            elif self.nested_comments and sql.startswith(comment_start, end):
++                depth += 1
++                end += len(comment_start)
++            else:
++                end += 1
++        return end, sql[text_start : end - len(comment_end)]
++
+     def _scan_comment(self, comment_start: str) -> bool:
+         if comment_start not in self.comments:
+             return False
+diff --git a/tests/test_tokens.py b/tests/test_tokens.py
+index 989af9222..dc9d4d8ef 100644
+--- a/tests/test_tokens.py
++++ b/tests/test_tokens.py
+@@ -19,6 +19,20 @@ class TestTokens(unittest.TestCase):
+             self.assertTrue("GROUP" in tokens[0].text.upper())
+             self.assertEqual(len(tokens), length)
+ 
++    def test_space_keywords_with_comments(self):
++        tokenizer = Tokenizer()
++        for sql, token_type, comments in (
++            ("GROUP /* c */ BY a", TokenType.GROUP_BY, [" c "]),
++            ("GROUP/**/BY a", TokenType.GROUP_BY, [""]),
++            ("ORDER -- c\nBY a", TokenType.ORDER_BY, [" c"]),
++            ("PARTITION /* a */ /* b */ BY a", TokenType.PARTITION_BY, [" a ", " b "]),
++            ("PARTITION /* c */ (a)", TokenType.PARTITION, [" c "]),
++        ):
++            with self.subTest(sql):
++                token = tokenizer.tokenize(sql)[0]
++                self.assertEqual(token.token_type, token_type)
++                self.assertEqual(token.comments, comments)
++
+     def test_comment_attachment(self):
+         tokenizer = Tokenizer()
+         sql_comment = [
+diff --git a/tests/test_transpile.py b/tests/test_transpile.py
+index bd934e0a3..6d03743c4 100644
+--- a/tests/test_transpile.py
++++ b/tests/test_transpile.py
+@@ -116,6 +116,12 @@ class TestTranspile(unittest.TestCase):
+         self.validate("SELECT a\r\nFROM b", "SELECT a FROM b")
+ 
+     def test_comments(self):
++        self.validate("SELECT a FROM t GROUP /* c */ BY a", "SELECT a FROM t /* c */ GROUP BY a")
++        self.validate("SELECT a FROM t ORDER -- c\nBY a", "SELECT a FROM t /* c */ ORDER BY a")
++        self.validate(
++            "SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t",
++            "SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t",
++        )
+         self.validate(
+             "select /* asfd /* asdf */ asdf */ 1",
+             "/* asfd / * asdf * / asdf */ SELECT 1",

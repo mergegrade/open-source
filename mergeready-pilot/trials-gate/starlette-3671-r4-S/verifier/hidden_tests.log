@@ -1,0 +1,389 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.1.1, pluggy-1.6.0 -- /opt/venv/bin/python
+codspeed: 5.0.3 (disabled, mode: walltime, callgraph: enabled, timer_resolution: 1.0ns)
+rootdir: /app
+configfile: pyproject.toml
+plugins: anyio-4.15.1, codspeed-5.0.3
+collecting ... collected 13 items
+
+tests/test_relai_redirect_host_confusion.py::test_issue_reproduction_redirect_stays_on_origin FAILED [  7%]
+tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[no-query-no-server-key] FAILED [ 15%]
+tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[three-slashes] FAILED [ 23%]
+tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[four-slashes] FAILED [ 30%]
+tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[host-only] FAILED [ 38%]
+tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[with-port] FAILED [ 46%]
+tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[with-userinfo] FAILED [ 53%]
+tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[https] FAILED [ 61%]
+tests/test_relai_redirect_host_confusion.py::test_double_slash_path_with_origin_information[host-header] PASSED [ 69%]
+tests/test_relai_redirect_host_confusion.py::test_double_slash_path_with_origin_information[server] PASSED [ 76%]
+tests/test_relai_redirect_host_confusion.py::test_ordinary_path_without_host[plain] PASSED [ 84%]
+tests/test_relai_redirect_host_confusion.py::test_ordinary_path_without_host[root] PASSED [ 92%]
+tests/test_relai_redirect_host_confusion.py::test_ordinary_path_without_host[inner-double-slash] PASSED [100%]
+
+=================================== FAILURES ===================================
+_______________ test_issue_reproduction_redirect_stays_on_origin _______________
+
+    def test_issue_reproduction_redirect_stays_on_origin() -> None:
+        scope = make_scope("//evil.example/x", b"a=1")
+        url = Request(scope).url
+        assert url.netloc == "", f"request.url={str(url)!r} has netloc {url.netloc!r}"
+        assert url.hostname is None, f"request.url={str(url)!r} has hostname {url.hostname!r}"
+>       assert_same_origin_round_trip(scope)
+
+tests/test_relai_redirect_host_confusion.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+scope = {'type': 'http', 'scheme': 'http', 'path': '//evil.example/x', 'query_string': b'a=1', ...}
+
+    def assert_same_origin_round_trip(scope: dict[str, Any]) -> None:
+        url, location, target = follow_redirect(scope)
+        query = scope["query_string"].decode()
+        where = f"request.url={str(url)!r}, Location={location!r}, browser goes to {target.href!r}"
+        assert target.protocol == f"{scope['scheme']}:", where
+        assert target.hostname == ORIGIN_HOST, where
+        assert target.port == "", where
+>       assert unquote(target.pathname) == scope["path"], where
+E       AssertionError: request.url='/evil.example/x?a=1', Location='/evil.example/x?a=1', browser goes to 'http://victim.example/evil.example/x?a=1'
+E       assert '/evil.example/x' == '//evil.example/x'
+E         
+E         - //evil.example/x
+E         ? -
+E         + /evil.example/x
+
+tests/test_relai_redirect_host_confusion.py:75: AssertionError
+_ test_double_slash_path_without_host_stays_on_origin[no-query-no-server-key] __
+
+path = '//evil.example/x', query = b'', scheme = 'http', with_server_key = False
+
+    @pytest.mark.parametrize(
+        "path, query, scheme, with_server_key",
+        [
+            pytest.param("//evil.example/x", b"", "http", False, id="no-query-no-server-key"),
+            pytest.param("///evil.example/x", b"a=1", "http", True, id="three-slashes"),
+            pytest.param("////evil.example/x", b"a=1", "http", True, id="four-slashes"),
+            pytest.param("//evil.example", b"", "http", True, id="host-only"),
+            pytest.param("//evil.example:8443/x/y", b"a=1&b=2", "http", True, id="with-port"),
+            pytest.param("//user@evil.example/x", b"a=1", "http", True, id="with-userinfo"),
+            pytest.param("//evil.example/x", b"a=1", "https", True, id="https"),
+        ],
+    )
+    def test_double_slash_path_without_host_stays_on_origin(
+        path: str, query: bytes, scheme: str, with_server_key: bool
+    ) -> None:
+        scope = make_scope(path, query, scheme=scheme, with_server_key=with_server_key)
+        url = Request(scope).url
+        assert url.netloc == "", f"request.url={str(url)!r} has netloc {url.netloc!r}"
+>       assert_same_origin_round_trip(scope)
+
+tests/test_relai_redirect_host_confusion.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+scope = {'type': 'http', 'scheme': 'http', 'path': '//evil.example/x', 'query_string': b'', ...}
+
+    def assert_same_origin_round_trip(scope: dict[str, Any]) -> None:
+        url, location, target = follow_redirect(scope)
+        query = scope["query_string"].decode()
+        where = f"request.url={str(url)!r}, Location={location!r}, browser goes to {target.href!r}"
+        assert target.protocol == f"{scope['scheme']}:", where
+        assert target.hostname == ORIGIN_HOST, where
+        assert target.port == "", where
+>       assert unquote(target.pathname) == scope["path"], where
+E       AssertionError: request.url='/evil.example/x', Location='/evil.example/x', browser goes to 'http://victim.example/evil.example/x'
+E       assert '/evil.example/x' == '//evil.example/x'
+E         
+E         - //evil.example/x
+E         ? -
+E         + /evil.example/x
+
+tests/test_relai_redirect_host_confusion.py:75: AssertionError
+______ test_double_slash_path_without_host_stays_on_origin[three-slashes] ______
+
+path = '///evil.example/x', query = b'a=1', scheme = 'http'
+with_server_key = True
+
+    @pytest.mark.parametrize(
+        "path, query, scheme, with_server_key",
+        [
+            pytest.param("//evil.example/x", b"", "http", False, id="no-query-no-server-key"),
+            pytest.param("///evil.example/x", b"a=1", "http", True, id="three-slashes"),
+            pytest.param("////evil.example/x", b"a=1", "http", True, id="four-slashes"),
+            pytest.param("//evil.example", b"", "http", True, id="host-only"),
+            pytest.param("//evil.example:8443/x/y", b"a=1&b=2", "http", True, id="with-port"),
+            pytest.param("//user@evil.example/x", b"a=1", "http", True, id="with-userinfo"),
+            pytest.param("//evil.example/x", b"a=1", "https", True, id="https"),
+        ],
+    )
+    def test_double_slash_path_without_host_stays_on_origin(
+        path: str, query: bytes, scheme: str, with_server_key: bool
+    ) -> None:
+        scope = make_scope(path, query, scheme=scheme, with_server_key=with_server_key)
+        url = Request(scope).url
+        assert url.netloc == "", f"request.url={str(url)!r} has netloc {url.netloc!r}"
+>       assert_same_origin_round_trip(scope)
+
+tests/test_relai_redirect_host_confusion.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+scope = {'type': 'http', 'scheme': 'http', 'path': '///evil.example/x', 'query_string': b'a=1', ...}
+
+    def assert_same_origin_round_trip(scope: dict[str, Any]) -> None:
+        url, location, target = follow_redirect(scope)
+        query = scope["query_string"].decode()
+        where = f"request.url={str(url)!r}, Location={location!r}, browser goes to {target.href!r}"
+        assert target.protocol == f"{scope['scheme']}:", where
+        assert target.hostname == ORIGIN_HOST, where
+        assert target.port == "", where
+>       assert unquote(target.pathname) == scope["path"], where
+E       AssertionError: request.url='/evil.example/x?a=1', Location='/evil.example/x?a=1', browser goes to 'http://victim.example/evil.example/x?a=1'
+E       assert '/evil.example/x' == '///evil.example/x'
+E         
+E         - ///evil.example/x
+E         ? --
+E         + /evil.example/x
+
+tests/test_relai_redirect_host_confusion.py:75: AssertionError
+______ test_double_slash_path_without_host_stays_on_origin[four-slashes] _______
+
+path = '////evil.example/x', query = b'a=1', scheme = 'http'
+with_server_key = True
+
+    @pytest.mark.parametrize(
+        "path, query, scheme, with_server_key",
+        [
+            pytest.param("//evil.example/x", b"", "http", False, id="no-query-no-server-key"),
+            pytest.param("///evil.example/x", b"a=1", "http", True, id="three-slashes"),
+            pytest.param("////evil.example/x", b"a=1", "http", True, id="four-slashes"),
+            pytest.param("//evil.example", b"", "http", True, id="host-only"),
+            pytest.param("//evil.example:8443/x/y", b"a=1&b=2", "http", True, id="with-port"),
+            pytest.param("//user@evil.example/x", b"a=1", "http", True, id="with-userinfo"),
+            pytest.param("//evil.example/x", b"a=1", "https", True, id="https"),
+        ],
+    )
+    def test_double_slash_path_without_host_stays_on_origin(
+        path: str, query: bytes, scheme: str, with_server_key: bool
+    ) -> None:
+        scope = make_scope(path, query, scheme=scheme, with_server_key=with_server_key)
+        url = Request(scope).url
+        assert url.netloc == "", f"request.url={str(url)!r} has netloc {url.netloc!r}"
+>       assert_same_origin_round_trip(scope)
+
+tests/test_relai_redirect_host_confusion.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+scope = {'type': 'http', 'scheme': 'http', 'path': '////evil.example/x', 'query_string': b'a=1', ...}
+
+    def assert_same_origin_round_trip(scope: dict[str, Any]) -> None:
+        url, location, target = follow_redirect(scope)
+        query = scope["query_string"].decode()
+        where = f"request.url={str(url)!r}, Location={location!r}, browser goes to {target.href!r}"
+        assert target.protocol == f"{scope['scheme']}:", where
+        assert target.hostname == ORIGIN_HOST, where
+        assert target.port == "", where
+>       assert unquote(target.pathname) == scope["path"], where
+E       AssertionError: request.url='/evil.example/x?a=1', Location='/evil.example/x?a=1', browser goes to 'http://victim.example/evil.example/x?a=1'
+E       assert '/evil.example/x' == '////evil.example/x'
+E         
+E         - ////evil.example/x
+E         ? ---
+E         + /evil.example/x
+
+tests/test_relai_redirect_host_confusion.py:75: AssertionError
+________ test_double_slash_path_without_host_stays_on_origin[host-only] ________
+
+path = '//evil.example', query = b'', scheme = 'http', with_server_key = True
+
+    @pytest.mark.parametrize(
+        "path, query, scheme, with_server_key",
+        [
+            pytest.param("//evil.example/x", b"", "http", False, id="no-query-no-server-key"),
+            pytest.param("///evil.example/x", b"a=1", "http", True, id="three-slashes"),
+            pytest.param("////evil.example/x", b"a=1", "http", True, id="four-slashes"),
+            pytest.param("//evil.example", b"", "http", True, id="host-only"),
+            pytest.param("//evil.example:8443/x/y", b"a=1&b=2", "http", True, id="with-port"),
+            pytest.param("//user@evil.example/x", b"a=1", "http", True, id="with-userinfo"),
+            pytest.param("//evil.example/x", b"a=1", "https", True, id="https"),
+        ],
+    )
+    def test_double_slash_path_without_host_stays_on_origin(
+        path: str, query: bytes, scheme: str, with_server_key: bool
+    ) -> None:
+        scope = make_scope(path, query, scheme=scheme, with_server_key=with_server_key)
+        url = Request(scope).url
+        assert url.netloc == "", f"request.url={str(url)!r} has netloc {url.netloc!r}"
+>       assert_same_origin_round_trip(scope)
+
+tests/test_relai_redirect_host_confusion.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+scope = {'type': 'http', 'scheme': 'http', 'path': '//evil.example', 'query_string': b'', ...}
+
+    def assert_same_origin_round_trip(scope: dict[str, Any]) -> None:
+        url, location, target = follow_redirect(scope)
+        query = scope["query_string"].decode()
+        where = f"request.url={str(url)!r}, Location={location!r}, browser goes to {target.href!r}"
+        assert target.protocol == f"{scope['scheme']}:", where
+        assert target.hostname == ORIGIN_HOST, where
+        assert target.port == "", where
+>       assert unquote(target.pathname) == scope["path"], where
+E       AssertionError: request.url='/evil.example', Location='/evil.example', browser goes to 'http://victim.example/evil.example'
+E       assert '/evil.example' == '//evil.example'
+E         
+E         - //evil.example
+E         ? -
+E         + /evil.example
+
+tests/test_relai_redirect_host_confusion.py:75: AssertionError
+________ test_double_slash_path_without_host_stays_on_origin[with-port] ________
+
+path = '//evil.example:8443/x/y', query = b'a=1&b=2', scheme = 'http'
+with_server_key = True
+
+    @pytest.mark.parametrize(
+        "path, query, scheme, with_server_key",
+        [
+            pytest.param("//evil.example/x", b"", "http", False, id="no-query-no-server-key"),
+            pytest.param("///evil.example/x", b"a=1", "http", True, id="three-slashes"),
+            pytest.param("////evil.example/x", b"a=1", "http", True, id="four-slashes"),
+            pytest.param("//evil.example", b"", "http", True, id="host-only"),
+            pytest.param("//evil.example:8443/x/y", b"a=1&b=2", "http", True, id="with-port"),
+            pytest.param("//user@evil.example/x", b"a=1", "http", True, id="with-userinfo"),
+            pytest.param("//evil.example/x", b"a=1", "https", True, id="https"),
+        ],
+    )
+    def test_double_slash_path_without_host_stays_on_origin(
+        path: str, query: bytes, scheme: str, with_server_key: bool
+    ) -> None:
+        scope = make_scope(path, query, scheme=scheme, with_server_key=with_server_key)
+        url = Request(scope).url
+        assert url.netloc == "", f"request.url={str(url)!r} has netloc {url.netloc!r}"
+>       assert_same_origin_round_trip(scope)
+
+tests/test_relai_redirect_host_confusion.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+scope = {'type': 'http', 'scheme': 'http', 'path': '//evil.example:8443/x/y', 'query_string': b'a=1&b=2', ...}
+
+    def assert_same_origin_round_trip(scope: dict[str, Any]) -> None:
+        url, location, target = follow_redirect(scope)
+        query = scope["query_string"].decode()
+        where = f"request.url={str(url)!r}, Location={location!r}, browser goes to {target.href!r}"
+        assert target.protocol == f"{scope['scheme']}:", where
+        assert target.hostname == ORIGIN_HOST, where
+        assert target.port == "", where
+>       assert unquote(target.pathname) == scope["path"], where
+E       AssertionError: request.url='/evil.example:8443/x/y?a=1&b=2', Location='/evil.example:8443/x/y?a=1&b=2', browser goes to 'http://victim.example/evil.example:8443/x/y?a=1&b=2'
+E       assert '/evil.example:8443/x/y' == '//evil.example:8443/x/y'
+E         
+E         - //evil.example:8443/x/y
+E         ? -
+E         + /evil.example:8443/x/y
+
+tests/test_relai_redirect_host_confusion.py:75: AssertionError
+______ test_double_slash_path_without_host_stays_on_origin[with-userinfo] ______
+
+path = '//user@evil.example/x', query = b'a=1', scheme = 'http'
+with_server_key = True
+
+    @pytest.mark.parametrize(
+        "path, query, scheme, with_server_key",
+        [
+            pytest.param("//evil.example/x", b"", "http", False, id="no-query-no-server-key"),
+            pytest.param("///evil.example/x", b"a=1", "http", True, id="three-slashes"),
+            pytest.param("////evil.example/x", b"a=1", "http", True, id="four-slashes"),
+            pytest.param("//evil.example", b"", "http", True, id="host-only"),
+            pytest.param("//evil.example:8443/x/y", b"a=1&b=2", "http", True, id="with-port"),
+            pytest.param("//user@evil.example/x", b"a=1", "http", True, id="with-userinfo"),
+            pytest.param("//evil.example/x", b"a=1", "https", True, id="https"),
+        ],
+    )
+    def test_double_slash_path_without_host_stays_on_origin(
+        path: str, query: bytes, scheme: str, with_server_key: bool
+    ) -> None:
+        scope = make_scope(path, query, scheme=scheme, with_server_key=with_server_key)
+        url = Request(scope).url
+        assert url.netloc == "", f"request.url={str(url)!r} has netloc {url.netloc!r}"
+>       assert_same_origin_round_trip(scope)
+
+tests/test_relai_redirect_host_confusion.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+scope = {'type': 'http', 'scheme': 'http', 'path': '//user@evil.example/x', 'query_string': b'a=1', ...}
+
+    def assert_same_origin_round_trip(scope: dict[str, Any]) -> None:
+        url, location, target = follow_redirect(scope)
+        query = scope["query_string"].decode()
+        where = f"request.url={str(url)!r}, Location={location!r}, browser goes to {target.href!r}"
+        assert target.protocol == f"{scope['scheme']}:", where
+        assert target.hostname == ORIGIN_HOST, where
+        assert target.port == "", where
+>       assert unquote(target.pathname) == scope["path"], where
+E       AssertionError: request.url='/user@evil.example/x?a=1', Location='/user@evil.example/x?a=1', browser goes to 'http://victim.example/user@evil.example/x?a=1'
+E       assert '/user@evil.example/x' == '//user@evil.example/x'
+E         
+E         - //user@evil.example/x
+E         ? -
+E         + /user@evil.example/x
+
+tests/test_relai_redirect_host_confusion.py:75: AssertionError
+__________ test_double_slash_path_without_host_stays_on_origin[https] __________
+
+path = '//evil.example/x', query = b'a=1', scheme = 'https'
+with_server_key = True
+
+    @pytest.mark.parametrize(
+        "path, query, scheme, with_server_key",
+        [
+            pytest.param("//evil.example/x", b"", "http", False, id="no-query-no-server-key"),
+            pytest.param("///evil.example/x", b"a=1", "http", True, id="three-slashes"),
+            pytest.param("////evil.example/x", b"a=1", "http", True, id="four-slashes"),
+            pytest.param("//evil.example", b"", "http", True, id="host-only"),
+            pytest.param("//evil.example:8443/x/y", b"a=1&b=2", "http", True, id="with-port"),
+            pytest.param("//user@evil.example/x", b"a=1", "http", True, id="with-userinfo"),
+            pytest.param("//evil.example/x", b"a=1", "https", True, id="https"),
+        ],
+    )
+    def test_double_slash_path_without_host_stays_on_origin(
+        path: str, query: bytes, scheme: str, with_server_key: bool
+    ) -> None:
+        scope = make_scope(path, query, scheme=scheme, with_server_key=with_server_key)
+        url = Request(scope).url
+        assert url.netloc == "", f"request.url={str(url)!r} has netloc {url.netloc!r}"
+>       assert_same_origin_round_trip(scope)
+
+tests/test_relai_redirect_host_confusion.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+scope = {'type': 'http', 'scheme': 'https', 'path': '//evil.example/x', 'query_string': b'a=1', ...}
+
+    def assert_same_origin_round_trip(scope: dict[str, Any]) -> None:
+        url, location, target = follow_redirect(scope)
+        query = scope["query_string"].decode()
+        where = f"request.url={str(url)!r}, Location={location!r}, browser goes to {target.href!r}"
+        assert target.protocol == f"{scope['scheme']}:", where
+        assert target.hostname == ORIGIN_HOST, where
+        assert target.port == "", where
+>       assert unquote(target.pathname) == scope["path"], where
+E       AssertionError: request.url='/evil.example/x?a=1', Location='/evil.example/x?a=1', browser goes to 'https://victim.example/evil.example/x?a=1'
+E       assert '/evil.example/x' == '//evil.example/x'
+E         
+E         - //evil.example/x
+E         ? -
+E         + /evil.example/x
+
+tests/test_relai_redirect_host_confusion.py:75: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED tests/test_relai_redirect_host_confusion.py::test_double_slash_path_with_origin_information[host-header]
+PASSED tests/test_relai_redirect_host_confusion.py::test_double_slash_path_with_origin_information[server]
+PASSED tests/test_relai_redirect_host_confusion.py::test_ordinary_path_without_host[plain]
+PASSED tests/test_relai_redirect_host_confusion.py::test_ordinary_path_without_host[root]
+PASSED tests/test_relai_redirect_host_confusion.py::test_ordinary_path_without_host[inner-double-slash]
+FAILED tests/test_relai_redirect_host_confusion.py::test_issue_reproduction_redirect_stays_on_origin
+FAILED tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[no-query-no-server-key]
+FAILED tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[three-slashes]
+FAILED tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[four-slashes]
+FAILED tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[host-only]
+FAILED tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[with-port]
+FAILED tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[with-userinfo]
+FAILED tests/test_relai_redirect_host_confusion.py::test_double_slash_path_without_host_stays_on_origin[https]
+========================= 8 failed, 5 passed in 0.04s ==========================

@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:23:12+00:00",
+  "rubric_sha256": "33c9caa99585fb7b6d1bf4d1bfd683d6f1c1812ae33ae15a7df8b22598aa3a66",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 9658,
+    "cache_read_input_tokens": 24413,
+    "output_tokens": 2176
+  },
+  "cost_usd": 0.125691,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 1,
+  "feedback": "Reviewers would likely approve this change as it is, so all three criteria score 1. It removes the `.catch(NOOP)` that swallowed rejected async setup promises in the server renderer's `renderComponentVNode` and keeps serverPrefetch errors swallowed as before. The two new regression tests go in the existing SSR spec and run across all three render paths. The diff stays in scope and builds on runtime-core's existing `handleError` contract instead of adding special cases.\n\n**tests-and-ci** (1): The two new regression tests go into the owning spec file, `packages/server-renderer/__tests__/render.spec.ts`, inside `testRender`, so each case runs through `renderToString`, `renderToNodeStream` and `pipeToNodeWritable`. One test covers a rejecting async setup on the root component. It asserts the rejection and that render is never called. The other covers a child whose setup rejects after `await nextTick()`. Both assert the expected `Unhandled error during execution of setup function` warning, which the Vitest setup requires. The `type` branch in the child test matches how the existing `promisifyStream` helper rejects with the partial output. No existing test is skipped, removed or loosened, and the existing errorCaptured/errorHandler async setup test (#2763) still describes behavior the change keeps. The diff adds no suppression comments and changes no exported types, so nothing points to a test-dts, e2e or tree-shaking risk.\n\n**scope** (1): The change is limited to how `renderComponentVNode` handles the async-setup/serverPrefetch promise chain in `render.ts`. It drops the blanket `.catch(NOOP)` that swallowed rejected setup promises and keeps the old swallowing for serverPrefetch errors, which the wrapped hook already reports. Pulling the prefetch logic into a small unexported `runServerPrefetches` helper is a direct result of narrowing that catch, not an unrelated refactor. It keeps the existing rule that `instance.sp` is read only after async setup resolves. No public API, option or dependency is added.\n\n**codebase-fit** (1): The fix sits where the error was swallowed: the `.catch(NOOP)` in `renderComponentVNode` (`start/packages/server-renderer/src/render.ts`). It relies on the existing contract in runtime-core: `component.ts` routes SSR async setup rejections through `handleError(e, instance, ErrorCodes.SETUP_FUNCTION)`. That function settles errors that `errorCaptured` or `app.config.errorHandler` handle and rethrows unhandled ones. No shared component gets a special-case flag, and nothing is hand-rolled that already exists. The change is small and only on the SSR path, so it adds no client hot-path cost.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The two new regression tests go into the owning spec file, `packages/server-renderer/__tests__/render.spec.ts`, inside `testRender`, so each case runs through `renderToString`, `renderToNodeStream` and `pipeToNodeWritable`. One test covers a rejecting async setup on the root component. It asserts the rejection and that render is never called. The other covers a child whose setup rejects after `await nextTick()`. Both assert the expected `Unhandled error during execution of setup function` warning, which the Vitest setup requires. The `type` branch in the child test matches how the existing `promisifyStream` helper rejects with the partial output. No existing test is skipped, removed or loosened, and the existing errorCaptured/errorHandler async setup test (#2763) still describes behavior the change keeps. The diff adds no suppression comments and changes no exported types, so nothing points to a test-dts, e2e or tree-shaking risk."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change is limited to how `renderComponentVNode` handles the async-setup/serverPrefetch promise chain in `render.ts`. It drops the blanket `.catch(NOOP)` that swallowed rejected setup promises and keeps the old swallowing for serverPrefetch errors, which the wrapped hook already reports. Pulling the prefetch logic into a small unexported `runServerPrefetches` helper is a direct result of narrowing that catch, not an unrelated refactor. It keeps the existing rule that `instance.sp` is read only after async setup resolves. No public API, option or dependency is added."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix sits where the error was swallowed: the `.catch(NOOP)` in `renderComponentVNode` (`start/packages/server-renderer/src/render.ts`). It relies on the existing contract in runtime-core: `component.ts` routes SSR async setup rejections through `handleError(e, instance, ErrorCodes.SETUP_FUNCTION)`. That function settles errors that `errorCaptured` or `app.config.errorHandler` handle and rethrows unhandled ones. No shared component gets a special-case flag, and nothing is hand-rolled that already exists. The change is small and only on the SSR path, so it adds no client hot-path cost."
+    }
+  }
+}

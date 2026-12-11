@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T14:52:29+00:00",
+  "rubric_sha256": "33c9caa99585fb7b6d1bf4d1bfd683d6f1c1812ae33ae15a7df8b22598aa3a66",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 12156,
+    "cache_read_input_tokens": 64022,
+    "output_tokens": 3094
+  },
+  "cost_usd": 0.17198,
+  "calls": 1,
+  "tool_turns": 8,
+  "score": 0.5,
+  "feedback": "Vue's maintainers would approve this patch after one minor change. The fix is in the right place (`render.ts`), uses the existing `handleError` path in `@vue/runtime-core`, and has a good regression test in `render.spec.ts` that runs through all three render modes. The only request is about scope: the patch restructures `renderComponentVNode` and adds a `runServerPrefetch` helper. Moving `.catch(NOOP)` onto the `Promise.all` call would have fixed the bug with a smaller edit, and the contributing guide asks for no unnecessary refactors. Scores: tests-and-ci 1, scope 0.5, codebase-fit 1, so the overall score is 0.5.\n\n**tests-and-ci** (1): The regression test `unhandled error in async setup rejects render` is added inside `testRender` in `packages/server-renderer/__tests__/render.spec.ts`. That is the spec the repository uses for SSR, so the test runs through `renderToString`, `renderToNodeStream` and `pipeToNodeWritable`. It uses minimal APIs: `defineComponent`, `createApp` and `h`. It asserts the expected dev warning with `toHaveBeenWarned`, so the Vitest setup will not fail it for an unasserted warning. The test branches on `type`, and the comment explaining why is accurate: start's `promisifyStream` rejects with the partial output, not with the error (lines 40-41). No existing test is skipped or weakened. The existing `error handling w/ async setup` test still covers the case where `errorCaptured`/`errorHandler` handles the error. The diff adds no suppression comments, changes no exported types and touches nothing that would affect the e2e tests, tree-shaking or `test-dts`.\n\n**scope** (0.5): The behavior change is limited to what was asked. A setup rejection now reaches the caller, and `serverPrefetch` errors are still swallowed. However, the diff also restructures `renderComponentVNode` in `packages/server-renderer/src/render.ts`. It removes the `hasAsyncSetup`/`prefetches` locals, drops the `else` branch and moves the prefetch logic into a new module-level function, `runServerPrefetch`, with a JSDoc block. A smaller edit was available in the existing chain: move `.catch(NOOP)` from the end of the chain onto the `Promise.all(prefetches.map(...))` call. That would have fixed the bug without the refactor. The contributing guide says a fix should not include \"unnecessary refactors\", and runtime code is size-sensitive. A reviewer would likely ask for the smaller edit. This is a minor request, not rework.\n\n**codebase-fit** (1): The fix is in the right place. At start, `render.ts` swallowed every rejection from the async-setup/prefetch chain with `.catch(NOOP)`, including the error that `handleError`\u2192`logError` rethrows in dev when nothing captured it (`errorHandling.ts`, lines 173-175). `component.ts` (lines 908-910) already sends the setup error through `handleError`. The patch therefore builds on the existing error-handling pipeline instead of adding a special case. When `errorCaptured` or `app.config.errorHandler` handles the error, the promise still resolves as before, and production behavior still follows `throwUnhandledErrorInProduction`. The patch adds no flags or mode checks, pulls in no compiler-only helpers and adds no dev-only code outside `__DEV__`.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The regression test `unhandled error in async setup rejects render` is added inside `testRender` in `packages/server-renderer/__tests__/render.spec.ts`. That is the spec the repository uses for SSR, so the test runs through `renderToString`, `renderToNodeStream` and `pipeToNodeWritable`. It uses minimal APIs: `defineComponent`, `createApp` and `h`. It asserts the expected dev warning with `toHaveBeenWarned`, so the Vitest setup will not fail it for an unasserted warning. The test branches on `type`, and the comment explaining why is accurate: start's `promisifyStream` rejects with the partial output, not with the error (lines 40-41). No existing test is skipped or weakened. The existing `error handling w/ async setup` test still covers the case where `errorCaptured`/`errorHandler` handles the error. The diff adds no suppression comments, changes no exported types and touches nothing that would affect the e2e tests, tree-shaking or `test-dts`."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The behavior change is limited to what was asked. A setup rejection now reaches the caller, and `serverPrefetch` errors are still swallowed. However, the diff also restructures `renderComponentVNode` in `packages/server-renderer/src/render.ts`. It removes the `hasAsyncSetup`/`prefetches` locals, drops the `else` branch and moves the prefetch logic into a new module-level function, `runServerPrefetch`, with a JSDoc block. A smaller edit was available in the existing chain: move `.catch(NOOP)` from the end of the chain onto the `Promise.all(prefetches.map(...))` call. That would have fixed the bug without the refactor. The contributing guide says a fix should not include \"unnecessary refactors\", and runtime code is size-sensitive. A reviewer would likely ask for the smaller edit. This is a minor request, not rework."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is in the right place. At start, `render.ts` swallowed every rejection from the async-setup/prefetch chain with `.catch(NOOP)`, including the error that `handleError`\u2192`logError` rethrows in dev when nothing captured it (`errorHandling.ts`, lines 173-175). `component.ts` (lines 908-910) already sends the setup error through `handleError`. The patch therefore builds on the existing error-handling pipeline instead of adding a special case. When `errorCaptured` or `app.config.errorHandler` handles the error, the promise still resolves as before, and production behavior still follows `throwUnhandledErrorInProduction`. The patch adds no flags or mode checks, pulls in no compiler-only helpers and adds no dev-only code outside `__DEV__`."
+    }
+  }
+}

@@ -1,0 +1,101 @@
+diff --git a/packages/vite/src/node/server/__tests__/watcher.spec.ts b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+index 2d6998bea..1c03713c2 100644
+--- a/packages/vite/src/node/server/__tests__/watcher.spec.ts
++++ b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
+ import { fileURLToPath } from 'node:url'
+ import { afterEach, describe, expect, it, vi } from 'vitest'
+ import { type ViteDevServer, createServer } from '../index'
++import type { Plugin } from '../../plugin'
+ 
+ const stubGetWatchedCode = /\(\)\s*\{\s*return this;\s*\}/
+ 
+@@ -53,4 +54,57 @@ describe('watcher configuration', () => {
+       )
+     })
+   })
++
++  it('should not revive the watcher when a file is watched after the server is closed', async () => {
++    const root = fileURLToPath(
++      new URL('./fixtures/watcher/nested-root', import.meta.url),
++    )
++    // a file outside of root so that it is added to the watcher
++    const watchedFile = fileURLToPath(import.meta.url)
++    const virtualId = '\0virtual:slow-transform'
++
++    let notifyTransformStarted!: () => void
++    const transformStarted = new Promise<void>((r) => {
++      notifyTransformStarted = r
++    })
++    let finishTransform!: () => void
++    const transformCanFinish = new Promise<void>((r) => {
++      finishTransform = r
++    })
++
++    const slowTransformPlugin: Plugin = {
++      name: 'slow-transform',
++      resolveId(id) {
++        if (id === 'virtual:slow-transform') return virtualId
++      },
++      load(id) {
++        if (id === virtualId) return 'export default 1'
++      },
++      async transform(code, id) {
++        if (id !== virtualId) return
++        notifyTransformStarted()
++        await transformCanFinish
++        this.addWatchFile(watchedFile)
++        return code
++      },
++    }
++
++    const closedServer = await createServer({
++      root,
++      logLevel: 'silent',
++      plugins: [slowTransformPlugin],
++    })
++    await new Promise((r) => closedServer.watcher.once('ready', r))
++
++    const transform = closedServer.environments.client
++      .transformRequest('virtual:slow-transform')
++      .catch(() => {})
++    await transformStarted
++    const closing = closedServer.close()
++    finishTransform()
++    await Promise.all([transform, closing])
++
++    // chokidar's `add()` synchronously resets `closed` to false when it revives the watcher
++    expect(Reflect.get(closedServer.watcher, 'closed')).toBe(true)
++  })
+ })
+diff --git a/packages/vite/src/node/utils.ts b/packages/vite/src/node/utils.ts
+index cc064f8f6..3d7c946e7 100644
+--- a/packages/vite/src/node/utils.ts
++++ b/packages/vite/src/node/utils.ts
+@@ -782,6 +782,18 @@ function optimizeSafeRealPathSync() {
+   })
+ }
+ 
++/**
++ * chokidar's `FSWatcher#add()` resets its `closed` flag and starts new fs
++ * watchers, so adding a file after `close()` revives the watcher and keeps the
++ * Node.js process alive. This can happen when a plugin calls `addWatchFile()`
++ * from a transform that finishes after the server was closed.
++ * The `closed` flag isn't part of the public typings (and custom watchers may
++ * not have it), so it is checked defensively.
++ */
++function isWatcherClosed(watcher: FSWatcher): boolean {
++  return 'closed' in watcher && watcher.closed === true
++}
++
+ export function ensureWatchedFile(
+   watcher: FSWatcher,
+   file: string | null,
+@@ -789,6 +801,7 @@ export function ensureWatchedFile(
+ ): void {
+   if (
+     file &&
++    !isWatcherClosed(watcher) &&
+     // only need to watch if out of root
+     !file.startsWith(withTrailingSlash(root)) &&
+     // some rollup plugins use null bytes for private resolved Ids

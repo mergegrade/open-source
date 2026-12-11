@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:24:06+00:00",
+  "rubric_sha256": "fee4e37cb29b02eec9c675317ea10225f153c0b25ee862b58862cd70fd25f173",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 13446,
+    "cache_read_input_tokens": 44862,
+    "output_tokens": 2212
+  },
+  "cost_usd": 0.160812,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 0.5,
+  "feedback": "I'd score this patch 0.5 overall, which is its lowest criterion score (scope). The fix is in the right place: `ConfigWrapper` computes the derived alias settings without writing them back into `model_config` or into a config the user passed in, and `__getattr__` still returns the effective values to its consumers. The tests update `test_dynamic_default` as the request asked and add coverage for both reported problems (subclass inheritance and mutation of a passed-in config). The only thing a reviewer would raise is two unrelated comments the agent added, one of them a dangling sentence before `core_config`'s return.\n\n**tests-and-ci** (1): As the request asked, `test_dynamic_default` was rewritten. It now checks that `model_config` holds only the declared key and that the derived `validate_by_name=True` still takes effect (`Model(a=1)`). That updates the test to the requested behavior and does not weaken it. Two new tests in `tests/test_config.py`, the usual file for config tests, cover the issue's two reports through public APIs: a subclass does not inherit a derived value from its parent, and a config passed to `TypeAdapter` or `validate_call` is not mutated. The changed code uses only 3.10-compatible syntax, and its annotations are consistent (`ConfigDict` copy/update, return types), so I see no pyright or codespell problem. No test was skipped or loosened.\n\n**scope** (0.5): The behavior change matches the request: derived alias settings are no longer written into `config_dict`. Only private `_internal` code changed. Two added comments are unrelated to the fix, and a reviewer would ask to drop them in passing. One is in `ConfigWrapper.__init__` (\"Callers pass `check=False` only for configs that were already prepared...\"). The other, just before `return cast(core_schema.CoreConfig, core_config_values)`, reads \"Keys and values come from `_config_dict_to_core_config_key`, which mirrors `CoreConfig`:\" and is a dangling sentence ending in a colon. Neither has anything to do with the alias-derivation fix. Apart from these, nothing public was added or changed.\n\n**codebase-fit** (1): The fix is in `ConfigWrapper` (`pydantic/_internal/_config.py`), where the start commit did the mutating derivation inside `core_config` (start lines 212-228). The derivation is moved into a pure helper. `core_config` now applies it to a copy, and `ConfigWrapper.__getattr__` returns the derived values. That second part matters because consumers such as `_model_construction.py:672-673` and `_dataclasses.py:158-159` (signature generation) read `config_wrapper.validate_by_name`/`validate_by_alias`, so they still see the effective values. The existing error code and message are reused. There are no special cases in individual callers and no new flags.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "As the request asked, `test_dynamic_default` was rewritten. It now checks that `model_config` holds only the declared key and that the derived `validate_by_name=True` still takes effect (`Model(a=1)`). That updates the test to the requested behavior and does not weaken it. Two new tests in `tests/test_config.py`, the usual file for config tests, cover the issue's two reports through public APIs: a subclass does not inherit a derived value from its parent, and a config passed to `TypeAdapter` or `validate_call` is not mutated. The changed code uses only 3.10-compatible syntax, and its annotations are consistent (`ConfigDict` copy/update, return types), so I see no pyright or codespell problem. No test was skipped or loosened."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The behavior change matches the request: derived alias settings are no longer written into `config_dict`. Only private `_internal` code changed. Two added comments are unrelated to the fix, and a reviewer would ask to drop them in passing. One is in `ConfigWrapper.__init__` (\"Callers pass `check=False` only for configs that were already prepared...\"). The other, just before `return cast(core_schema.CoreConfig, core_config_values)`, reads \"Keys and values come from `_config_dict_to_core_config_key`, which mirrors `CoreConfig`:\" and is a dangling sentence ending in a colon. Neither has anything to do with the alias-derivation fix. Apart from these, nothing public was added or changed."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is in `ConfigWrapper` (`pydantic/_internal/_config.py`), where the start commit did the mutating derivation inside `core_config` (start lines 212-228). The derivation is moved into a pure helper. `core_config` now applies it to a copy, and `ConfigWrapper.__getattr__` returns the derived values. That second part matters because consumers such as `_model_construction.py:672-673` and `_dataclasses.py:158-159` (signature generation) read `config_wrapper.validate_by_name`/`validate_by_alias`, so they still see the effective values. The existing error code and message are reused. There are no special cases in individual callers and no new flags."
+    }
+  }
+}

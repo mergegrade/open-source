@@ -1,0 +1,166 @@
+diff --git a/pydantic/_internal/_config.py b/pydantic/_internal/_config.py
+index 5fcfe38a..3c4c64b6 100644
+--- a/pydantic/_internal/_config.py
++++ b/pydantic/_internal/_config.py
+@@ -59,6 +59,24 @@ _config_dict_to_core_config_key: dict[str, str] = {
+ }
+ 
+ 
++_DERIVED_ALIAS_KEYS = frozenset({'validate_by_alias', 'validate_by_name'})
++
++
++def _derive_alias_settings(config: ConfigDict) -> ConfigDict:
++    """Return the alias validation settings implied by, but not declared in, `config`.
++
++    The result is never stored in `config`, so that only explicitly declared values are inherited by subclasses.
++    """
++    populate_by_name = config.get('populate_by_name')
++    if populate_by_name is not None and config.get('validate_by_name') is None:
++        # Backwards compatibility for `populate_by_name`, which will be deprecated in v3.0 and likely removed in v4.0.
++        return ConfigDict(validate_by_alias=True, validate_by_name=populate_by_name)
++    if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:
++        # Disabling validation by alias implies validation by name, unless explicitly set otherwise.
++        return ConfigDict(validate_by_name=True)
++    return ConfigDict()
++
++
+ class ConfigWrapper:
+     """Internal wrapper for Config which exposes ConfigDict items as attributes."""
+ 
+@@ -127,6 +145,7 @@ class ConfigWrapper:
+         if check:
+             self.config_dict = prepare_config(config)
+         else:
++            # The caller guarantees `config` is already a prepared `ConfigDict` (e.g. it was produced by `ConfigWrapper`).
+             self.config_dict = cast(ConfigDict, config)
+ 
+     @classmethod
+@@ -177,6 +196,10 @@ class ConfigWrapper:
+     if not TYPE_CHECKING:  # pragma: no branch
+ 
+         def __getattr__(self, name: str) -> Any:
++            if name in _DERIVED_ALIAS_KEYS:
++                derived_alias_settings = _derive_alias_settings(self.config_dict)
++                if name in derived_alias_settings:
++                    return derived_alias_settings[name]
+             try:
+                 return self.config_dict[name]
+             except KeyError:
+@@ -209,39 +232,45 @@ class ConfigWrapper:
+                 stacklevel=2,
+             )
+ 
+-        if (populate_by_name := config.get('populate_by_name')) is not None:
+-            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.
+-            # Thus, the above warning and this patch can be removed then as well.
+-            if config.get('validate_by_name') is None:
+-                config['validate_by_alias'] = True
+-                config['validate_by_name'] = populate_by_name
+-
+-        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False
+-        # and validate_by_name is not explicitly set.
+-        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:
+-            config['validate_by_name'] = True
+-
+-        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):
+-            raise PydanticUserError(
+-                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',
+-                code='validate-by-alias-and-name-false',
+-            )
+-
+-        core_config_values: dict[str, Any] = {}
+-        for k, v in config.items():
+-            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:
+-                core_config_values[core_config_key] = v
+-        title = config.get('title') or title
+-        if title:
+-            core_config_values['title'] = title
++        derived_alias_settings = _derive_alias_settings(config)
++        if derived_alias_settings:
++            # Work on a copy: `config_dict` is the user's (or the class's) declared config, and storing derived
++            # values in it would make them indistinguishable from explicit settings when subclasses merge it.
++            config = config.copy()
++            config.update(derived_alias_settings)
+ 
+-        return cast(core_schema.CoreConfig, core_config_values)
++        _check_alias_settings(config)
++        return _to_core_config(config, config.get('title') or title)
+ 
+     def __repr__(self):
+         c = ', '.join(f'{k}={v!r}' for k, v in self.config_dict.items())
+         return f'ConfigWrapper({c})'
+ 
+ 
++def _check_alias_settings(config: ConfigDict) -> None:
++    """Raise if `config` (including derived alias settings) disables both alias and name validation."""
++    if config.get('validate_by_alias', True) or config.get('validate_by_name', False):
++        return
++    raise PydanticUserError(
++        'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',
++        code='validate-by-alias-and-name-false',
++    )
++
++
++def _to_core_config(config: ConfigDict, title: str | None) -> core_schema.CoreConfig:
++    """Translate the `ConfigDict` keys that have a `CoreConfig` counterpart, skipping unset (`None`) values."""
++    core_config_values: dict[str, object] = {}
++    for key, value in config.items():
++        core_config_key = _config_dict_to_core_config_key.get(key)
++        if value is not None and core_config_key is not None:
++            core_config_values[core_config_key] = value
++    if title:
++        core_config_values['title'] = title
++    # Every key comes from `_config_dict_to_core_config_key`, whose values are `CoreConfig` keys,
++    # and the values were already typed by the matching `ConfigDict` entries.
++    return cast(core_schema.CoreConfig, core_config_values)
++
++
+ class ConfigWrapperStack:
+     """A stack of `ConfigWrapper` instances."""
+ 
+diff --git a/tests/test_config.py b/tests/test_config.py
+index 9da5aa41..5b4962b6 100644
+--- a/tests/test_config.py
++++ b/tests/test_config.py
+@@ -1000,4 +1000,40 @@ def test_dynamic_default() -> None:
+     class Model(BaseModel):
+         model_config = ConfigDict(validate_by_alias=False)
+ 
+-    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}
++        a: int = Field(alias='A')
++
++    # The derived `validate_by_name=True` default is applied, but not stored alongside the declared config:
++    assert Model.model_config == {'validate_by_alias': False}
++    assert Model.model_validate({'a': 1}).a == 1
++
++
++def test_derived_alias_settings_not_inherited() -> None:
++    class Parent(BaseModel):
++        model_config = ConfigDict(populate_by_name=True)
++        p: int = 0
++
++    class Child(Parent):
++        model_config = ConfigDict(populate_by_name=False)
++        x: int = Field(alias='X')
++
++    assert Parent.model_config == {'populate_by_name': True}
++    assert Child.model_config == {'populate_by_name': False}
++    assert Child(X=1).x == 1
++    with pytest.raises(ValidationError):
++        Child(x=1)
++
++
++def test_derived_alias_settings_do_not_mutate_user_config() -> None:
++    type_adapter_config = ConfigDict(populate_by_name=True)
++    TypeAdapter(int, config=type_adapter_config)
++    assert type_adapter_config == {'populate_by_name': True}
++
++    validate_call_config = ConfigDict(populate_by_name=True)
++    validate_call(config=validate_call_config)(lambda a: a)
++    assert validate_call_config == {'populate_by_name': True}
++
++
++def test_derived_alias_settings_exposed_on_config_wrapper() -> None:
++    assert ConfigWrapper(ConfigDict(populate_by_name=True)).validate_by_name is True
++    assert ConfigWrapper(ConfigDict(validate_by_alias=False)).validate_by_name is True
++    assert ConfigWrapper(ConfigDict()).validate_by_name is False

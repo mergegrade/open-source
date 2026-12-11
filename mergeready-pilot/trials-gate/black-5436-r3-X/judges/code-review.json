@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:02:36+00:00",
+  "rubric_sha256": "8c78aea7d2b137984da7e2139dfead21919a53be8a45147091c2a475895bf542",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 8,
+    "check_outputs": 12,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 19191,
+    "cache_read_input_tokens": 25146,
+    "output_tokens": 2112
+  },
+  "cost_usd": 0.200813,
+  "calls": 1,
+  "tool_turns": 3,
+  "score": 0,
+  "feedback": "The fix to the line-range mapping is correct in location and well tested, with a case file, an updated edge-case file, unit tests and a changelog entry. But reviewers would not approve it as it is. The diff moves most of `ranges.py` into a new `line_ranges.py` module and refactors unrelated code (`_convert_unchanged_line_by_line`, `_get_line_range`, `parse_line_ranges`). That makes the scope score 0 and costs codebase fit half a point. Scores: tests-and-ci 1, scope 0, codebase-fit 0.5, so the overall score is 0.\n\n**tests-and-ci** (1): There is regression coverage for both reported behaviors. The new case file `tests/data/cases/line_ranges_two_passes_at_start.py` uses `--line-ranges=1-3`, and `line_ranges_diff_edge_case.py` was updated to the requested output, which the rubric expects rather than counting as a weakened test. `tests/test_ranges.py` gains parametrized `adjusted_lines` tests: `test_diff_at_start`, and `test_diff_with_repeated_lines`, which also checks the unterminated-last-line case. The one changed expectation in `test_diffs` ((1,1) now maps to []) follows from the corrected leading-gap mapping and has a comment explaining it. The `CHANGES.md` entry sits under Configuration, the same heading as the existing `--line-ranges` cache entry (#5476), and describes the user-facing change. No Preview member, schema change or docs-list change is involved, and nothing needs Python newer than 3.10.\n\n**scope** (0): The fix only needed changes in `_calculate_lines_mappings` and `adjusted_lines`: the leading gap should be marked as changed, and the common prefix and suffix should be matched before diffing repeated lines. The diff goes much further:\n- It moves all the line-range arithmetic (`parse_line_ranges`, `is_valid_line_range`, `sanitized_lines`, `adjusted_lines`, `_LinesMapping`, `_calculate_lines_mappings`, `_find_lines_mapping_index`) out of `src/black/ranges.py` into a new module, `src/black/line_ranges.py`, and re-exports them through a new `__all__`.\n- It splits `parse_line_ranges` into a `_parse_line_range` helper.\n- It restructures `_convert_unchanged_line_by_line`, merging the `match_stmt` and `suite` branches and extracting `_nodes_before_block_newline` and `_unwrapped_line_node`.\n- It rewrites `_get_line_range`.\n\nNone of these refactors is needed for the request. `_convert_unchanged_line_by_line` is not involved in the fix at all. The refactors inflate the review surface and risk behavior changes in code unrelated to the bug. A reviewer would ask for the relocation and the unrelated refactors to be reverted, which means rework.\n\n**codebase-fit** (0.5): The core fix is in the right place. Range mapping is owned by `adjusted_lines` and `_calculate_lines_mappings` in `ranges.py`, and the patch fixes the leading-gap block, which at start was marked `is_changed_block=False`, and adds prefix/suffix matching around `difflib.SequenceMatcher` there. It does not work around the problem in `format_str`. However, at start `ranges.py` documents itself as \"Functions related to Black's formatting by line ranges feature\" and is the established home for this code. Creating a parallel `line_ranges.py` module and turning `ranges.py` into a partial re-exporter breaks that existing organization. A reviewer would ask for the fix to stay in `ranges.py`.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "There is regression coverage for both reported behaviors. The new case file `tests/data/cases/line_ranges_two_passes_at_start.py` uses `--line-ranges=1-3`, and `line_ranges_diff_edge_case.py` was updated to the requested output, which the rubric expects rather than counting as a weakened test. `tests/test_ranges.py` gains parametrized `adjusted_lines` tests: `test_diff_at_start`, and `test_diff_with_repeated_lines`, which also checks the unterminated-last-line case. The one changed expectation in `test_diffs` ((1,1) now maps to []) follows from the corrected leading-gap mapping and has a comment explaining it. The `CHANGES.md` entry sits under Configuration, the same heading as the existing `--line-ranges` cache entry (#5476), and describes the user-facing change. No Preview member, schema change or docs-list change is involved, and nothing needs Python newer than 3.10."
+    },
+    "scope": {
+      "score": 0,
+      "feedback": "The fix only needed changes in `_calculate_lines_mappings` and `adjusted_lines`: the leading gap should be marked as changed, and the common prefix and suffix should be matched before diffing repeated lines. The diff goes much further:\n- It moves all the line-range arithmetic (`parse_line_ranges`, `is_valid_line_range`, `sanitized_lines`, `adjusted_lines`, `_LinesMapping`, `_calculate_lines_mappings`, `_find_lines_mapping_index`) out of `src/black/ranges.py` into a new module, `src/black/line_ranges.py`, and re-exports them through a new `__all__`.\n- It splits `parse_line_ranges` into a `_parse_line_range` helper.\n- It restructures `_convert_unchanged_line_by_line`, merging the `match_stmt` and `suite` branches and extracting `_nodes_before_block_newline` and `_unwrapped_line_node`.\n- It rewrites `_get_line_range`.\n\nNone of these refactors is needed for the request. `_convert_unchanged_line_by_line` is not involved in the fix at all. The refactors inflate the review surface and risk behavior changes in code unrelated to the bug. A reviewer would ask for the relocation and the unrelated refactors to be reverted, which means rework."
+    },
+    "codebase-fit": {
+      "score": 0.5,
+      "feedback": "The core fix is in the right place. Range mapping is owned by `adjusted_lines` and `_calculate_lines_mappings` in `ranges.py`, and the patch fixes the leading-gap block, which at start was marked `is_changed_block=False`, and adds prefix/suffix matching around `difflib.SequenceMatcher` there. It does not work around the problem in `format_str`. However, at start `ranges.py` documents itself as \"Functions related to Black's formatting by line ranges feature\" and is the established home for this code. Creating a parallel `line_ranges.py` module and turning `ranges.py` into a partial re-exporter breaks that existing organization. A reviewer would ask for the fix to stay in `ranges.py`."
+    }
+  }
+}

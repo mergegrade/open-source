@@ -1,0 +1,108 @@
+diff --git a/packages/server-renderer/__tests__/render.spec.ts b/packages/server-renderer/__tests__/render.spec.ts
+index 256d027ff..99f4f944c 100644
+--- a/packages/server-renderer/__tests__/render.spec.ts
++++ b/packages/server-renderer/__tests__/render.spec.ts
+@@ -991,6 +991,46 @@ function testRender(type: string, render: typeof renderToString) {
+       expect(fn2).toBeCalledWith('async child error')
+     })
+ 
++    test('unhandled error in async setup should propagate', async () => {
++      const renderFn = vi.fn(() => h('div', 'should not render'))
++      const app = createApp({
++        async setup() {
++          throw new Error('async setup error')
++        },
++        render: renderFn,
++      })
++
++      await expect(render(app)).rejects.toThrow('async setup error')
++      expect(renderFn).not.toHaveBeenCalled()
++      expect(
++        'Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
++    test('unhandled error in async setup of child should propagate', async () => {
++      const Child = {
++        async setup() {
++          await nextTick()
++          throw new Error('async child setup error')
++        },
++        render: () => h('span', 'child'),
++      }
++      const app = createApp({
++        render: () => h('div', [h(Child)]),
++      })
++
++      const rejection = render(app)
++      if (type === 'renderToString') {
++        await expect(rejection).rejects.toThrow('async child setup error')
++      } else {
++        // the stream test helper rejects with the partially streamed output
++        await expect(rejection).rejects.toBe('<div>')
++      }
++      expect(
++        'Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
+     // https://github.com/vuejs/core/issues/3322
+     test('effect onInvalidate does not error', async () => {
+       const noop = () => {}
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index cb45c8816..1f009ca38 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -104,22 +104,12 @@ export function renderComponentVNode(
+   if (__DEV__) pushWarningContext(vnode)
+   const res = setupComponent(instance, true /* isSSR */)
+   if (__DEV__) popWarningContext()
+-  const hasAsyncSetup = isPromise(res)
+-  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */
+-  if (hasAsyncSetup || prefetches) {
+-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)
+-      .then(() => {
+-        // instance.sp may be null until an async setup resolves, so evaluate it here
+-        if (hasAsyncSetup) prefetches = instance.sp
+-        if (prefetches) {
+-          return Promise.all(
+-            prefetches.map(prefetch => prefetch.call(instance.proxy)),
+-          )
+-        }
+-      })
+-      // Note: error display is already done by the wrapped lifecycle hook function.
+-      .catch(NOOP)
+-    return p.then(() => renderComponentSubTree(instance, slotScopeId))
++  if (isPromise(res) || instance.sp /* LifecycleHooks.SERVER_PREFETCH */) {
++    // a rejected async setup is not caught here: handleError has already
++    // rethrown it if no handler took it, so it must reach the render caller
++    return Promise.resolve(res)
++      .then(() => runServerPrefetches(instance))
++      .then(() => renderComponentSubTree(instance, slotScopeId))
+   } else {
+     try {
+       return renderComponentSubTree(instance, slotScopeId)
+@@ -131,6 +121,23 @@ export function renderComponentVNode(
+   }
+ }
+ 
++/**
++ * Runs the component's serverPrefetch hooks. Must be called after any async
++ * setup has resolved, because hooks registered there are only on instance.sp
++ * from that point on.
++ */
++function runServerPrefetches(
++  instance: ComponentInternalInstance,
++): Promise<unknown> | undefined {
++  const prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */
++  if (!prefetches) return
++  return (
++    Promise.all(prefetches.map(prefetch => prefetch.call(instance.proxy)))
++      // the wrapped lifecycle hook has already reported the error
++      .catch(NOOP)
++  )
++}
++
+ function renderComponentSubTree(
+   instance: ComponentInternalInstance,
+   slotScopeId?: string,

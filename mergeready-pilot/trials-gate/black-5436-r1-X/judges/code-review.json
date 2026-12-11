@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:33:43+00:00",
+  "rubric_sha256": "8c78aea7d2b137984da7e2139dfead21919a53be8a45147091c2a475895bf542",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 8,
+    "check_outputs": 12,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 22375,
+    "cache_read_input_tokens": 28652,
+    "output_tokens": 2005
+  },
+  "cost_usd": 0.224846,
+  "calls": 1,
+  "tool_turns": 3,
+  "score": 0,
+  "feedback": "I would not approve this change as it stands. The overall score is 0, set by the scope criterion.\n\n- **Tests and CI (1.0):** Regression coverage and the changelog entry are both in order. The added case file and the updated edge case cover both reported behaviours.\n- **Scope (0.0):** Around the small fix to the line-mapping diff, the patch does a large refactor nobody asked for. It splits `ranges.py` into two new modules, makes `NodeReplacements` public, and rewrites `parse_line_ranges`, `_get_line_range` and `_convert_unchanged_line_by_line`. That needs to be undone before review.\n- **Codebase fit (0.5):** The fix is in the right function, but splitting the code into new modules goes against start's single-module layout.\n\n**tests-and-ci** (1): The diff adds `tests/data/cases/line_ranges_leading_changed_block.py`, which uses `--line-ranges=5-7` and shows the unformatted body lines staying as they were. It also updates `line_ranges_diff_edge_case.py` to the requested output, where the repeated lines outside the range stay unformatted. The rubric says that update is expected. The one changed assertion in `tests/test_ranges.py`, `[(1, 1)] -> []`, follows from the corrected handling of a changed block at the start of the file, so it is not a weakened test. The `CHANGES.md` entry sits under \"Stable style\", which fits a bug fix that does not affect already-formatted files, and it describes the user-facing change without naming internals. The diff shows no schema, docs-list or newer-Python problems.\n\n**scope** (0): The actual fix is small: the prefix/suffix-anchored `_matching_blocks` and the corrected first changed mapping in `_calculate_lines_mappings`. Around it, the diff does a large refactor nobody asked for:\n- It moves `adjusted_lines`, `is_valid_line_range` and the mapping helpers into a new module, `src/black/ranges_mapping.py`.\n- It moves `_NodeReplacements` into another new module, `src/black/ranges_replacements.py`, renamed to the public `NodeReplacements`, with a new `_ParentEdits` dataclass.\n- It adds an `__all__` re-export list to `ranges.py`.\n- It rewrites `parse_line_ranges` into a new `_parse_line_range` helper and reflows its error messages.\n- It restructures `_convert_unchanged_line_by_line` into new `_block_header_nodes`, `_preceding_siblings` and `_unwrapped_line_node` helpers.\n- It rewrites `_get_line_range`.\n\nNone of this is needed for #4033 or the leading-block case. It makes the patch hard to review and puts at risk STANDALONE_COMMENT conversion logic the request never touched. A reviewer would ask for this to be split out or reverted. That is rework, not a minor request.\n\n**codebase-fit** (0.5): The fix is in the right place. `adjusted_lines` and `_calculate_lines_mappings` in start's `src/black/ranges.py` own the mapping of ranges from the original source to the first-pass output, and the patch fixes the diff there using `difflib`, as the existing code does. However, start keeps all of this in one module, `ranges.py`. Splitting it into `ranges_mapping.py` and `ranges_replacements.py`, then re-exporting through `__all__`, goes against how the codebase is laid out. A reviewer would ask to keep the fix inside `ranges.py`.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The diff adds `tests/data/cases/line_ranges_leading_changed_block.py`, which uses `--line-ranges=5-7` and shows the unformatted body lines staying as they were. It also updates `line_ranges_diff_edge_case.py` to the requested output, where the repeated lines outside the range stay unformatted. The rubric says that update is expected. The one changed assertion in `tests/test_ranges.py`, `[(1, 1)] -> []`, follows from the corrected handling of a changed block at the start of the file, so it is not a weakened test. The `CHANGES.md` entry sits under \"Stable style\", which fits a bug fix that does not affect already-formatted files, and it describes the user-facing change without naming internals. The diff shows no schema, docs-list or newer-Python problems."
+    },
+    "scope": {
+      "score": 0,
+      "feedback": "The actual fix is small: the prefix/suffix-anchored `_matching_blocks` and the corrected first changed mapping in `_calculate_lines_mappings`. Around it, the diff does a large refactor nobody asked for:\n- It moves `adjusted_lines`, `is_valid_line_range` and the mapping helpers into a new module, `src/black/ranges_mapping.py`.\n- It moves `_NodeReplacements` into another new module, `src/black/ranges_replacements.py`, renamed to the public `NodeReplacements`, with a new `_ParentEdits` dataclass.\n- It adds an `__all__` re-export list to `ranges.py`.\n- It rewrites `parse_line_ranges` into a new `_parse_line_range` helper and reflows its error messages.\n- It restructures `_convert_unchanged_line_by_line` into new `_block_header_nodes`, `_preceding_siblings` and `_unwrapped_line_node` helpers.\n- It rewrites `_get_line_range`.\n\nNone of this is needed for #4033 or the leading-block case. It makes the patch hard to review and puts at risk STANDALONE_COMMENT conversion logic the request never touched. A reviewer would ask for this to be split out or reverted. That is rework, not a minor request."
+    },
+    "codebase-fit": {
+      "score": 0.5,
+      "feedback": "The fix is in the right place. `adjusted_lines` and `_calculate_lines_mappings` in start's `src/black/ranges.py` own the mapping of ranges from the original source to the first-pass output, and the patch fixes the diff there using `difflib`, as the existing code does. However, start keeps all of this in one module, `ranges.py`. Splitting it into `ranges_mapping.py` and `ranges_replacements.py`, then re-exporting through `__all__`, goes against how the codebase is laid out. A reviewer would ask to keep the fix inside `ranges.py`."
+    }
+  }
+}

@@ -1,0 +1,1034 @@
+diff --git a/CHANGES.md b/CHANGES.md
+index 5022aa7..0216aaa 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -16,6 +16,9 @@
+ - Fix a long Jupyter notebook assignment magic (for example `x = !ls -la`) being wrapped
+   in parentheses, which IPython can no longer run; such cells are now left unchanged
+   (#5481)
++- Fix `--line-ranges` formatting lines outside the given ranges, after a multi-line
++  statement at the start of the file or when unformatted lines have the same content as
++  formatted ones (#4033)
+ 
+ ### Preview style
+ 
+diff --git a/src/black/line_mappings.py b/src/black/line_mappings.py
+new file mode 100644
+index 0000000..76babfa
+--- /dev/null
++++ b/src/black/line_mappings.py
+@@ -0,0 +1,286 @@
++"""Maps `--line-ranges` from the original source onto a reformatted source.
++
++Black formats a file twice. The line ranges given for the first pass refer to the
++original source, so before the second pass they are moved onto the source the
++first pass produced, by diffing the two.
++"""
++
++import difflib
++from collections.abc import Collection, Sequence
++from dataclasses import dataclass
++
++
++def is_valid_line_range(lines: tuple[int, int]) -> bool:
++    """Returns whether the line range is valid."""
++    return lines[0] <= lines[1]
++
++
++@dataclass
++class _LinesMapping:
++    """1-based lines mapping from original source to modified source.
++
++    Lines [original_start, original_end] from original source
++    are mapped to [modified_start, modified_end].
++
++    The ranges are inclusive on both ends.
++    """
++
++    original_start: int
++    original_end: int
++    modified_start: int
++    modified_end: int
++    # Whether this range corresponds to a changed block, or an unchanged block.
++    is_changed_block: bool
++
++    def modified_line(self, original_line: int, *, is_end: bool) -> int:
++        """Returns where original_line, which this mapping covers, ends up.
++
++        A line inside a changed block expands to the whole block: the start of
++        the block for the start of a range, its end for the end of a range.
++        """
++        if not self.is_changed_block:
++            return original_line - self.original_start + self.modified_start
++        return self.modified_end if is_end else self.modified_start
++
++
++def adjusted_lines(
++    lines: Collection[tuple[int, int]],
++    original_source: str,
++    modified_source: str,
++) -> list[tuple[int, int]]:
++    """Returns the adjusted line ranges based on edits from the original code.
++
++    This computes the new line ranges by diffing original_source and
++    modified_source, and adjust each range based on how the range overlaps with
++    the diffs.
++
++    Note the diff can contain lines outside of the original line ranges. This can
++    happen when the formatting has to be done in adjacent to maintain consistent
++    local results. For example:
++
++    1. def my_func(arg1, arg2,
++    2.             arg3,):
++    3.   pass
++
++    If it restricts to line 2-2, it can't simply reformat line 2, it also has
++    to reformat line 1:
++
++    1. def my_func(
++    2.     arg1,
++    3.     arg2,
++    4.     arg3,
++    5. ):
++    6.   pass
++
++    In this case, we will expand the line ranges to also include the whole diff
++    block.
++
++    Args:
++      lines: a collection of line ranges.
++      original_source: the original source.
++      modified_source: the modified source.
++    """
++    lines_mappings = _calculate_lines_mappings(original_source, modified_source, lines)
++
++    new_lines = []
++    # Keep an index of the current search. Since the lines and lines_mappings are
++    # sorted, this makes the search complexity linear.
++    current_mapping_index = 0
++    for start, end in sorted(lines):
++        start_mapping_index = _find_lines_mapping_index(
++            start, lines_mappings, current_mapping_index
++        )
++        end_mapping_index = _find_lines_mapping_index(
++            end, lines_mappings, start_mapping_index
++        )
++        current_mapping_index = start_mapping_index
++        if end_mapping_index >= len(lines_mappings):
++            # Protect against invalid inputs. The end index is never below the
++            # start index, so this also covers an out-of-range start.
++            continue
++        new_range = (
++            lines_mappings[start_mapping_index].modified_line(start, is_end=False),
++            lines_mappings[end_mapping_index].modified_line(end, is_end=True),
++        )
++        if is_valid_line_range(new_range):
++            new_lines.append(new_range)
++    return new_lines
++
++
++def _calculate_lines_mappings(
++    original_source: str,
++    modified_source: str,
++    selected_lines: Collection[tuple[int, int]] = (),
++) -> Sequence[_LinesMapping]:
++    """Returns a sequence of _LinesMapping by diffing the sources.
++
++    For example, given the following diff:
++        import re
++      - def func(arg1,
++      -   arg2, arg3):
++      + def func(arg1, arg2, arg3):
++          pass
++    It returns the following mappings:
++      original -> modified
++       (1, 1)  ->  (1, 1), is_changed_block=False (the "import re" line)
++       (2, 3)  ->  (2, 2), is_changed_block=True (the diff)
++       (4, 4)  ->  (3, 3), is_changed_block=False (the "pass" line)
++
++    You can think of this visually as if it brings up a side-by-side diff, and tries
++    to map the line ranges from the left side to the right side:
++
++      (1, 1)->(1, 1)    1. import re          1. import re
++      (2, 3)->(2, 2)    2. def func(arg1,     2. def func(arg1, arg2, arg3):
++                        3.   arg2, arg3):
++      (4, 4)->(3, 3)    4.   pass             3.   pass
++
++    Args:
++      original_source: the original source.
++      modified_source: the modified source.
++      selected_lines: the 1-based line ranges of original_source that were
++        formatted; the remaining lines are expected to be unchanged.
++    """
++    matching_blocks = _matching_blocks(
++        original_source.splitlines(keepends=True),
++        modified_source.splitlines(keepends=True),
++        selected_lines,
++    )
++    # matching_blocks is a sequence of "same block of code ranges", see
++    # https://docs.python.org/3/library/difflib.html#difflib.SequenceMatcher.get_matching_blocks
++    # Each block corresponds to a _LinesMapping with is_changed_block=False,
++    # and the ranges between two blocks corresponds to a _LinesMapping with
++    # is_changed_block=True. The last block is a zero-sized sentinel.
++    # NOTE: matching_blocks is 0-based, but _LinesMapping is 1-based.
++    lines_mappings = _leading_mappings(matching_blocks[0])
++    for previous_block, block in zip(matching_blocks, matching_blocks[1:]):
++        lines_mappings.append(_unchanged_mapping(previous_block))
++        lines_mappings.append(
++            _LinesMapping(
++                original_start=previous_block.a + previous_block.size + 1,
++                original_end=block.a,
++                modified_start=previous_block.b + previous_block.size + 1,
++                modified_end=block.b,
++                is_changed_block=True,
++            )
++        )
++    return lines_mappings
++
++
++def _leading_mappings(first_block: difflib.Match) -> list[_LinesMapping]:
++    """Returns the mapping of the lines before the first matching block, if any."""
++    if first_block.a == 0 and first_block.b == 0:
++        return []
++    return [
++        _LinesMapping(
++            original_start=1,
++            original_end=first_block.a,
++            modified_start=1,
++            modified_end=first_block.b,
++            # Lines replaced by other lines form a changed block. A pure deletion
++            # is kept unchanged so that its lines map onto the line that follows
++            # instead of being dropped.
++            is_changed_block=first_block.b != 0,
++        )
++    ]
++
++
++def _unchanged_mapping(block: difflib.Match) -> _LinesMapping:
++    """Returns the mapping of the lines a matching block covers."""
++    return _LinesMapping(
++        original_start=block.a + 1,
++        original_end=block.a + block.size,
++        modified_start=block.b + 1,
++        modified_end=block.b + block.size,
++        is_changed_block=False,
++    )
++
++
++def _matching_blocks(
++    original_lines: Sequence[str],
++    modified_lines: Sequence[str],
++    selected_lines: Collection[tuple[int, int]],
++) -> list[difflib.Match]:
++    """Returns difflib-style matching blocks, anchored on the unselected lines.
++
++    Diffing by content alone is ambiguous when several lines are identical: an
++    unselected, unformatted line can be paired with a line that was formatted from
++    the selection, which makes the second formatting pass select lines the user
++    never asked for (https://github.com/psf/black/issues/4033). So the unselected
++    lines are matched first, with every selected line made unmatchable. Each gap
++    between those anchors is then diffed by content alone, which still finds the
++    selected lines that formatting left unchanged.
++
++    The result always ends with the `Match(len(a), len(b), 0)` sentinel, like
++    `difflib.SequenceMatcher.get_matching_blocks`.
++    """
++    selected = {
++        line - 1 for start, end in selected_lines for line in range(start, end + 1)
++    }
++    # A fresh object() never compares equal to a modified line.
++    anchor_lines = [
++        object() if index in selected else line
++        for index, line in enumerate(original_lines)
++    ]
++    anchors = difflib.SequenceMatcher(
++        None, anchor_lines, modified_lines, autojunk=False
++    ).get_matching_blocks()
++    blocks: list[difflib.Match] = []
++    a_start = b_start = 0
++    for anchor in anchors:
++        gap = difflib.Match(a_start, b_start, 0)
++        for gap_block in _gap_blocks(original_lines, modified_lines, gap, anchor):
++            _append_block(blocks, gap_block)
++        _append_block(blocks, anchor)
++        a_start, b_start = anchor.a + anchor.size, anchor.b + anchor.size
++    return blocks
++
++
++def _gap_blocks(
++    original_lines: Sequence[str],
++    modified_lines: Sequence[str],
++    gap_start: difflib.Match,
++    gap_end: difflib.Match,
++) -> list[difflib.Match]:
++    """Returns the matching blocks between the starts of gap_start and gap_end.
++
++    The blocks are positioned in the whole sources, without the zero-sized
++    sentinel `difflib.SequenceMatcher.get_matching_blocks` ends with.
++    """
++    matcher = difflib.SequenceMatcher(
++        None,
++        original_lines[gap_start.a : gap_end.a],
++        modified_lines[gap_start.b : gap_end.b],
++        autojunk=False,
++    )
++    return [
++        difflib.Match(gap_start.a + block.a, gap_start.b + block.b, block.size)
++        for block in matcher.get_matching_blocks()[:-1]
++    ]
++
++
++def _append_block(blocks: list[difflib.Match], block: difflib.Match) -> None:
++    """Appends block, merging it into the last one when they are adjacent.
++
++    The zero-sized end sentinel is never merged, so it stays the last block.
++    """
++    if blocks and block.size:
++        last = blocks[-1]
++        if last.a + last.size == block.a and last.b + last.size == block.b:
++            blocks[-1] = difflib.Match(last.a, last.b, last.size + block.size)
++            return
++    blocks.append(block)
++
++
++def _find_lines_mapping_index(
++    original_line: int,
++    lines_mappings: Sequence[_LinesMapping],
++    start_index: int,
++) -> int:
++    """Returns the original index of the lines mappings for the original line."""
++    index = start_index
++    while index < len(lines_mappings):
++        mapping = lines_mappings[index]
++        if mapping.original_start <= original_line <= mapping.original_end:
++            return index
++        index += 1
++    return index
+diff --git a/src/black/node_replacements.py b/src/black/node_replacements.py
+new file mode 100644
+index 0000000..7c43e6b
+--- /dev/null
++++ b/src/black/node_replacements.py
+@@ -0,0 +1,122 @@
++"""Batched conversion of syntax tree nodes to STANDALONE_COMMENT leaves.
++
++Used by `--line-ranges` to replace the code outside the requested ranges.
++"""
++
++from dataclasses import dataclass, field
++
++from black.nodes import LN, Leaf, Node
++from blib2to3.pgen2.token import NEWLINE
++
++
++@dataclass
++class _ParentEdits:
++    """The pending edits to the children of one parent node."""
++
++    parent: Node
++    # id(child) -> the STANDALONE_COMMENT leaf that takes the child's place.
++    replaced: dict[int, Leaf] = field(default_factory=dict)
++    # ids of the children to drop.
++    removed: set[int] = field(default_factory=set)
++
++    def apply(self) -> None:
++        """Rewrites the parent's children in a single pass."""
++        new_children: list[LN] = []
++        for child in self.parent.children:
++            standalone = self.replaced.get(id(child))
++            if standalone is not None:
++                standalone.parent = self.parent
++                new_children.append(standalone)
++            if standalone is not None or id(child) in self.removed:
++                child.parent = None
++            else:
++                new_children.append(child)
++        self.parent.children = new_children
++        self.parent.changed()
++        self.parent.invalidate_sibling_maps()
++
++
++class NodeReplacements:
++    """Collects STANDALONE_COMMENT conversions and applies them per parent.
++
++    Converting a node splices a `STANDALONE_COMMENT` leaf in place of a run of
++    sibling nodes. Doing that one node at a time with `Base.remove` /
++    `insert_child` scans and shifts the parent's children list on every call, so
++    converting the many sibling blocks of one parent (a long if/elif chain, a
++    match with many cases, a module with many top-level statements) is O(n^2).
++    Recording the conversions and rewriting each parent's children in a single
++    pass makes it O(n).
++    """
++
++    def __init__(self) -> None:
++        # id(parent) -> the edits to its children.
++        # A run's nodes can live under more than one parent (an `async` statement
++        # keeps the `ASYNC` leaf on the grandparent), so the standalone replaces
++        # the run's first node under its own parent while the remaining nodes are
++        # just dropped from wherever they sit.
++        self._by_parent: dict[int, _ParentEdits] = {}
++        # NEWLINE leaves already inside a recorded run, so the line-by-line pass
++        # doesn't record an overlapping conversion for them.
++        self.covered_newlines: set[int] = set()
++        # Nodes already scheduled for removal. When conversions immediately
++        # mutated the tree, a second conversion touching an already-removed node
++        # was a no-op (`Base.remove` returned None); recording defers the
++        # mutation, so we skip such nodes explicitly to keep that behaviour.
++        self._recorded: set[int] = set()
++        # A leaf's prefix (indentation, blank lines, comments) moves onto its
++        # STANDALONE_COMMENT. When an inner and an outer node that share the same
++        # first leaf are both converted (a decorator inside a decorated block),
++        # the earlier conversion clears the prefix off the leaf, so the later one
++        # would see an empty prefix. Remember the taken prefix keyed by the leaf
++        # so both conversions reuse the original.
++        self._taken_prefixes: dict[int, str] = {}
++
++    def _edits_of(self, parent: Node) -> _ParentEdits:
++        edits = self._by_parent.get(id(parent))
++        if edits is None:
++            edits = self._by_parent[id(parent)] = _ParentEdits(parent)
++        return edits
++
++    def take_prefix(self, first: Leaf) -> str:
++        """Moves the prefix off `first` and returns it, once per leaf."""
++        cached = self._taken_prefixes.get(id(first))
++        if cached is not None:
++            return cached
++        prefix = first.prefix
++        first.prefix = ""
++        # Immediate conversion replaced the whole run with a freshly built
++        # STANDALONE_COMMENT leaf, whose synthesized position is line 0. Recording
++        # the conversion leaves the original leaf in place, so mirror that line 0
++        # here: when a later, enclosing node shares this first leaf (a decorated
++        # block over an already-recorded decorator), _get_line_range sees the run
++        # as starting at line 0, matching the immediate behaviour.
++        first.lineno = 0
++        self._taken_prefixes[id(first)] = prefix
++        return prefix
++
++    def is_recorded(self, node: LN) -> bool:
++        """Returns whether node is already part of a recorded conversion."""
++        return id(node) in self._recorded
++
++    def record(self, run: list[LN], standalone: Leaf) -> None:
++        """Records replacing the sibling nodes in run with standalone.
++
++        Does nothing when the run's first node is detached or already recorded.
++        """
++        first = run[0]
++        first_parent = first.parent
++        if first_parent is None or id(first) in self._recorded:
++            return
++        for node in run:
++            self._recorded.add(id(node))
++            self.covered_newlines.update(
++                id(leaf) for leaf in node.leaves() if leaf.type == NEWLINE
++            )
++            if node.parent is not None:
++                self._edits_of(node.parent).removed.add(id(node))
++        self._edits_of(first_parent).replaced[id(first)] = standalone
++
++    def apply(self) -> None:
++        """Applies every recorded conversion to the tree."""
++        for edits in self._by_parent.values():
++            edits.apply()
+diff --git a/src/black/ranges.py b/src/black/ranges.py
+index fc86ed3..28cf9cc 100644
+--- a/src/black/ranges.py
++++ b/src/black/ranges.py
+@@ -1,9 +1,9 @@
+ """Functions related to Black's formatting by line ranges feature."""
+ 
+-import difflib
+ from collections.abc import Collection, Iterator, Sequence
+-from dataclasses import dataclass
+ 
++from black.line_mappings import adjusted_lines, is_valid_line_range
++from black.node_replacements import NodeReplacements
+ from black.nodes import (
+     LN,
+     STANDALONE_COMMENT,
+@@ -17,6 +17,15 @@
+ )
+ from blib2to3.pgen2.token import ASYNC, NEWLINE
+ 
++# Re-exported: callers import the whole line ranges API from this module.
++__all__ = [
++    "adjusted_lines",
++    "convert_unchanged_lines",
++    "is_valid_line_range",
++    "parse_line_ranges",
++    "sanitized_lines",
++]
++
+ 
+ def parse_line_ranges(line_ranges: Sequence[str]) -> list[tuple[int, int]]:
+     lines: list[tuple[int, int]] = []
+@@ -50,11 +59,6 @@ def parse_line_ranges(line_ranges: Sequence[str]) -> list[tuple[int, int]]:
+     return lines
+ 
+ 
+-def is_valid_line_range(lines: tuple[int, int]) -> bool:
+-    """Returns whether the line range is valid."""
+-    return lines[0] <= lines[1]
+-
+-
+ def sanitized_lines(
+     lines: Collection[tuple[int, int]], src_contents: str
+ ) -> Collection[tuple[int, int]]:
+@@ -83,86 +87,6 @@ def sanitized_lines(
+     return good_lines
+ 
+ 
+-def adjusted_lines(
+-    lines: Collection[tuple[int, int]],
+-    original_source: str,
+-    modified_source: str,
+-) -> list[tuple[int, int]]:
+-    """Returns the adjusted line ranges based on edits from the original code.
+-
+-    This computes the new line ranges by diffing original_source and
+-    modified_source, and adjust each range based on how the range overlaps with
+-    the diffs.
+-
+-    Note the diff can contain lines outside of the original line ranges. This can
+-    happen when the formatting has to be done in adjacent to maintain consistent
+-    local results. For example:
+-
+-    1. def my_func(arg1, arg2,
+-    2.             arg3,):
+-    3.   pass
+-
+-    If it restricts to line 2-2, it can't simply reformat line 2, it also has
+-    to reformat line 1:
+-
+-    1. def my_func(
+-    2.     arg1,
+-    3.     arg2,
+-    4.     arg3,
+-    5. ):
+-    6.   pass
+-
+-    In this case, we will expand the line ranges to also include the whole diff
+-    block.
+-
+-    Args:
+-      lines: a collection of line ranges.
+-      original_source: the original source.
+-      modified_source: the modified source.
+-    """
+-    lines_mappings = _calculate_lines_mappings(original_source, modified_source)
+-
+-    new_lines = []
+-    # Keep an index of the current search. Since the lines and lines_mappings are
+-    # sorted, this makes the search complexity linear.
+-    current_mapping_index = 0
+-    for start, end in sorted(lines):
+-        start_mapping_index = _find_lines_mapping_index(
+-            start,
+-            lines_mappings,
+-            current_mapping_index,
+-        )
+-        end_mapping_index = _find_lines_mapping_index(
+-            end,
+-            lines_mappings,
+-            start_mapping_index,
+-        )
+-        current_mapping_index = start_mapping_index
+-        if start_mapping_index >= len(lines_mappings) or end_mapping_index >= len(
+-            lines_mappings
+-        ):
+-            # Protect against invalid inputs.
+-            continue
+-        start_mapping = lines_mappings[start_mapping_index]
+-        end_mapping = lines_mappings[end_mapping_index]
+-        if start_mapping.is_changed_block:
+-            # When the line falls into a changed block, expands to the whole block.
+-            new_start = start_mapping.modified_start
+-        else:
+-            new_start = (
+-                start - start_mapping.original_start + start_mapping.modified_start
+-            )
+-        if end_mapping.is_changed_block:
+-            # When the line falls into a changed block, expands to the whole block.
+-            new_end = end_mapping.modified_end
+-        else:
+-            new_end = end - end_mapping.original_start + end_mapping.modified_start
+-        new_range = (new_start, new_end)
+-        if is_valid_line_range(new_range):
+-            new_lines.append(new_range)
+-    return new_lines
+-
+-
+ def convert_unchanged_lines(src_node: Node, lines: Collection[tuple[int, int]]) -> None:
+     r"""Converts unchanged lines to STANDALONE_COMMENT.
+ 
+@@ -190,103 +114,13 @@ def convert_unchanged_lines(src_node: Node, lines: Collection[tuple[int, int]])
+     lines_set: set[int] = set()
+     for start, end in lines:
+         lines_set.update(range(start, end + 1))
+-    replacements = _NodeReplacements()
++    replacements = NodeReplacements()
+     visitor = _TopLevelStatementsVisitor(lines_set, replacements)
+     _ = list(visitor.visit(src_node))  # Consume all results.
+     replacements.apply()
+     _convert_unchanged_line_by_line(src_node, lines_set)
+ 
+ 
+-class _NodeReplacements:
+-    """Collects STANDALONE_COMMENT conversions and applies them per parent.
+-
+-    Converting a node splices a `STANDALONE_COMMENT` leaf in place of a run of
+-    sibling nodes. Doing that one node at a time with `Base.remove` /
+-    `insert_child` scans and shifts the parent's children list on every call, so
+-    converting the many sibling blocks of one parent (a long if/elif chain, a
+-    match with many cases, a module with many top-level statements) is O(n^2).
+-    Recording the conversions and rewriting each parent's children in a single
+-    pass makes it O(n).
+-    """
+-
+-    def __init__(self) -> None:
+-        # id(parent) -> (parent, {id(child): standalone to splice in}, {ids to drop})
+-        # A run's nodes can live under more than one parent (an `async` statement
+-        # keeps the `ASYNC` leaf on the grandparent), so the standalone replaces
+-        # the run's first node under its own parent while the remaining nodes are
+-        # just dropped from wherever they sit.
+-        self._by_parent: dict[int, tuple[Node, dict[int, Leaf], set[int]]] = {}
+-        # NEWLINE leaves already inside a recorded run, so the line-by-line pass
+-        # doesn't record an overlapping conversion for them.
+-        self.covered_newlines: set[int] = set()
+-        # Nodes already scheduled for removal. When conversions immediately
+-        # mutated the tree, a second conversion touching an already-removed node
+-        # was a no-op (`Base.remove` returned None); recording defers the
+-        # mutation, so we skip such nodes explicitly to keep that behaviour.
+-        self._recorded: set[int] = set()
+-        # A leaf's prefix (indentation, blank lines, comments) moves onto its
+-        # STANDALONE_COMMENT. When an inner and an outer node that share the same
+-        # first leaf are both converted (a decorator inside a decorated block),
+-        # the earlier conversion clears the prefix off the leaf, so the later one
+-        # would see an empty prefix. Remember the taken prefix keyed by the leaf
+-        # so both conversions reuse the original.
+-        self._taken_prefixes: dict[int, str] = {}
+-
+-    def _entry(self, parent: Node) -> tuple[Node, dict[int, Leaf], set[int]]:
+-        return self._by_parent.setdefault(id(parent), (parent, {}, set()))
+-
+-    def take_prefix(self, first: Leaf) -> str:
+-        cached = self._taken_prefixes.get(id(first))
+-        if cached is not None:
+-            return cached
+-        prefix = first.prefix
+-        first.prefix = ""
+-        # Immediate conversion replaced the whole run with a freshly built
+-        # STANDALONE_COMMENT leaf, whose synthesized position is line 0. Recording
+-        # the conversion leaves the original leaf in place, so mirror that line 0
+-        # here: when a later, enclosing node shares this first leaf (a decorated
+-        # block over an already-recorded decorator), _get_line_range sees the run
+-        # as starting at line 0, matching the immediate behaviour.
+-        first.lineno = 0
+-        self._taken_prefixes[id(first)] = prefix
+-        return prefix
+-
+-    def is_recorded(self, node: LN) -> bool:
+-        return id(node) in self._recorded
+-
+-    def record(self, run: list[LN], standalone: Leaf) -> None:
+-        first = run[0]
+-        first_parent = first.parent
+-        if first_parent is None or id(first) in self._recorded:
+-            return
+-        for node in run:
+-            self._recorded.add(id(node))
+-            for leaf in node.leaves():
+-                if leaf.type == NEWLINE:
+-                    self.covered_newlines.add(id(leaf))
+-            parent = node.parent
+-            if parent is not None:
+-                self._entry(parent)[2].add(id(node))
+-        self._entry(first_parent)[1][id(first)] = standalone
+-
+-    def apply(self) -> None:
+-        for parent, replaced, removed in self._by_parent.values():
+-            new_children: list[LN] = []
+-            for child in parent.children:
+-                standalone = replaced.get(id(child))
+-                if standalone is not None:
+-                    standalone.parent = parent
+-                    new_children.append(standalone)
+-                    child.parent = None
+-                elif id(child) in removed:
+-                    child.parent = None
+-                else:
+-                    new_children.append(child)
+-            parent.children = new_children
+-            parent.changed()
+-            parent.invalidate_sibling_maps()
+-
+-
+ def _contains_standalone_comment(node: LN) -> bool:
+     if isinstance(node, Leaf):
+         return node.type == STANDALONE_COMMENT
+@@ -307,7 +141,7 @@ class _TopLevelStatementsVisitor(Visitor[None]):
+     classes/functions/statements.
+     """
+ 
+-    def __init__(self, lines_set: set[int], replacements: "_NodeReplacements"):
++    def __init__(self, lines_set: set[int], replacements: NodeReplacements):
+         self._lines_set = lines_set
+         self._replacements = replacements
+ 
+@@ -358,7 +192,7 @@ def visit_suite(self, node: Node) -> Iterator[None]:
+ 
+ def _convert_unchanged_line_by_line(node: Node, lines_set: set[int]) -> None:
+     """Converts unchanged to STANDALONE_COMMENT line by line."""
+-    replacements = _NodeReplacements()
++    replacements = NodeReplacements()
+     for leaf in node.leaves():
+         if leaf.type != NEWLINE:
+             # We only consider "unwrapped lines", which are divided by the NEWLINE
+@@ -368,66 +202,83 @@ def _convert_unchanged_line_by_line(node: Node, lines_set: set[int]) -> None:
+             # This NEWLINE is inside a run already scheduled for conversion (e.g.
+             # a second decorator on a stacked decorator block).
+             continue
+-        if leaf.parent and leaf.parent.type == syms.match_stmt:
+-            # The `suite` node is defined as:
+-            #   match_stmt: "match" subject_expr ':' NEWLINE INDENT case_block+ DEDENT
+-            # Here we need to check `subject_expr`. The `case_block+` will be
+-            # checked by their own NEWLINEs.
+-            nodes_to_ignore: list[LN] = []
+-            prev_sibling = leaf.prev_sibling
+-            while prev_sibling:
+-                nodes_to_ignore.insert(0, prev_sibling)
+-                prev_sibling = prev_sibling.prev_sibling
+-            if not _get_line_range(nodes_to_ignore).intersection(lines_set):
+-                _convert_nodes_to_standalone_comment(
+-                    nodes_to_ignore,
+-                    newline=leaf,
+-                    replacements=replacements,
+-                    lines_set=lines_set,
+-                )
+-        elif leaf.parent and leaf.parent.type == syms.suite:
+-            # The `suite` node is defined as:
+-            #   suite: simple_stmt | NEWLINE INDENT stmt+ DEDENT
+-            # We will check `simple_stmt` and `stmt+` separately against the lines set
+-            parent_sibling = leaf.parent.prev_sibling
+-            nodes_to_ignore = []
+-            while parent_sibling and parent_sibling.type != syms.suite:
+-                # NOTE: Multiple suite nodes can exist as siblings in e.g. `if_stmt`.
+-                nodes_to_ignore.insert(0, parent_sibling)
+-                parent_sibling = parent_sibling.prev_sibling
+-            # Special case for `async_stmt` and `async_funcdef` where the ASYNC
+-            # token is on the grandparent node.
+-            grandparent = leaf.parent.parent
+-            if (
+-                grandparent is not None
+-                and grandparent.prev_sibling is not None
+-                and grandparent.prev_sibling.type == ASYNC
+-            ):
+-                nodes_to_ignore.insert(0, grandparent.prev_sibling)
+-            if not _get_line_range(nodes_to_ignore).intersection(lines_set):
++        block_header = _block_header_nodes(leaf)
++        if block_header is not None:
++            if not _get_line_range(block_header).intersection(lines_set):
+                 _convert_nodes_to_standalone_comment(
+-                    nodes_to_ignore,
++                    block_header,
+                     newline=leaf,
+                     replacements=replacements,
+                     lines_set=lines_set,
+                 )
+-        else:
+-            ancestor = furthest_ancestor_with_last_leaf(leaf)
+-            # Consider multiple decorators as a whole block, as their
+-            # newlines have different behaviors than the rest of the grammar.
+-            if (
+-                ancestor.type == syms.decorator
+-                and ancestor.parent
+-                and ancestor.parent.type == syms.decorators
+-            ):
+-                ancestor = ancestor.parent
+-            if not _get_line_range(ancestor).intersection(lines_set):
+-                _convert_node_to_standalone_comment(ancestor, replacements, lines_set)
++            continue
++        ancestor = _unwrapped_line_node(leaf)
++        if not _get_line_range(ancestor).intersection(lines_set):
++            _convert_node_to_standalone_comment(ancestor, replacements, lines_set)
+     replacements.apply()
+ 
+ 
++def _block_header_nodes(newline: Leaf) -> list[LN] | None:
++    """Returns the nodes of the block header that `newline` ends, if it ends one.
++
++    Returns None when the NEWLINE doesn't end a `match` or compound statement
++    header, i.e. when it ends a whole statement.
++    """
++    parent = newline.parent
++    if parent is None:
++        return None
++    if parent.type == syms.match_stmt:
++        # The `suite` node is defined as:
++        #   match_stmt: "match" subject_expr ':' NEWLINE INDENT case_block+ DEDENT
++        # Here we need to check `subject_expr`. The `case_block+` will be
++        # checked by their own NEWLINEs.
++        return _preceding_siblings(newline, stop_type=None)
++    if parent.type != syms.suite:
++        return None
++    # The `suite` node is defined as:
++    #   suite: simple_stmt | NEWLINE INDENT stmt+ DEDENT
++    # We will check `simple_stmt` and `stmt+` separately against the lines set.
++    # NOTE: Multiple suite nodes can exist as siblings in e.g. `if_stmt`.
++    header = _preceding_siblings(parent, stop_type=syms.suite)
++    # Special case for `async_stmt` and `async_funcdef` where the ASYNC
++    # token is on the grandparent node.
++    grandparent = parent.parent
++    if (
++        grandparent is not None
++        and grandparent.prev_sibling is not None
++        and grandparent.prev_sibling.type == ASYNC
++    ):
++        header.insert(0, grandparent.prev_sibling)
++    return header
++
++
++def _preceding_siblings(node: LN, *, stop_type: int | None) -> list[LN]:
++    """Returns the siblings before node in order, up to one of `stop_type`."""
++    siblings: list[LN] = []
++    sibling = node.prev_sibling
++    while sibling is not None and sibling.type != stop_type:
++        siblings.append(sibling)
++        sibling = sibling.prev_sibling
++    siblings.reverse()
++    return siblings
++
++
++def _unwrapped_line_node(newline: Leaf) -> LN:
++    """Returns the node of the whole statement that `newline` ends."""
++    ancestor = furthest_ancestor_with_last_leaf(newline)
++    # Consider multiple decorators as a whole block, as their
++    # newlines have different behaviors than the rest of the grammar.
++    if (
++        ancestor.type == syms.decorator
++        and ancestor.parent
++        and ancestor.parent.type == syms.decorators
++    ):
++        return ancestor.parent
++    return ancestor
++
++
+ def _convert_node_to_standalone_comment(
+-    node: LN, replacements: "_NodeReplacements", lines_set: set[int]
++    node: LN, replacements: NodeReplacements, lines_set: set[int]
+ ) -> None:
+     """Convert node to STANDALONE_COMMENT by modifying the tree inline."""
+     parent = node.parent
+@@ -479,7 +330,7 @@ def _convert_nodes_to_standalone_comment(
+     nodes: Sequence[LN],
+     *,
+     newline: Leaf,
+-    replacements: "_NodeReplacements",
++    replacements: NodeReplacements,
+     lines_set: set[int],
+ ) -> None:
+     """Convert nodes to STANDALONE_COMMENT by modifying the tree inline."""
+@@ -543,115 +394,3 @@ def _get_line_range(node_or_nodes: LN | list[LN]) -> set[int]:
+                 return set(range(first.lineno, _leaf_line_end(last) + 1))
+             else:
+                 return set()
+-
+-
+-@dataclass
+-class _LinesMapping:
+-    """1-based lines mapping from original source to modified source.
+-
+-    Lines [original_start, original_end] from original source
+-    are mapped to [modified_start, modified_end].
+-
+-    The ranges are inclusive on both ends.
+-    """
+-
+-    original_start: int
+-    original_end: int
+-    modified_start: int
+-    modified_end: int
+-    # Whether this range corresponds to a changed block, or an unchanged block.
+-    is_changed_block: bool
+-
+-
+-def _calculate_lines_mappings(
+-    original_source: str,
+-    modified_source: str,
+-) -> Sequence[_LinesMapping]:
+-    """Returns a sequence of _LinesMapping by diffing the sources.
+-
+-    For example, given the following diff:
+-        import re
+-      - def func(arg1,
+-      -   arg2, arg3):
+-      + def func(arg1, arg2, arg3):
+-          pass
+-    It returns the following mappings:
+-      original -> modified
+-       (1, 1)  ->  (1, 1), is_changed_block=False (the "import re" line)
+-       (2, 3)  ->  (2, 2), is_changed_block=True (the diff)
+-       (4, 4)  ->  (3, 3), is_changed_block=False (the "pass" line)
+-
+-    You can think of this visually as if it brings up a side-by-side diff, and tries
+-    to map the line ranges from the left side to the right side:
+-
+-      (1, 1)->(1, 1)    1. import re          1. import re
+-      (2, 3)->(2, 2)    2. def func(arg1,     2. def func(arg1, arg2, arg3):
+-                        3.   arg2, arg3):
+-      (4, 4)->(3, 3)    4.   pass             3.   pass
+-
+-    Args:
+-      original_source: the original source.
+-      modified_source: the modified source.
+-    """
+-    matcher = difflib.SequenceMatcher(
+-        None,
+-        original_source.splitlines(keepends=True),
+-        modified_source.splitlines(keepends=True),
+-    )
+-    matching_blocks = matcher.get_matching_blocks()
+-    lines_mappings: list[_LinesMapping] = []
+-    # matching_blocks is a sequence of "same block of code ranges", see
+-    # https://docs.python.org/3/library/difflib.html#difflib.SequenceMatcher.get_matching_blocks
+-    # Each block corresponds to a _LinesMapping with is_changed_block=False,
+-    # and the ranges between two blocks corresponds to a _LinesMapping with
+-    # is_changed_block=True,
+-    # NOTE: matching_blocks is 0-based, but _LinesMapping is 1-based.
+-    for i, block in enumerate(matching_blocks):
+-        if i == 0:
+-            if block.a != 0 or block.b != 0:
+-                lines_mappings.append(
+-                    _LinesMapping(
+-                        original_start=1,
+-                        original_end=block.a,
+-                        modified_start=1,
+-                        modified_end=block.b,
+-                        is_changed_block=False,
+-                    )
+-                )
+-        else:
+-            previous_block = matching_blocks[i - 1]
+-            lines_mappings.append(
+-                _LinesMapping(
+-                    original_start=previous_block.a + previous_block.size + 1,
+-                    original_end=block.a,
+-                    modified_start=previous_block.b + previous_block.size + 1,
+-                    modified_end=block.b,
+-                    is_changed_block=True,
+-                )
+-            )
+-        if i < len(matching_blocks) - 1:
+-            lines_mappings.append(
+-                _LinesMapping(
+-                    original_start=block.a + 1,
+-                    original_end=block.a + block.size,
+-                    modified_start=block.b + 1,
+-                    modified_end=block.b + block.size,
+-                    is_changed_block=False,
+-                )
+-            )
+-    return lines_mappings
+-
+-
+-def _find_lines_mapping_index(
+-    original_line: int,
+-    lines_mappings: Sequence[_LinesMapping],
+-    start_index: int,
+-) -> int:
+-    """Returns the original index of the lines mappings for the original line."""
+-    index = start_index
+-    while index < len(lines_mappings):
+-        mapping = lines_mappings[index]
+-        if mapping.original_start <= original_line <= mapping.original_end:
+-            return index
+-        index += 1
+-    return index
+diff --git a/tests/data/cases/line_ranges_diff_edge_case.py b/tests/data/cases/line_ranges_diff_edge_case.py
+index f5cb2d0..4471685 100644
+--- a/tests/data/cases/line_ranges_diff_edge_case.py
++++ b/tests/data/cases/line_ranges_diff_edge_case.py
+@@ -3,8 +3,8 @@
+ # flag above as it's formatting specifically these lines.
+ 
+ # Reproducible example for https://github.com/psf/black/issues/4033.
+-# This can be fixed in the future if we use a better diffing algorithm, or make Black
+-# perform formatting in a single pass.
++# Unformatted lines outside the ranges must stay untouched, even when they are
++# identical to the lines being formatted.
+ 
+ print ( "format me" )
+ print ( "format me" )
+@@ -18,11 +18,11 @@
+ # flag above as it's formatting specifically these lines.
+ 
+ # Reproducible example for https://github.com/psf/black/issues/4033.
+-# This can be fixed in the future if we use a better diffing algorithm, or make Black
+-# perform formatting in a single pass.
++# Unformatted lines outside the ranges must stay untouched, even when they are
++# identical to the lines being formatted.
+ 
+ print ( "format me" )
+ print("format me")
+ print("format me")
+-print("format me")
+-print("format me")
++print ( "format me" )
++print ( "format me" )
+diff --git a/tests/data/cases/line_ranges_function_signature.py b/tests/data/cases/line_ranges_function_signature.py
+new file mode 100644
+index 0000000..8486d1e
+--- /dev/null
++++ b/tests/data/cases/line_ranges_function_signature.py
+@@ -0,0 +1,12 @@
++# flags: --line-ranges=2-4
++def restrict_to_this_line(arg1,
++  arg2,
++  arg3):
++    print  ( "This should not be formatted." )
++    print  ( "This should not be formatted." )
++
++# output
++# flags: --line-ranges=2-4
++def restrict_to_this_line(arg1, arg2, arg3):
++    print  ( "This should not be formatted." )
++    print  ( "This should not be formatted." )
+diff --git a/tests/test_ranges.py b/tests/test_ranges.py
+index 189461d..c115db7 100644
+--- a/tests/test_ranges.py
++++ b/tests/test_ranges.py
+@@ -273,3 +273,32 @@ def test_sanitize(
+     3.   arg2, arg3):
+     4.   pass"""
+     assert sanitized == sanitized_lines(lines, source_no_trailing_nl)
++
++
++@pytest.mark.parametrize(
++    "lines,adjusted",
++    [
++        ([(1, 3)], [(1, 1)]),
++        ([(1, 1)], [(1, 1)]),
++    ],
++)
++def test_changed_first_block(
++    lines: list[tuple[int, int]], adjusted: list[tuple[int, int]]
++) -> None:
++    original_source = """\
++def func(arg1,
++  arg2,
++  arg3):
++    pass
++"""
++    modified_source = """\
++def func(arg1, arg2, arg3):
++    pass
++"""
++    assert adjusted == adjusted_lines(lines, original_source, modified_source)
++
++
++def test_identical_unselected_lines() -> None:
++    original_source = "a ( )\n" * 5
++    modified_source = "a ( )\na()\na()\na ( )\na ( )\n"
++    assert [(2, 3)] == adjusted_lines([(2, 3)], original_source, modified_source)

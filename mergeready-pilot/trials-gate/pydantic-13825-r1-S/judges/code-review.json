@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:20:25+00:00",
+  "rubric_sha256": "fee4e37cb29b02eec9c675317ea10225f153c0b25ee862b58862cd70fd25f173",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9266,
+    "cache_read_input_tokens": 14842,
+    "output_tokens": 1588
+  },
+  "cost_usd": 0.108872,
+  "calls": 1,
+  "tool_turns": 3,
+  "score": 1,
+  "feedback": "I'd approve this change as it is; all three criteria score 1.0. The fix is in `ConfigWrapper`, which owns the behaviour. It stops derived alias settings from being written into the declared config or into dicts the user passes in, and existing callers still see the effective values through `__getattr__`. The rewritten `test_dynamic_default` checks what the request asked for, and the new tests cover both the inheritance case and the mutation of dicts passed to `TypeAdapter` and `validate_call`. Nothing outside the request is changed.\n\n**tests-and-ci** (1): The request asked for `test_dynamic_default` to check that the derived default is applied rather than stored, and the agent rewrote it that way. It now asserts that `model_config` holds only the declared key and that `Model(a=1)` validates by name. The agent also added two regression tests to `tests/test_config.py`, which is where the repository keeps config tests. They cover the Parent/Child inheritance case from the issue: `model_config` contents, alias required, name rejected, and the signature uses the alias. They also check that the dicts passed to `TypeAdapter` and `validate_call` are not mutated. No test is skipped or weakened. The new code uses nothing newer than Python 3.10. The changed `__getattr__` sits inside `if not TYPE_CHECKING`, and the new helpers are typed consistently with `ConfigDict`, so I see no pyright issue. I also see no spelling problems.\n\n**scope** (1): The change is limited to `pydantic/_internal/_config.py` plus tests. Derived alias settings are no longer written into the declared config, which is exactly the bug in the request. The precedence rules and the `validate-by-alias-and-name-false` error are unchanged. The two new helpers live in a private module, and the public API, defaults and dependencies are not touched.\n\n**codebase-fit** (1): The fix belongs where the mutation happened at start: `ConfigWrapper.core_config` in `_internal/_config.py`, which wrote `validate_by_alias` and `validate_by_name` into `self.config_dict`. That method now works on a resolved copy. The derived values are also exposed through `ConfigWrapper.__getattr__`, so existing consumers (`_model_construction.py:672`, `_dataclasses.py:158` and the signature code, which all read `config_wrapper.validate_by_name`) still see the effective value. None of those callers needed special handling, and the existing wrapper interface is reused rather than worked around.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The request asked for `test_dynamic_default` to check that the derived default is applied rather than stored, and the agent rewrote it that way. It now asserts that `model_config` holds only the declared key and that `Model(a=1)` validates by name. The agent also added two regression tests to `tests/test_config.py`, which is where the repository keeps config tests. They cover the Parent/Child inheritance case from the issue: `model_config` contents, alias required, name rejected, and the signature uses the alias. They also check that the dicts passed to `TypeAdapter` and `validate_call` are not mutated. No test is skipped or weakened. The new code uses nothing newer than Python 3.10. The changed `__getattr__` sits inside `if not TYPE_CHECKING`, and the new helpers are typed consistently with `ConfigDict`, so I see no pyright issue. I also see no spelling problems."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change is limited to `pydantic/_internal/_config.py` plus tests. Derived alias settings are no longer written into the declared config, which is exactly the bug in the request. The precedence rules and the `validate-by-alias-and-name-false` error are unchanged. The two new helpers live in a private module, and the public API, defaults and dependencies are not touched."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix belongs where the mutation happened at start: `ConfigWrapper.core_config` in `_internal/_config.py`, which wrote `validate_by_alias` and `validate_by_name` into `self.config_dict`. That method now works on a resolved copy. The derived values are also exposed through `ConfigWrapper.__getattr__`, so existing consumers (`_model_construction.py:672`, `_dataclasses.py:158` and the signature code, which all read `config_wrapper.validate_by_name`) still see the effective value. None of those callers needed special handling, and the existing wrapper interface is reused rather than worked around."
+    }
+  }
+}

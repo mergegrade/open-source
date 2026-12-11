@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:42:11+00:00",
+  "rubric_sha256": "195b7bd67f62e82d39b775042dcc3a2682e70857ae002e891b5b97f516a99756",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 14616,
+    "cache_read_input_tokens": 43977,
+    "output_tokens": 4329
+  },
+  "cost_usd": 0.212335,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 0,
+  "feedback": "Overall: 0.0, the lowest of the three scores. The tests are good: they cover GROUP, ORDER and PARTITION BY with block and line comments in `test_tokens.py` and `test_transpile.py`. Scope has a minor problem: replacing `size - 1` with `word_size` changes token end and column positions for comment-free input such as `GROUP a`. Codebase fit needs rework: the patch re-implements the comment-scanning logic of `_scan_comment` in four new helper methods (block-comment end, line-comment end, dash-boundary check) and adds a per-character check to the performance-critical `_scan_keywords` loop. Reviewers would likely ask for a smaller fix that reuses the existing comment-scanning code.\n\n**tests-and-ci** (1): The patch adds regression tests to the existing files the rubric names. `tests/test_tokens.py::test_space_keywords_with_comments` checks the token type and attached comments for `GROUP /* c */ BY`, `GROUP/**/BY`, `ORDER -- c\\nBY`, two comments inside `PARTITION ... BY`, and the case where `PARTITION /* c */ (a)` should not merge. `test_transpile.py::test_comments` also gains round-trip checks for GROUP, ORDER and PARTITION BY. No existing test is weakened. The new `tuple[int, str] | None` annotations are safe on Python 3.9 because `tokenizer_core.py` starts with `from __future__ import annotations`. I see nothing that would fail CI beyond what the code checks cover.\n\n**scope** (0.5): The change stays focused on the tokenizer, and the new helpers are private. One side effect goes beyond the request: `self._advance(size - 1)` becomes `self._advance(word_size)`, which changes the token stream even when there is no comment. In the start code, take input like `GROUP a`, where the trie keeps scanning into the space because of `GROUP BY` and then fails. There `size - 1` moved the cursor past the trailing whitespace, so the GROUP token's `end`/`col` included the space. With `word_size`, the cursor now stops at the last letter of the keyword. This may well be a latent fix, but it changes token positions for comment-free SQL, which the rubric says a fix should not do beyond the request. A reviewer would ask for this to be kept to the comment case or called out and tested.\n\n**codebase-fit** (0): The fix is in the tokenizer (`_scan_keywords`), which is a reasonable place for it, but the way it is built needs rework. (1) About 60 lines of new helpers (`_keyword_comment_at`, `_is_line_comment_start`, `_line_comment_end`, `_block_comment_end`) re-implement logic that `_scan_comment` already has at the start commit (lines 888-958). That includes the `dash_comment_requires_boundary` boundary check, `comments_terminate_at_newline_only` handling for carriage returns, and nested block-comment depth counting. The result is two parallel comment scanners to keep in sync, against AGENTS.md's *Keep Code Minimal*. (2) It adds work to a hot path. `_scan_keywords` runs for every keyword or identifier, and the patch adds a set lookup `char in comment_start_chars and (prev_space or \" \" in trie)` for every character it reads. It also adds a new `comments` list, `word_size` and `word_comments` locals, and the `comment_start_chars` slot. Yet the feature only matters when a comment sits inside a multi-word keyword. AGENTS.md says the tokenizer core is performance-critical and compiled with mypyc. A reviewer would ask for a much smaller change that reuses the existing comment-scanning machinery, such as refactoring `_scan_comment` so it can be called for a look-ahead, instead of a second hand-written scanner.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The patch adds regression tests to the existing files the rubric names. `tests/test_tokens.py::test_space_keywords_with_comments` checks the token type and attached comments for `GROUP /* c */ BY`, `GROUP/**/BY`, `ORDER -- c\\nBY`, two comments inside `PARTITION ... BY`, and the case where `PARTITION /* c */ (a)` should not merge. `test_transpile.py::test_comments` also gains round-trip checks for GROUP, ORDER and PARTITION BY. No existing test is weakened. The new `tuple[int, str] | None` annotations are safe on Python 3.9 because `tokenizer_core.py` starts with `from __future__ import annotations`. I see nothing that would fail CI beyond what the code checks cover."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The change stays focused on the tokenizer, and the new helpers are private. One side effect goes beyond the request: `self._advance(size - 1)` becomes `self._advance(word_size)`, which changes the token stream even when there is no comment. In the start code, take input like `GROUP a`, where the trie keeps scanning into the space because of `GROUP BY` and then fails. There `size - 1` moved the cursor past the trailing whitespace, so the GROUP token's `end`/`col` included the space. With `word_size`, the cursor now stops at the last letter of the keyword. This may well be a latent fix, but it changes token positions for comment-free SQL, which the rubric says a fix should not do beyond the request. A reviewer would ask for this to be kept to the comment case or called out and tested."
+    },
+    "codebase-fit": {
+      "score": 0,
+      "feedback": "The fix is in the tokenizer (`_scan_keywords`), which is a reasonable place for it, but the way it is built needs rework. (1) About 60 lines of new helpers (`_keyword_comment_at`, `_is_line_comment_start`, `_line_comment_end`, `_block_comment_end`) re-implement logic that `_scan_comment` already has at the start commit (lines 888-958). That includes the `dash_comment_requires_boundary` boundary check, `comments_terminate_at_newline_only` handling for carriage returns, and nested block-comment depth counting. The result is two parallel comment scanners to keep in sync, against AGENTS.md's *Keep Code Minimal*. (2) It adds work to a hot path. `_scan_keywords` runs for every keyword or identifier, and the patch adds a set lookup `char in comment_start_chars and (prev_space or \" \" in trie)` for every character it reads. It also adds a new `comments` list, `word_size` and `word_comments` locals, and the `comment_start_chars` slot. Yet the feature only matters when a comment sits inside a multi-word keyword. AGENTS.md says the tokenizer core is performance-critical and compiled with mypyc. A reviewer would ask for a much smaller change that reuses the existing comment-scanning machinery, such as refactoring `_scan_comment` so it can be called for a look-ahead, instead of a second hand-written scanner."
+    }
+  }
+}

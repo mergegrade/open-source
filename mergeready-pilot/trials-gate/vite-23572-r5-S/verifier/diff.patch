@@ -1,0 +1,165 @@
+diff --git a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+index 9dea94a77..9a1d8a596 100644
+--- a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
++++ b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+@@ -1,10 +1,14 @@
++import os from 'node:os'
++import { fileURLToPath } from 'node:url'
+ import { stripVTControlCharacters } from 'node:util'
+ import MagicString from 'magic-string'
+ import { describe, expect, it, vi } from 'vitest'
++import type { FSWatcher } from '#dep-types/chokidar'
+ import type { UserConfig } from '../../config'
+ import { resolveConfig } from '../../config'
+ import { createLogger } from '../../logger'
+ import type { Plugin } from '../../plugin'
++import { createNoopWatcher } from '../../watch'
+ import { DevEnvironment } from '../environment'
+ 
+ describe('plugin container', () => {
+@@ -371,6 +375,42 @@ describe('plugin container', () => {
+         }
+       `)
+     })
++
++    it('does not watch files added after the container is closed', async () => {
++      const entryUrl = '/x.js'
++      // Only existing files outside of the root are added to the watcher
++      const watchedFile = fileURLToPath(import.meta.url)
++      const transformStarted = Promise.withResolvers<void>()
++      const resumeTransform = Promise.withResolvers<void>()
++
++      const plugin: Plugin = {
++        name: 'p1',
++        async transform() {
++          transformStarted.resolve()
++          await resumeTransform.promise
++          this.addWatchFile(watchedFile)
++        },
++      }
++
++      const watcher = createNoopWatcher({})
++      const addSpy = vi.spyOn(watcher, 'add')
++      const environment = await getDevEnvironment(
++        { root: os.tmpdir(), plugins: [plugin] },
++        watcher,
++      )
++      await environment.moduleGraph.ensureEntryFromUrl(entryUrl, false)
++
++      const transform = environment.pluginContainer.transform('', entryUrl)
++      await transformStarted.promise
++      const close = environment.pluginContainer.close()
++      resumeTransform.resolve()
++      // The request is reported as outdated because the server closed mid-transform
++      await expect(transform).rejects.toThrow('Request is outdated')
++      await close
++
++      expect(environment.pluginContainer.watchFiles.has(watchedFile)).toBe(true)
++      expect(addSpy).not.toHaveBeenCalled()
++    })
+   })
+ 
+   describe('resolveId', () => {
+@@ -537,6 +577,7 @@ describe('plugin container', () => {
+ 
+ async function getDevEnvironment(
+   inlineConfig?: UserConfig,
++  watcher?: FSWatcher,
+ ): Promise<DevEnvironment> {
+   const config = await resolveConfig(
+     { configFile: false, ...inlineConfig },
+@@ -547,7 +588,7 @@ async function getDevEnvironment(
+   config.plugins = config.plugins.filter((p) => !p.name.includes('pre-alias'))
+ 
+   const environment = new DevEnvironment('client', config, { hot: true })
+-  await environment.init()
++  await environment.init({ watcher })
+ 
+   return environment
+ }
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..082442f16 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -187,6 +187,15 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+   private _buildStartPromise: Promise<void> | undefined
+   private _closed = false
+ 
++  /**
++   * Whether `close()` has been called. Transforms that were already running
++   * when the server closed may still finish afterwards.
++   * @internal
++   */
++  get closed(): boolean {
++    return this._closed
++  }
++
+   /**
+    * @internal use `createEnvironmentPluginContainer` instead
+    */
+@@ -255,6 +264,16 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+   }
+ 
+   // keeps track of hook promises so that we can wait for them all to finish upon closing the server
++  /**
++   * In recoverable dev mode, requests still running when the container closes
++   * are rejected as outdated instead of continuing with later plugins.
++   */
++  private _throwIfClosedAndRecoverable(): void {
++    if (this._closed && this.environment.config.dev.recoverable) {
++      throwClosedServerError()
++    }
++  }
++
+   private handleHookPromise<T>(maybePromise: undefined | T | Promise<T>) {
+     if (!(maybePromise as any)?.then) {
+       return maybePromise
+@@ -389,8 +408,7 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     let id: string | null = null
+     const partial: Partial<PartialResolvedId> = {}
+     for (const plugin of this.getSortedPlugins('resolveId')) {
+-      if (this._closed && this.environment.config.dev.recoverable)
+-        throwClosedServerError()
++      this._throwIfClosedAndRecoverable()
+       if (mergedSkip?.has(plugin)) continue
+ 
+       const filter = getCachedFilterForPlugin(plugin, 'resolveId')
+@@ -479,8 +497,7 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     const options = { ssr }
+     const ctx = new LoadPluginContext(this)
+     for (const plugin of this.getSortedPlugins('load')) {
+-      if (this._closed && this.environment.config.dev.recoverable)
+-        throwClosedServerError()
++      this._throwIfClosedAndRecoverable()
+ 
+       const filter = getCachedFilterForPlugin(plugin, 'load')
+       if (filter && !filter(id)) continue
+@@ -547,8 +564,7 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     ctx._addedImports = this._getAddedImports(id)
+ 
+     for (const plugin of this.getSortedPlugins('transform')) {
+-      if (this._closed && this.environment.config.dev.recoverable)
+-        throwClosedServerError()
++      this._throwIfClosedAndRecoverable()
+ 
+       const filter = getCachedFilterForPlugin(plugin, 'transform')
+       if (filter && !filter(id, code, optionsWithSSR.moduleType)) continue
+@@ -866,12 +882,12 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
+-      ensureWatchedFile(
+-        this._container.watcher,
+-        id,
+-        this.environment.config.root,
+-      )
++    const { watcher, closed } = this._container
++    // A plugin may call this after the server has closed (e.g. a transform
++    // that was still in flight). Re-adding a path to the closed watcher would
++    // start a new fs watcher and keep the Node.js process alive.
++    if (!watcher || closed) return
++    ensureWatchedFile(watcher, id, this.environment.config.root)
+   }
+ 
+   getWatchFiles(): string[] {

@@ -1,0 +1,152 @@
+diff --git a/packages/vite/src/node/server/__tests__/watcher.spec.ts b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+index 2d6998bea..829651ae2 100644
+--- a/packages/vite/src/node/server/__tests__/watcher.spec.ts
++++ b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+@@ -53,4 +53,40 @@ describe('watcher configuration', () => {
+       )
+     })
+   })
++
++  it('should not re-watch files added by plugins after the server is closed', async () => {
++    const root = fileURLToPath(
++      new URL('./fixtures/watcher/nested-root', import.meta.url),
++    )
++    // outside of root, so `addWatchFile()` actually adds it to the watcher
++    const watchedFile = resolve(root, '../config-deps/foo.js')
++    const transformStarted = Promise.withResolvers<void>()
++    const transformPaused = Promise.withResolvers<void>()
++    server = await createServer({
++      root,
++      logLevel: 'silent',
++      plugins: [
++        {
++          name: 'late-add-watch-file',
++          async transform() {
++            transformStarted.resolve()
++            await transformPaused.promise
++            this.addWatchFile(watchedFile)
++          },
++        },
++      ],
++    })
++    const { pluginContainer } = server.environments.client
++    const transform = pluginContainer.transform('', resolve(root, 'a.js'))
++    // close the server while the plugin's transform hook is still running
++    await transformStarted.promise
++    const closing = server.close()
++    transformPaused.resolve()
++    await Promise.allSettled([transform, closing])
++    // chokidar starts watching added paths asynchronously
++    await new Promise((r) => setTimeout(r, 100))
++
++    expect(pluginContainer.watchFiles).toContain(watchedFile)
++    expect(server.watcher.getWatched()).toEqual({})
++  })
+ })
+diff --git a/packages/vite/src/node/server/index.ts b/packages/vite/src/node/server/index.ts
+index c93bbb6eb..6dabc8d23 100644
+--- a/packages/vite/src/node/server/index.ts
++++ b/packages/vite/src/node/server/index.ts
+@@ -16,7 +16,7 @@ import launchEditorMiddleware from 'launch-editor-middleware'
+ import colors from 'picocolors'
+ import type { SourceMap } from 'rolldown'
+ import type { ModuleRunner } from 'vite/module-runner'
+-import type { FSWatcher } from '#dep-types/chokidar'
++import type { FSWatcher, WatchOptions } from '#dep-types/chokidar'
+ import type { Connect } from '#dep-types/connect'
+ import type {
+   ForwardConsoleOptions,
+@@ -69,6 +69,7 @@ import {
+ import {
+   createNoopWatcher,
+   getResolvedOutDirs,
++  ignoreAddAfterClose,
+   resolveChokidarOptions,
+   resolveEmptyOutDir,
+ } from '../watch'
+@@ -509,6 +510,16 @@ export function createServer(
+   return _createServer(inlineConfig, { listen: true })
+ }
+ 
++function createServerWatcher(
++  enabled: boolean,
++  paths: string[],
++  options: WatchOptions,
++): FSWatcher {
++  if (!enabled) return createNoopWatcher(options)
++  // chokidar's own typings differ from the patched ones in `#dep-types/chokidar`
++  return ignoreAddAfterClose(chokidar.watch(paths, options) as FSWatcher)
++}
++
+ export async function _createServer(
+   inlineConfig: ResolvedConfig | InlineConfig | undefined = {},
+   options: {
+@@ -579,23 +590,20 @@ export async function _createServer(
+     setClientErrorHandler(httpServer, config.logger)
+   }
+ 
+-  // eslint-disable-next-line eqeqeq
+-  const watchEnabled = serverConfig.watch !== null
+-  const watcher = watchEnabled
+-    ? (chokidar.watch(
+-        // config file dependencies and env file might be outside of root
+-        [
+-          ...(config.experimental.bundledDev ? [] : [root]),
+-          ...config.configFileDependencies,
+-          ...getEnvFilesForMode(config.mode, config.envDir),
+-          // Watch the public directory explicitly because it might be outside
+-          // of the root directory.
+-          ...(publicDir && publicFiles ? [publicDir] : []),
+-        ],
+-
+-        resolvedWatchOptions,
+-      ) as FSWatcher)
+-    : createNoopWatcher(resolvedWatchOptions)
++  const watcher = createServerWatcher(
++    // eslint-disable-next-line eqeqeq
++    serverConfig.watch !== null,
++    // config file dependencies and env file might be outside of root
++    [
++      ...(config.experimental.bundledDev ? [] : [root]),
++      ...config.configFileDependencies,
++      ...getEnvFilesForMode(config.mode, config.envDir),
++      // Watch the public directory explicitly because it might be outside
++      // of the root directory.
++      ...(publicDir && publicFiles ? [publicDir] : []),
++    ],
++    resolvedWatchOptions,
++  )
+ 
+   const environments: Record<string, DevEnvironment> = {}
+ 
+diff --git a/packages/vite/src/node/watch.ts b/packages/vite/src/node/watch.ts
+index ae6f5631f..30159e10f 100644
+--- a/packages/vite/src/node/watch.ts
++++ b/packages/vite/src/node/watch.ts
+@@ -161,3 +161,26 @@ class NoopWatcher extends EventEmitter implements FSWatcher {
+ export function createNoopWatcher(options: WatchOptions): FSWatcher {
+   return new NoopWatcher(options)
+ }
++
++/**
++ * Makes `watcher.add()` a no-op once `watcher.close()` has been called.
++ *
++ * chokidar's `add()` resets its internal `closed` flag and starts watching
++ * again, which keeps the Node.js process alive. A late `add()` can happen when
++ * a transform is still running while the server closes, e.g. a plugin calling
++ * `this.addWatchFile()` after the transform resolves.
++ */
++export function ignoreAddAfterClose(watcher: FSWatcher): FSWatcher {
++  let closed = false
++  const add = watcher.add.bind(watcher)
++  const close = watcher.close.bind(watcher)
++  // forward every argument: chokidar calls `this.add()` internally with extra
++  // private arguments when retrying paths that did not exist yet
++  watcher.add = (...args: Parameters<FSWatcher['add']>) =>
++    closed ? watcher : add(...args)
++  watcher.close = () => {
++    closed = true
++    return close()
++  }
++  return watcher
++}

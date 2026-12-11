@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T15:29:54+00:00",
+  "rubric_sha256": "8c78aea7d2b137984da7e2139dfead21919a53be8a45147091c2a475895bf542",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 13761,
+    "cache_read_input_tokens": 33467,
+    "output_tokens": 2523
+  },
+  "cost_usd": 0.167265,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 0.5,
+  "feedback": "I'd score this change 0.5, the lowest of the three criteria. The fix is in the right place, inside the line-range mapping in `ranges.py`. It is well tested with case files and unit tests, and it stays within the request. The one finding is the missing `CHANGES.md` entry that Black's changelog CI requires, which a reviewer would ask for in passing.\n\n**tests-and-ci** (0.5): Coverage is good. `line_ranges_diff_edge_case.py` now expects the requested output. The flag moved from 10-11 to 9-10 only because one comment line was removed, so it still selects the same two lines. The new case file `line_ranges_first_lines.py` covers the first example. New `test_changed_first_lines` and `test_diffs_with_duplicate_lines` tests in `tests/test_ranges.py` exercise `adjusted_lines` directly. One existing assertion changed: in `test_removals`, `[(1, 1)]` became `[]`. That follows from the fix (line 1 is removed in the modified source, the same as `(6, 6) -> []`), so it is not a weakened test. The leading blank line in the new case file's output section is harmless because `tests/util.py` strips each section. What is missing is a `CHANGES.md` entry, which the contributing basics and the changelog CI require. Adding a one-line entry under the stable-style/fix heading would satisfy this, so it is a minor request.\n\n**scope** (1): The changes are limited to how `--line-ranges` maps lines (`ranges.py`) and to the `format_str` path that runs only when `lines` is given. The `had_lines` guard is needed because adjusted ranges can now be empty, and an empty collection would otherwise format the whole file. Formatting without `--line-ranges` is unchanged. Moving the second-pass error handling into `_format_str_second_pass` is a pure move with identical behavior. It keeps the new conditional readable, so a reviewer would at most comment on it in passing. No public options, configuration or schema changed, and the `#4052` docs note was left alone, which the rubric allows.\n\n**codebase-fit** (1): The fix is where this behavior is owned: `_calculate_lines_mappings` in `ranges.py`, which builds the mapping that `adjusted_lines` uses. It corrects the first-block flag (the start code marked lines before the first match as unchanged, which contradicts its own comment that ranges between blocks are changed blocks). It also matches the common prefix and suffix before calling the existing `difflib.SequenceMatcher`, and returns `difflib.Match` objects in the same shape, so the rest of the mapping code is reused without special cases. The empty-ranges guard in `format_str` sits in the caller that owns the second pass. No flags or per-consumer modes were added.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 0.5,
+      "feedback": "Coverage is good. `line_ranges_diff_edge_case.py` now expects the requested output. The flag moved from 10-11 to 9-10 only because one comment line was removed, so it still selects the same two lines. The new case file `line_ranges_first_lines.py` covers the first example. New `test_changed_first_lines` and `test_diffs_with_duplicate_lines` tests in `tests/test_ranges.py` exercise `adjusted_lines` directly. One existing assertion changed: in `test_removals`, `[(1, 1)]` became `[]`. That follows from the fix (line 1 is removed in the modified source, the same as `(6, 6) -> []`), so it is not a weakened test. The leading blank line in the new case file's output section is harmless because `tests/util.py` strips each section. What is missing is a `CHANGES.md` entry, which the contributing basics and the changelog CI require. Adding a one-line entry under the stable-style/fix heading would satisfy this, so it is a minor request."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The changes are limited to how `--line-ranges` maps lines (`ranges.py`) and to the `format_str` path that runs only when `lines` is given. The `had_lines` guard is needed because adjusted ranges can now be empty, and an empty collection would otherwise format the whole file. Formatting without `--line-ranges` is unchanged. Moving the second-pass error handling into `_format_str_second_pass` is a pure move with identical behavior. It keeps the new conditional readable, so a reviewer would at most comment on it in passing. No public options, configuration or schema changed, and the `#4052` docs note was left alone, which the rubric allows."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is where this behavior is owned: `_calculate_lines_mappings` in `ranges.py`, which builds the mapping that `adjusted_lines` uses. It corrects the first-block flag (the start code marked lines before the first match as unchanged, which contradicts its own comment that ranges between blocks are changed blocks). It also matches the common prefix and suffix before calling the existing `difflib.SequenceMatcher`, and returns `difflib.Match` objects in the same shape, so the rest of the mapping code is reused without special cases. The empty-ranges guard in `format_str` sits in the caller that owns the second pass. No flags or per-consumer modes were added."
+    }
+  }
+}

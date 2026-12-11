@@ -1,0 +1,132 @@
+diff --git a/packages/vite/src/node/server/__tests__/watcher.spec.ts b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+index 2d6998bea..315a6204b 100644
+--- a/packages/vite/src/node/server/__tests__/watcher.spec.ts
++++ b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+@@ -1,6 +1,7 @@
+ import { resolve } from 'node:path'
+ import { fileURLToPath } from 'node:url'
+ import { afterEach, describe, expect, it, vi } from 'vitest'
++import type { Plugin } from '../../plugin'
+ import { type ViteDevServer, createServer } from '../index'
+ 
+ const stubGetWatchedCode = /\(\)\s*\{\s*return this;\s*\}/
+@@ -53,4 +54,55 @@ describe('watcher configuration', () => {
+       )
+     })
+   })
++  it('does not restart the watcher when addWatchFile is called after close', async () => {
++    const fixtures = fileURLToPath(
++      new URL('./fixtures/watcher', import.meta.url),
++    )
++    const outOfRootFile = resolve(fixtures, 'config-deps/foo.js')
++    const virtualId = '\0virtual:slow-transform'
++
++    let transformStarted!: () => void
++    const transformStartedPromise = new Promise<void>(
++      (r) => (transformStarted = r),
++    )
++    let releaseTransform!: () => void
++    const releaseTransformPromise = new Promise<void>(
++      (r) => (releaseTransform = r),
++    )
++    const slowTransformPlugin: Plugin = {
++      name: 'slow-transform',
++      resolveId: (id) => (id === 'virtual:slow-transform' ? virtualId : null),
++      load: (id) => (id === virtualId ? 'export default 1' : null),
++      async transform(code, id) {
++        if (id !== virtualId) return
++        transformStarted()
++        await releaseTransformPromise
++        this.addWatchFile(outOfRootFile)
++        return code
++      },
++    }
++
++    server = await createServer({
++      configFile: false,
++      root: resolve(fixtures, 'nested-root'),
++      logLevel: 'silent',
++      plugins: [slowTransformPlugin],
++    })
++    const watcher = server.watcher
++    const transform = server.environments.client
++      .transformRequest('virtual:slow-transform')
++      .catch(() => {})
++    await transformStartedPromise
++    const watcherAdd = vi.spyOn(watcher, 'add')
++
++    const closing = server.close()
++    server = undefined
++    releaseTransform()
++    await Promise.all([closing, transform])
++
++    // Adding a path to a closed chokidar watcher reopens it, which keeps the
++    // Node.js process alive after the server is closed.
++    expect(watcherAdd).not.toHaveBeenCalled()
++    expect(watcher.getWatched()).toEqual({})
++  })
+ })
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..1e340cd50 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -633,6 +633,18 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     )
+   }
+ 
++  /**
++   * Starts watching `file` with the server watcher, unless the container is
++   * closed. Plugins still running when the server closes may call
++   * `addWatchFile()` late; adding a path to a closed chokidar watcher
++   * restarts it and keeps the Node.js process alive.
++   * @internal
++   */
++  _ensureWatchedFile(file: string): void {
++    if (this._closed || !this.watcher) return
++    ensureWatchedFile(this.watcher, file, this.environment.config.root)
++  }
++
+   async close(): Promise<void> {
+     if (this._closed) return
+     this._closed = true
+@@ -866,12 +878,7 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
+-      ensureWatchedFile(
+-        this._container.watcher,
+-        id,
+-        this.environment.config.root,
+-      )
++    this._container._ensureWatchedFile(id)
+   }
+ 
+   getWatchFiles(): string[] {
+diff --git a/packages/vite/src/node/server/transformRequest.ts b/packages/vite/src/node/server/transformRequest.ts
+index a0c13dd54..e7d5317e2 100644
+--- a/packages/vite/src/node/server/transformRequest.ts
++++ b/packages/vite/src/node/server/transformRequest.ts
+@@ -17,7 +17,6 @@ import type { EnvironmentModuleNode } from '../server/moduleGraph'
+ import { ssrTransform } from '../ssr/ssrTransform'
+ import {
+   createDebugger,
+-  ensureWatchedFile,
+   injectQuery,
+   isObject,
+   monotonicDateNow,
+@@ -288,12 +287,8 @@ async function loadAndTransform(
+           throw e
+         }
+       }
+-      if (code != null && environment.pluginContainer.watcher) {
+-        ensureWatchedFile(
+-          environment.pluginContainer.watcher,
+-          file,
+-          config.root,
+-        )
++      if (code != null) {
++        pluginContainer._ensureWatchedFile(file)
+       }
+     }
+     if (code) {
