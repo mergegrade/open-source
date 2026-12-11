@@ -6,7 +6,7 @@ Usage (Mac mini, from this folder, with the score proxy running for arm B):
   CLAUDE_CODE_OAUTH_TOKEN="$(cat ~/.claude-pilot-oauth-token)" \
     python3 run_pilot.py --tasks ~/Programming/mergeready-pilot/mergeready-bench [--only ID] [--dry-run]
 """
-import argparse, csv, json, os, subprocess, sys, time
+import argparse, csv, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -61,6 +61,52 @@ def remove_images(task_path: Path) -> None:
     subprocess.run(["docker", "image", "prune", "-f"], check=False)
 
 
+LIMIT = re.compile(r"usage limit|hit your limit|limit reached|rate_limit_error|\b429\b", re.I)
+AUTH = re.compile(r"authentication_error|invalid (?:api key|bearer token|x-api-key)|oauth token (?:has )?expired|\b401\b", re.I)
+HOST = re.compile(r"overloaded_error|\b529\b|docker|daemon|no space left|connection (?:refused|reset)|"
+                  r"network|timed out pulling|image pull|environment", re.I)
+RETRIES = 2
+
+
+def harness_error(trial: Path) -> tuple[str, int | None] | None:
+    """Why this trial failed for a reason outside the agent's own work ("usage-limit", "auth", "host"), with the
+    usage limit's reset time (epoch seconds) when the message gives one; None for a real result. Harbor's own
+    exception counts unless it is the agent's timeout, which is a result."""
+    result_file = trial / "result.json"
+    if not result_file.exists():
+        return ("host", None)
+    result = json.loads(result_file.read_text())
+    exception = result.get("exception_info") or {}
+    log = trial / "agent" / "claude-code.txt"
+    final = ""
+    if log.exists():
+        for line in log.read_text(errors="replace").splitlines()[::-1]:
+            if '"type":"result"' in line.replace(" ", ""):
+                final = line
+                break
+    agent_failed = '"is_error":true' in final.replace(" ", "") or (final == "" and not (trial / "verifier" / "diff.patch").exists())
+    text = final + " " + exception.get("exception_message", "")
+    if agent_failed or exception:
+        if LIMIT.search(text):
+            reset = re.search(r"\|(\d{10})\b", text)
+            return ("usage-limit", int(reset.group(1)) if reset else None)
+        if AUTH.search(text):
+            return ("auth", None)
+        if exception and "AgentTimeout" not in exception.get("exception_type", "") and (HOST.search(text) or not final):
+            return ("host", None)
+        if agent_failed and HOST.search(text):
+            return ("host", None)
+    return None
+
+
+def set_aside(trial: Path, kind: str) -> Path:
+    """Move a failed trial to trials-failed/<id>--<kind>--<time> so the attempt runs again."""
+    target = HERE / "trials-failed" / f"{trial.name}--{kind}--{time.strftime('%Y%m%dT%H%M%S')}"
+    target.parent.mkdir(exist_ok=True)
+    shutil.move(str(trial), target)
+    return target
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tasks", type=Path, required=True)
@@ -82,10 +128,26 @@ def main() -> None:
             continue
         if done(args.trials, row):
             continue
-        started = time.time()
-        proc = subprocess.run(cmd)
-        log.write(json.dumps({"id": row["id"], "exit": proc.returncode, "seconds": round(time.time() - started), "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}) + "\n")
-        log.flush()
+        for attempt in range(RETRIES + 1):
+            started = time.time()
+            proc = subprocess.run(cmd)
+            entry = {"id": row["id"], "exit": proc.returncode, "seconds": round(time.time() - started),
+                     "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "try": attempt + 1}
+            error = harness_error(args.trials / row["id"])
+            if error and (args.trials / row["id"]).exists():
+                entry.update(harness_error=error[0], moved_to=str(set_aside(args.trials / row["id"], error[0])))
+            elif error:
+                entry.update(harness_error=error[0])
+            log.write(json.dumps(entry) + "\n")
+            log.flush()
+            if not error:
+                break
+            if attempt < RETRIES:
+                wait = 1800 if error[0] == "usage-limit" else 300
+                if error[1]:
+                    wait = max(60, error[1] - time.time() + 60)
+                print(f"{row['id']}: harness error ({error[0]}), retrying in {round(wait / 60)} min", flush=True)
+                time.sleep(wait)
         last_of_task = i + 1 == len(rows) or rows[i + 1]["task"] != row["task"]
         if last_of_task and not args.only:
             remove_images(path)
