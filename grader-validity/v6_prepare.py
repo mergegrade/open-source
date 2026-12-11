@@ -125,7 +125,7 @@ def main() -> None:
         if i % 100 == 0:
             print(f"{i + 1}/{len(rows)}", flush=True)
     with OUT.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDS)
+        writer = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(out)
     counts: dict[str, int] = {}
