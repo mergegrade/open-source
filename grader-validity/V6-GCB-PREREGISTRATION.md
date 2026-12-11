@@ -81,4 +81,24 @@ secondary 5.
 
 ## Amendments
 
-None yet.
+### Amendment 1 (2026-12-11 KST, before any patch was downloaded or scored)
+
+The authors answered the request (2026-12-11 15:55 KST) and released the runs as a gated Hugging
+Face dataset, PeiyangLiu/GoodCodeBench-Runs: `gate1_1269_runs.jsonl.gz` (all 1,269 Gate-1 runs
+with metadata, start_sha, structured per-judge verdicts, static deltas and the candidate patch)
+and `gate1_1258_patches.tar.gz`. Changes that follow, all fixed before seeing any patch:
+
+- **Approval:** a judge approves when its `passed` field is true (not `decision == "pass"`; 60
+  records say pass with quality 3, below the bar), as the authors instruct. Resolved = all three
+  `passed`. Votes = number of `passed`.
+- **Coverage:** the 11 ApsimX runs have no patch (licence), so 1,258 runs on 99 tasks.
+- **No free-text rationales** (withheld by the authors to avoid leaking the hidden reference);
+  per-judge booleans, quality (1–5) and confidence are present. Added secondary: concordance of
+  the after score with each judge's own `passed` and quality score, one judge at a time (does the
+  score agree more with one vendor's judge, including Claude Fable 5.2?).
+- **Static baseline:** the Lizard deltas are used only where the run's `axis3.included` is true,
+  as in the paper.
+- **Licences:** patches carry their upstream licences (some GPL/AGPL). Patches, source files and
+  per-run verdict files are not committed to the public repository; scores, analysis code and
+  aggregate results are. The dataset's terms (no pre-training use, follow upstream licences) are
+  accepted by the user on Hugging Face.
