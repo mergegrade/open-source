@@ -79,3 +79,17 @@ result is reported, whatever it shows.
 As in V6: patches, source files and per-run verdicts stay outside the repository; the analysis
 reads them from the data folder. Committed: this file, `v6b_counts.py`, `v6b_analyze.py`, and
 aggregate results.
+
+## Amendment 1 (2026-12-11 21:25 KST, before any score in subset 1 was read)
+
+The user asked to add the author's first suggestion so that all three can be compared.
+
+| id | rule | tasks with ≥1 pair | pairs |
+|---|---|---|---|
+| **1** | unresolved runs with `votes_3j == 0` (all three judges rejected), against resolved (3 of 3) | 69 | 1,003 |
+
+(The author counted 69 tasks and 1,007 pairs over all patched runs; 1,003 are the pairs whose after file
+was scored.) Measures and verdict rules are the same as for 2a, 2b and 3.
+
+Overlaps, descriptive only (no verdict): 1 ∩ 2b (unanimous rejection without behaviour flags) has
+19 tasks and 177 pairs; 1 ∩ 2b ∩ 3 has 1 task and 12 pairs, too few to report beyond the count.

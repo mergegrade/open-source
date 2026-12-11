@@ -97,10 +97,12 @@ def main() -> None:
     s["log_changed"] = np.log1p(s["changed"])
     res = {}
     res["V6_reference"] = analyse(s)
+    res["1_unanimous"] = analyse(s[(s["resolved"] == 1) | (s["votes"] == 0)])
     res["2a_nonsubstantive"] = analyse(s[(s["resolved"] == 1) | s["nonsub"]])
     res["2b_no_behaviour_flag"] = analyse(s[(s["resolved"] == 1) | ~s["behav"]])
     single = s[s["files"] == 1]
     res["3_single_file"] = analyse(single)
+    res["overlap_1_and_2b"] = analyse(s[(s["resolved"] == 1) | ((s["votes"] == 0) & ~s["behav"])])
     res["3_single_file_by_category"] = {c: summarise(concordance(informative(single[single["category"] == c]), "after")) for c in sorted(single["category"].unique())}
     (HERE / "results-v6b.json").write_text(json.dumps(res, indent=1, default=str) + "\n")
     print(json.dumps(res, indent=1, default=str))
