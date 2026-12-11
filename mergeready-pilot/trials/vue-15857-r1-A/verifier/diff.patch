@@ -1,0 +1,129 @@
+diff --git a/packages/runtime-core/src/component.ts b/packages/runtime-core/src/component.ts
+index 52915be91..70a57a6e1 100644
+--- a/packages/runtime-core/src/component.ts
++++ b/packages/runtime-core/src/component.ts
+@@ -906,7 +906,12 @@ function setupStatefulComponent(
+             }
+           })
+           .catch(e => {
++            // if the error is not handled (e.g. no errorHandler in dev), this
++            // throws and the rejection propagates to the server renderer.
+             handleError(e, instance, ErrorCodes.SETUP_FUNCTION)
++            // the error was handled - finish setup the same way as a sync
++            // setup that threw (i.e. with an undefined setup result).
++            handleSetupResult(instance, undefined, isSSR)
+           })
+       } else if (__FEATURE_SUSPENSE__) {
+         // async setup returned Promise.
+diff --git a/packages/server-renderer/__tests__/render.spec.ts b/packages/server-renderer/__tests__/render.spec.ts
+index 256d027ff..6eee94bec 100644
+--- a/packages/server-renderer/__tests__/render.spec.ts
++++ b/packages/server-renderer/__tests__/render.spec.ts
+@@ -991,6 +991,71 @@ function testRender(type: string, render: typeof renderToString) {
+       expect(fn2).toBeCalledWith('async child error')
+     })
+ 
++    const expectRenderRejects = async (p: Promise<string>, msg: string) => {
++      let error: unknown
++      let rejected = false
++      try {
++        await p
++      } catch (e) {
++        rejected = true
++        error = e
++      }
++      expect(rejected).toBe(true)
++      // stream helpers reject with the partial output instead of the error
++      if (type === 'renderToString') {
++        expect((error as Error).message).toBe(msg)
++      }
++    }
++
++    test('unhandled error in async setup should reject', async () => {
++      const renderFn = vi.fn(() => h('div', 'ok'))
++      const app = createApp({
++        name: 'App',
++        async setup() {
++          throw new Error('async setup error')
++        },
++        render: renderFn,
++      })
++
++      await expectRenderRejects(render(app), 'async setup error')
++      expect(renderFn).not.toHaveBeenCalled()
++      expect(
++        '[Vue warn]: Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
++    test('unhandled error in nested async setup should reject', async () => {
++      const Child = {
++        async setup() {
++          await Promise.resolve()
++          throw new Error('async child setup error')
++        },
++        render: () => h('span', 'child'),
++      }
++      const app = createApp({
++        render: () => h('div', [h(Child)]),
++      })
++
++      await expectRenderRejects(render(app), 'async child setup error')
++      expect(
++        '[Vue warn]: Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
++    test('async setup error handled by app.config.errorHandler should not reject', async () => {
++      const handler = vi.fn()
++      const app = createApp({
++        async setup() {
++          throw new Error('handled error')
++        },
++        render: () => h('div', 'ok'),
++      })
++      app.config.errorHandler = handler
++
++      expect(await render(app)).toBe(`<div>ok</div>`)
++      expect(handler).toHaveBeenCalledTimes(1)
++    })
++
+     // https://github.com/vuejs/core/issues/3322
+     test('effect onInvalidate does not error', async () => {
+       const noop = () => {}
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index cb45c8816..9c15ac949 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -107,18 +107,24 @@ export function renderComponentVNode(
+   const hasAsyncSetup = isPromise(res)
+   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */
+   if (hasAsyncSetup || prefetches) {
+-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)
+-      .then(() => {
++    // errors from async setup are already routed through handleError in
++    // setupComponent; if they are still unhandled (rejected), let them
++    // propagate to the caller of renderToString / renderToStream.
++    const p: Promise<unknown> = Promise.resolve(res as Promise<void>).then(
++      () => {
+         // instance.sp may be null until an async setup resolves, so evaluate it here
+         if (hasAsyncSetup) prefetches = instance.sp
+         if (prefetches) {
+-          return Promise.all(
+-            prefetches.map(prefetch => prefetch.call(instance.proxy)),
++          return (
++            Promise.all(
++              prefetches.map(prefetch => prefetch.call(instance.proxy)),
++            )
++              // Note: error display is already done by the wrapped lifecycle hook function.
++              .catch(NOOP)
+           )
+         }
+-      })
+-      // Note: error display is already done by the wrapped lifecycle hook function.
+-      .catch(NOOP)
++      },
++    )
+     return p.then(() => renderComponentSubTree(instance, slotScopeId))
+   } else {
+     try {

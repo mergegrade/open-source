@@ -1,0 +1,1202 @@
+{
+ "schema_version": "ATIF-v1.7",
+ "session_id": "be795910-027e-43f0-b959-88533ad3cd88",
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.345",
+  "model_name": "claude-opus-5-5",
+  "extra": {
+   "cwds": [
+    "/app"
+   ],
+   "git_branches": [
+    "main"
+   ]
+  }
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-12-11T07:17:50.394Z",
+   "source": "user",
+   "message": "# Derived alias config is stored in model_config and inherited as if declared\n\n### Description\n\nTwo models that declare the same configuration and the same field validate differently, depending on what an unrelated base class declared.\n\n```\nParent.model_config    : {'populate_by_name': True,  'validate_by_alias': True, 'validate_by_name': True}\nChild.model_config     : {'populate_by_name': False, 'validate_by_alias': True, 'validate_by_name': True}\nStandalone.model_config: {'populate_by_name': False, 'validate_by_alias': True, 'validate_by_name': False}\n```\n\n`Child` and `Standalone` declare `populate_by_name=False` and `x: int = Field(alias='X')`, and nothing else. Only `Standalone` requires the alias.\n\nThe same write reaches user-owned mappings through the direct-config entry points:\n\n```\nTypeAdapter(config=...)  : before {'populate_by_name': True} after {'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True}\nvalidate_call(config=...): before {'populate_by_name': True} after {'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True}\n```\n\n(For a model the class namespace produces a fresh dict, so a `ConfigDict` assigned to `model_config` is not itself mutated \u2014 only the class attribute is.)\n\n`docs/concepts/config.md` documents `model_config` as the merge of what was declared, and its example prints exactly the keys the user set. A derived value stored beside them takes part in that merge and outranks an explicit setting in a subclass.\n\nOne thing worth deciding up front: `tests/test_config.py::test_dynamic_default` asserts the derived value *is* visible on `model_config`. Fixing this means that test asserts the derived default is *applied* rather than where it is kept.\n\n### Example Code\n\n```Python\nfrom pydantic import BaseModel, ConfigDict, Field, ValidationError\n\n\nclass Parent(BaseModel):\n    model_config = ConfigDict(populate_by_name=True)\n    p: int = 0\n\n\nclass Child(Parent):\n    model_config = ConfigDict(populate_by_name=False)\n    x: int = Field(alias='X')\n\n\nclass Standalone(BaseModel):\n    model_config = ConfigDict(populate_by_name=False)\n    x: int = Field(alias='X')\n\n\nStandalone(x=1)  # ValidationError: Field required [type=missing, input=..., loc=('X',)]\nChild(x=1)       # Child(p=0, x=1)   -- the alias requirement is silently bypassed\n```\n\n### Python, Pydantic & OS Version\n\n```Text\npydantic version: 2.13.5\n        python version: 3.13.15\n             platform: Windows-11\n\nAlso reproduced on main (2.14.0b1).\n```\n\n---\n\nPlease fix the behavior in this checkout and verify it with relevant tests. Keep the existing CI and test runner configuration intact. The installed dependencies, including the prebuilt `pydantic-core`, are fixed.\n",
+   "extra": {
+    "is_sidechain": false
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-12-11T07:17:52.064Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_015LKk6wzNAH59WQwASWUeu8",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "grep -n \"validate_by\\|populate_by_name\" pydantic/_internal/_config.py | head -50; grep -n \"test_dynamic_default\" -A30 tests/test_config.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "grep -n \"validate_by\\|populate_by_name\" pydantic/_internal/_config.py | head -50; grep -n \"test_dynamic_default\" -A30 tests/test_config.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_015LKk6wzNAH59WQwASWUeu8",
+      "content": "54:    'validate_by_alias': 'validate_by_alias',\n55:    'validate_by_name': 'validate_by_name',\n79:    populate_by_name: bool\n120:    validate_by_alias: bool\n121:    validate_by_name: bool\n212:        if (populate_by_name := config.get('populate_by_name')) is not None:\n215:            if config.get('validate_by_name') is None:\n216:                config['validate_by_alias'] = True\n217:                config['validate_by_name'] = populate_by_name\n219:        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n220:        # and validate_by_name is not explicitly set.\n221:        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n222:            config['validate_by_name'] = True\n224:        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n226:                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n281:    populate_by_name=False,\n316:    validate_by_alias=True,\n317:    validate_by_name=False,\n361:    'allow_population_by_field_name': 'validate_by_name',\n999:def test_dynamic_default() -> None:\n1000-    class Model(BaseModel):\n1001-        model_config = ConfigDict(validate_by_alias=False)\n1002-\n1003-    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}\n\n[stdout]\n54:    'validate_by_alias': 'validate_by_alias',\n55:    'validate_by_name': 'validate_by_name',\n79:    populate_by_name: bool\n120:    validate_by_alias: bool\n121:    validate_by_name: bool\n212:        if (populate_by_name := config.get('populate_by_name')) is not None:\n215:            if config.get('validate_by_name') is None:\n216:                config['validate_by_alias'] = True\n217:                config['validate_by_name'] = populate_by_name\n219:        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n220:        # and validate_by_name is not explicitly set.\n221:        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n222:            config['validate_by_name'] = True\n224:        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n226:                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n281:    populate_by_name=False,\n316:    validate_by_alias=True,\n317:    validate_by_name=False,\n361:    'allow_population_by_field_name': 'validate_by_name',\n999:def test_dynamic_default() -> None:\n1000-    class Model(BaseModel):\n1001-        model_config = ConfigDict(validate_by_alias=False)\n1002-\n1003-    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "54:    'validate_by_alias': 'validate_by_alias',\n55:    'validate_by_name': 'validate_by_name',\n79:    populate_by_name: bool\n120:    validate_by_alias: bool\n121:    validate_by_name: bool\n212:        if (populate_by_name := config.get('populate_by_name')) is not None:\n215:            if config.get('validate_by_name') is None:\n216:                config['validate_by_alias'] = True\n217:                config['validate_by_name'] = populate_by_name\n219:        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n220:        # and validate_by_name is not explicitly set.\n221:        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n222:            config['validate_by_name'] = True\n224:        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n226:                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n281:    populate_by_name=False,\n316:    validate_by_alias=True,\n317:    validate_by_name=False,\n361:    'allow_population_by_field_name': 'validate_by_name',\n999:def test_dynamic_default() -> None:\n1000-    class Model(BaseModel):\n1001-        model_config = ConfigDict(validate_by_alias=False)\n1002-\n1003-    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_015LKk6wzNAH59WQwASWUeu8",
+         "type": "tool_result",
+         "content": "54:    'validate_by_alias': 'validate_by_alias',\n55:    'validate_by_name': 'validate_by_name',\n79:    populate_by_name: bool\n120:    validate_by_alias: bool\n121:    validate_by_name: bool\n212:        if (populate_by_name := config.get('populate_by_name')) is not None:\n215:            if config.get('validate_by_name') is None:\n216:                config['validate_by_alias'] = True\n217:                config['validate_by_name'] = populate_by_name\n219:        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n220:        # and validate_by_name is not explicitly set.\n221:        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n222:            config['validate_by_name'] = True\n224:        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n226:                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n281:    populate_by_name=False,\n316:    validate_by_alias=True,\n317:    validate_by_name=False,\n361:    'allow_population_by_field_name': 'validate_by_name',\n999:def test_dynamic_default() -> None:\n1000-    class Model(BaseModel):\n1001-        model_config = ConfigDict(validate_by_alias=False)\n1002-\n1003-    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 18795,
+    "completion_tokens": 113,
+    "cached_tokens": 18793,
+    "cost_usd": 0.0060266,
+    "extra": {
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 18793,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-12-11T07:17:53.636Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01DhBX8cDLkrZZNp3hF3YVBf",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "sed -n 130,300p pydantic/_internal/_config.py; grep -n \"config_dict\\|validate_by\" pydantic/_internal/_config.py | sed -n 1,80p"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "sed -n 130,300p pydantic/_internal/_config.py; grep -n \"config_dict\\|validate_by\" pydantic/_internal/_config.py | sed -n 1,80p"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01DhBX8cDLkrZZNp3hF3YVBf",
+      "content": "self.config_dict = cast(ConfigDict, config)\n\n    @classmethod\n    def for_model(\n        cls,\n        bases: tuple[type[Any], ...],\n        namespace: dict[str, Any],\n        kwargs: dict[str, Any],\n    ) -> Self:\n        \"\"\"Build a new `ConfigWrapper` instance for a `BaseModel`.\n\n        The config wrapper built based on (in descending order of priority):\n        - options from `kwargs`\n        - options from the `namespace`\n        - options from the base classes (`bases`)\n\n        Args:\n            bases: A tuple of base classes.\n            namespace: The namespace of the class being created.\n            kwargs: The kwargs passed to the class being created.\n\n        Returns:\n            A `ConfigWrapper` instance for `BaseModel`.\n        \"\"\"\n        config_new = ConfigDict()\n        for base in bases:\n            config = getattr(base, 'model_config', None)\n            if config:\n                config_new.update(config.copy())\n\n        config_class_from_namespace = namespace.get('Config')\n        config_dict_from_namespace = namespace.get('model_config')\n\n        if config_class_from_namespace and config_dict_from_namespace:\n            raise PydanticUserError('\"Config\" and \"model_config\" cannot be used together', code='config-both')\n\n        config_from_namespace = config_dict_from_namespace or prepare_config(config_class_from_namespace)\n\n        config_new.update(config_from_namespace)\n\n        for k in list(kwargs.keys()):\n            if k in config_keys:\n                config_new[k] = kwargs.pop(k)\n\n        return cls(config_new)\n\n    # we don't show `__getattr__` to type checkers so missing attributes cause errors\n    if not TYPE_CHECKING:  # pragma: no branch\n\n        def __getattr__(self, name: str) -> Any:\n            try:\n                return self.config_dict[name]\n            except KeyError:\n                try:\n                    return config_defaults[name]\n                except KeyError:\n                    raise AttributeError(f'Config has no attribute {name!r}') from None\n\n    def core_config(self, title: str | None) -> core_schema.CoreConfig:\n        \"\"\"Create a pydantic-core config.\n\n        We don't use getattr here since we don't want to populate with defaults.\n\n        Args:\n            title: The title to use if not set in config.\n\n        Returns:\n            A `CoreConfig` object created from config.\n        \"\"\"\n        config = self.config_dict\n\n        if not config:\n            # Fast path for the common case of an empty (default) config:\n            return core_schema.CoreConfig(title=title) if title else core_schema.CoreConfig()\n\n        if config.get('schema_generator') is not None:\n            warnings.warn(\n                'The `schema_generator` setting has been deprecated since v2.10. This setting no longer has any effect.',\n                PydanticDeprecatedSince210,\n                stacklevel=2,\n            )\n\n        if (populate_by_name := config.get('populate_by_name')) is not None:\n            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.\n            # Thus, the above warning and this patch can be removed then as well.\n            if config.get('validate_by_name') is None:\n                config['validate_by_alias'] = True\n                config['validate_by_name'] = populate_by_name\n\n        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n        # and validate_by_name is not explicitly set.\n        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n            config['validate_by_name'] = True\n\n        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n            raise PydanticUserError(\n                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n                code='validate-by-alias-and-name-false',\n            )\n\n        core_config_values: dict[str, Any] = {}\n        for k, v in config.items():\n            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                core_config_values[core_config_key] = v\n        title = config.get('title') or title\n        if title:\n            core_config_values['title'] = title\n\n        return cast(core_schema.CoreConfig, core_config_values)\n\n    def __repr__(self):\n        c = ', '.join(f'{k}={v!r}' for k, v in self.config_dict.items())\n        return f'ConfigWrapper({c})'\n\n\nclass ConfigWrapperStack:\n    \"\"\"A stack of `ConfigWrapper` instances.\"\"\"\n\n    def __init__(self, config_wrapper: ConfigWrapper):\n        self._config_wrapper_stack: list[ConfigWrapper] = [config_wrapper]\n\n    @property\n    def tail(self) -> ConfigWrapper:\n        return self._config_wrapper_stack[-1]\n\n    @contextmanager\n    def push(self, config_wrapper: ConfigWrapper | ConfigDict | None):\n        if config_wrapper is None:\n            yield\n            return\n\n        if not isinstance(config_wrapper, ConfigWrapper):\n            config_wrapper = ConfigWrapper(config_wrapper, check=False)\n\n        self._config_wrapper_stack.append(config_wrapper)\n        try:\n            yield\n        finally:\n            self._config_wrapper_stack.pop()\n\n\nconfig_defaults = ConfigDict(\n    title=None,\n    str_to_lower=False,\n    str_to_upper=False,\n    str_strip_whitespace=False,\n    str_min_length=0,\n    str_max_length=None,\n    # let the model / dataclass decide how to handle it\n    extra=None,\n    frozen=False,\n    populate_by_name=False,\n    use_enum_values=False,\n    validate_assignment=False,\n    arbitrary_types_allowed=False,\n    from_attributes=False,\n    loc_by_alias=True,\n    alias_generator=None,\n    model_title_generator=None,\n    field_title_generator=None,\n    ignored_types=(),\n    allow_inf_nan=True,\n    json_schema_extra=None,\n    strict=False,\n    revalidate_instances='never',\n    ser_json_timedelta='iso8601',\n    ser_json_temporal='iso8601',\n    val_temporal_unit='infer',\n    ser_json_bytes='utf8',\n    val_json_bytes='utf8',\n    ser_json_inf_nan='null',\n30:_config_dict_to_core_config_key: dict[str, str] = {\n54:    'validate_by_alias': 'validate_by_alias',\n55:    'validate_by_name': 'validate_by_name',\n65:    __slots__ = ('config_dict',)\n67:    config_dict: ConfigDict\n120:    validate_by_alias: bool\n121:    validate_by_name: bool\n128:            self.config_dict = prepare_config(config)\n130:            self.config_dict = cast(ConfigDict, config)\n161:        config_dict_from_namespace = namespace.get('model_config')\n163:        if config_class_from_namespace and config_dict_from_namespace:\n166:        config_from_namespace = config_dict_from_namespace or prepare_config(config_class_from_namespace)\n181:                return self.config_dict[name]\n199:        config = self.config_dict\n215:            if config.get('validate_by_name') is None:\n216:                config['validate_by_alias'] = True\n217:                config['validate_by_name'] = populate_by_name\n219:        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n220:        # and validate_by_name is not explicitly set.\n221:        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n222:            config['validate_by_name'] = True\n224:        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n226:                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n232:            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n241:        c = ', '.join(f'{k}={v!r}' for k, v in self.config_dict.items())\n316:    validate_by_alias=True,\n317:    validate_by_name=False,\n340:    config_dict = cast(ConfigDict, config)\n341:    check_deprecated(config_dict)\n342:    return config_dict\n361:    'allow_population_by_field_name': 'validate_by_name',\n374:def check_deprecated(config_dict: ConfigDict) -> None:\n378:        config_dict: The input config.\n380:    deprecated_removed_keys = V2_REMOVED_KEYS & config_dict.keys()\n381:    deprecated_renamed_keys = V2_RENAMED_KEYS.keys() & config_dict.keys()\n\n[stdout]\n            self.config_dict = cast(ConfigDict, config)\n\n    @classmethod\n    def for_model(\n        cls,\n        bases: tuple[type[Any], ...],\n        namespace: dict[str, Any],\n        kwargs: dict[str, Any],\n    ) -> Self:\n        \"\"\"Build a new `ConfigWrapper` instance for a `BaseModel`.\n\n        The config wrapper built based on (in descending order of priority):\n        - options from `kwargs`\n        - options from the `namespace`\n        - options from the base classes (`bases`)\n\n        Args:\n            bases: A tuple of base classes.\n            namespace: The namespace of the class being created.\n            kwargs: The kwargs passed to the class being created.\n\n        Returns:\n            A `ConfigWrapper` instance for `BaseModel`.\n        \"\"\"\n        config_new = ConfigDict()\n        for base in bases:\n            config = getattr(base, 'model_config', None)\n            if config:\n                config_new.update(config.copy())\n\n        config_class_from_namespace = namespace.get('Config')\n        config_dict_from_namespace = namespace.get('model_config')\n\n        if config_class_from_namespace and config_dict_from_namespace:\n            raise PydanticUserError('\"Config\" and \"model_config\" cannot be used together', code='config-both')\n\n        config_from_namespace = config_dict_from_namespace or prepare_config(config_class_from_namespace)\n\n        config_new.update(config_from_namespace)\n\n        for k in list(kwargs.keys()):\n            if k in config_keys:\n                config_new[k] = kwargs.pop(k)\n\n        return cls(config_new)\n\n    # we don't show `__getattr__` to type checkers so missing attributes cause errors\n    if not TYPE_CHECKING:  # pragma: no branch\n\n        def __getattr__(self, name: str) -> Any:\n            try:\n                return self.config_dict[name]\n            except KeyError:\n                try:\n                    return config_defaults[name]\n                except KeyError:\n                    raise AttributeError(f'Config has no attribute {name!r}') from None\n\n    def core_config(self, title: str | None) -> core_schema.CoreConfig:\n        \"\"\"Create a pydantic-core config.\n\n        We don't use getattr here since we don't want to populate with defaults.\n\n        Args:\n            title: The title to use if not set in config.\n\n        Returns:\n            A `CoreConfig` object created from config.\n        \"\"\"\n        config = self.config_dict\n\n        if not config:\n            # Fast path for the common case of an empty (default) config:\n            return core_schema.CoreConfig(title=title) if title else core_schema.CoreConfig()\n\n        if config.get('schema_generator') is not None:\n            warnings.warn(\n                'The `schema_generator` setting has been deprecated since v2.10. This setting no longer has any effect.',\n                PydanticDeprecatedSince210,\n                stacklevel=2,\n            )\n\n        if (populate_by_name := config.get('populate_by_name')) is not None:\n            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.\n            # Thus, the above warning and this patch can be removed then as well.\n            if config.get('validate_by_name') is None:\n                config['validate_by_alias'] = True\n                config['validate_by_name'] = populate_by_name\n\n        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n        # and validate_by_name is not explicitly set.\n        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n            config['validate_by_name'] = True\n\n        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n            raise PydanticUserError(\n                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n                code='validate-by-alias-and-name-false',\n            )\n\n        core_config_values: dict[str, Any] = {}\n        for k, v in config.items():\n            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                core_config_values[core_config_key] = v\n        title = config.get('title') or title\n        if title:\n            core_config_values['title'] = title\n\n        return cast(core_schema.CoreConfig, core_config_values)\n\n    def __repr__(self):\n        c = ', '.join(f'{k}={v!r}' for k, v in self.config_dict.items())\n        return f'ConfigWrapper({c})'\n\n\nclass ConfigWrapperStack:\n    \"\"\"A stack of `ConfigWrapper` instances.\"\"\"\n\n    def __init__(self, config_wrapper: ConfigWrapper):\n        self._config_wrapper_stack: list[ConfigWrapper] = [config_wrapper]\n\n    @property\n    def tail(self) -> ConfigWrapper:\n        return self._config_wrapper_stack[-1]\n\n    @contextmanager\n    def push(self, config_wrapper: ConfigWrapper | ConfigDict | None):\n        if config_wrapper is None:\n            yield\n            return\n\n        if not isinstance(config_wrapper, ConfigWrapper):\n            config_wrapper = ConfigWrapper(config_wrapper, check=False)\n\n        self._config_wrapper_stack.append(config_wrapper)\n        try:\n            yield\n        finally:\n            self._config_wrapper_stack.pop()\n\n\nconfig_defaults = ConfigDict(\n    title=None,\n    str_to_lower=False,\n    str_to_upper=False,\n    str_strip_whitespace=False,\n    str_min_length=0,\n    str_max_length=None,\n    # let the model / dataclass decide how to handle it\n    extra=None,\n    frozen=False,\n    populate_by_name=False,\n    use_enum_values=False,\n    validate_assignment=False,\n    arbitrary_types_allowed=False,\n    from_attributes=False,\n    loc_by_alias=True,\n    alias_generator=None,\n    model_title_generator=None,\n    field_title_generator=None,\n    ignored_types=(),\n    allow_inf_nan=True,\n    json_schema_extra=None,\n    strict=False,\n    revalidate_instances='never',\n    ser_json_timedelta='iso8601',\n    ser_json_temporal='iso8601',\n    val_temporal_unit='infer',\n    ser_json_bytes='utf8',\n    val_json_bytes='utf8',\n    ser_json_inf_nan='null',\n30:_config_dict_to_core_config_key: dict[str, str] = {\n54:    'validate_by_alias': 'validate_by_alias',\n55:    'validate_by_name': 'validate_by_name',\n65:    __slots__ = ('config_dict',)\n67:    config_dict: ConfigDict\n120:    validate_by_alias: bool\n121:    validate_by_name: bool\n128:            self.config_dict = prepare_config(config)\n130:            self.config_dict = cast(ConfigDict, config)\n161:        config_dict_from_namespace = namespace.get('model_config')\n163:        if config_class_from_namespace and config_dict_from_namespace:\n166:        config_from_namespace = config_dict_from_namespace or prepare_config(config_class_from_namespace)\n181:                return self.config_dict[name]\n199:        config = self.config_dict\n215:            if config.get('validate_by_name') is None:\n216:                config['validate_by_alias'] = True\n217:                config['validate_by_name'] = populate_by_name\n219:        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n220:        # and validate_by_name is not explicitly set.\n221:        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n222:            config['validate_by_name'] = True\n224:        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n226:                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n232:            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n241:        c = ', '.join(f'{k}={v!r}' for k, v in self.config_dict.items())\n316:    validate_by_alias=True,\n317:    validate_by_name=False,\n340:    config_dict = cast(ConfigDict, config)\n341:    check_deprecated(config_dict)\n342:    return config_dict\n361:    'allow_population_by_field_name': 'validate_by_name',\n374:def check_deprecated(config_dict: ConfigDict) -> None:\n378:        config_dict: The input config.\n380:    deprecated_removed_keys = V2_REMOVED_KEYS & config_dict.keys()\n381:    deprecated_renamed_keys = V2_RENAMED_KEYS.keys() & config_dict.keys()\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "            self.config_dict = cast(ConfigDict, config)\n\n    @classmethod\n    def for_model(\n        cls,\n        bases: tuple[type[Any], ...],\n        namespace: dict[str, Any],\n        kwargs: dict[str, Any],\n    ) -> Self:\n        \"\"\"Build a new `ConfigWrapper` instance for a `BaseModel`.\n\n        The config wrapper built based on (in descending order of priority):\n        - options from `kwargs`\n        - options from the `namespace`\n        - options from the base classes (`bases`)\n\n        Args:\n            bases: A tuple of base classes.\n            namespace: The namespace of the class being created.\n            kwargs: The kwargs passed to the class being created.\n\n        Returns:\n            A `ConfigWrapper` instance for `BaseModel`.\n        \"\"\"\n        config_new = ConfigDict()\n        for base in bases:\n            config = getattr(base, 'model_config', None)\n            if config:\n                config_new.update(config.copy())\n\n        config_class_from_namespace = namespace.get('Config')\n        config_dict_from_namespace = namespace.get('model_config')\n\n        if config_class_from_namespace and config_dict_from_namespace:\n            raise PydanticUserError('\"Config\" and \"model_config\" cannot be used together', code='config-both')\n\n        config_from_namespace = config_dict_from_namespace or prepare_config(config_class_from_namespace)\n\n        config_new.update(config_from_namespace)\n\n        for k in list(kwargs.keys()):\n            if k in config_keys:\n                config_new[k] = kwargs.pop(k)\n\n        return cls(config_new)\n\n    # we don't show `__getattr__` to type checkers so missing attributes cause errors\n    if not TYPE_CHECKING:  # pragma: no branch\n\n        def __getattr__(self, name: str) -> Any:\n            try:\n                return self.config_dict[name]\n            except KeyError:\n                try:\n                    return config_defaults[name]\n                except KeyError:\n                    raise AttributeError(f'Config has no attribute {name!r}') from None\n\n    def core_config(self, title: str | None) -> core_schema.CoreConfig:\n        \"\"\"Create a pydantic-core config.\n\n        We don't use getattr here since we don't want to populate with defaults.\n\n        Args:\n            title: The title to use if not set in config.\n\n        Returns:\n            A `CoreConfig` object created from config.\n        \"\"\"\n        config = self.config_dict\n\n        if not config:\n            # Fast path for the common case of an empty (default) config:\n            return core_schema.CoreConfig(title=title) if title else core_schema.CoreConfig()\n\n        if config.get('schema_generator') is not None:\n            warnings.warn(\n                'The `schema_generator` setting has been deprecated since v2.10. This setting no longer has any effect.',\n                PydanticDeprecatedSince210,\n                stacklevel=2,\n            )\n\n        if (populate_by_name := config.get('populate_by_name')) is not None:\n            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.\n            # Thus, the above warning and this patch can be removed then as well.\n            if config.get('validate_by_name') is None:\n                config['validate_by_alias'] = True\n                config['validate_by_name'] = populate_by_name\n\n        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n        # and validate_by_name is not explicitly set.\n        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n            config['validate_by_name'] = True\n\n        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n            raise PydanticUserError(\n                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n                code='validate-by-alias-and-name-false',\n            )\n\n        core_config_values: dict[str, Any] = {}\n        for k, v in config.items():\n            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                core_config_values[core_config_key] = v\n        title = config.get('title') or title\n        if title:\n            core_config_values['title'] = title\n\n        return cast(core_schema.CoreConfig, core_config_values)\n\n    def __repr__(self):\n        c = ', '.join(f'{k}={v!r}' for k, v in self.config_dict.items())\n        return f'ConfigWrapper({c})'\n\n\nclass ConfigWrapperStack:\n    \"\"\"A stack of `ConfigWrapper` instances.\"\"\"\n\n    def __init__(self, config_wrapper: ConfigWrapper):\n        self._config_wrapper_stack: list[ConfigWrapper] = [config_wrapper]\n\n    @property\n    def tail(self) -> ConfigWrapper:\n        return self._config_wrapper_stack[-1]\n\n    @contextmanager\n    def push(self, config_wrapper: ConfigWrapper | ConfigDict | None):\n        if config_wrapper is None:\n            yield\n            return\n\n        if not isinstance(config_wrapper, ConfigWrapper):\n            config_wrapper = ConfigWrapper(config_wrapper, check=False)\n\n        self._config_wrapper_stack.append(config_wrapper)\n        try:\n            yield\n        finally:\n            self._config_wrapper_stack.pop()\n\n\nconfig_defaults = ConfigDict(\n    title=None,\n    str_to_lower=False,\n    str_to_upper=False,\n    str_strip_whitespace=False,\n    str_min_length=0,\n    str_max_length=None,\n    # let the model / dataclass decide how to handle it\n    extra=None,\n    frozen=False,\n    populate_by_name=False,\n    use_enum_values=False,\n    validate_assignment=False,\n    arbitrary_types_allowed=False,\n    from_attributes=False,\n    loc_by_alias=True,\n    alias_generator=None,\n    model_title_generator=None,\n    field_title_generator=None,\n    ignored_types=(),\n    allow_inf_nan=True,\n    json_schema_extra=None,\n    strict=False,\n    revalidate_instances='never',\n    ser_json_timedelta='iso8601',\n    ser_json_temporal='iso8601',\n    val_temporal_unit='infer',\n    ser_json_bytes='utf8',\n    val_json_bytes='utf8',\n    ser_json_inf_nan='null',\n30:_config_dict_to_core_config_key: dict[str, str] = {\n54:    'validate_by_alias': 'validate_by_alias',\n55:    'validate_by_name': 'validate_by_name',\n65:    __slots__ = ('config_dict',)\n67:    config_dict: ConfigDict\n120:    validate_by_alias: bool\n121:    validate_by_name: bool\n128:            self.config_dict = prepare_config(config)\n130:            self.config_dict = cast(ConfigDict, config)\n161:        config_dict_from_namespace = namespace.get('model_config')\n163:        if config_class_from_namespace and config_dict_from_namespace:\n166:        config_from_namespace = config_dict_from_namespace or prepare_config(config_class_from_namespace)\n181:                return self.config_dict[name]\n199:        config = self.config_dict\n215:            if config.get('validate_by_name') is None:\n216:                config['validate_by_alias'] = True\n217:                config['validate_by_name'] = populate_by_name\n219:        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n220:        # and validate_by_name is not explicitly set.\n221:        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n222:            config['validate_by_name'] = True\n224:        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n226:                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n232:            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n241:        c = ', '.join(f'{k}={v!r}' for k, v in self.config_dict.items())\n316:    validate_by_alias=True,\n317:    validate_by_name=False,\n340:    config_dict = cast(ConfigDict, config)\n341:    check_deprecated(config_dict)\n342:    return config_dict\n361:    'allow_population_by_field_name': 'validate_by_name',\n374:def check_deprecated(config_dict: ConfigDict) -> None:\n378:        config_dict: The input config.\n380:    deprecated_removed_keys = V2_REMOVED_KEYS & config_dict.keys()\n381:    deprecated_renamed_keys = V2_RENAMED_KEYS.keys() & config_dict.keys()",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01DhBX8cDLkrZZNp3hF3YVBf",
+         "type": "tool_result",
+         "content": "            self.config_dict = cast(ConfigDict, config)\n\n    @classmethod\n    def for_model(\n        cls,\n        bases: tuple[type[Any], ...],\n        namespace: dict[str, Any],\n        kwargs: dict[str, Any],\n    ) -> Self:\n        \"\"\"Build a new `ConfigWrapper` instance for a `BaseModel`.\n\n        The config wrapper built based on (in descending order of priority):\n        - options from `kwargs`\n        - options from the `namespace`\n        - options from the base classes (`bases`)\n\n        Args:\n            bases: A tuple of base classes.\n            namespace: The namespace of the class being created.\n            kwargs: The kwargs passed to the class being created.\n\n        Returns:\n            A `ConfigWrapper` instance for `BaseModel`.\n        \"\"\"\n        config_new = ConfigDict()\n        for base in bases:\n            config = getattr(base, 'model_config', None)\n            if config:\n                config_new.update(config.copy())\n\n        config_class_from_namespace = namespace.get('Config')\n        config_dict_from_namespace = namespace.get('model_config')\n\n        if config_class_from_namespace and config_dict_from_namespace:\n            raise PydanticUserError('\"Config\" and \"model_config\" cannot be used together', code='config-both')\n\n        config_from_namespace = config_dict_from_namespace or prepare_config(config_class_from_namespace)\n\n        config_new.update(config_from_namespace)\n\n        for k in list(kwargs.keys()):\n            if k in config_keys:\n                config_new[k] = kwargs.pop(k)\n\n        return cls(config_new)\n\n    # we don't show `__getattr__` to type checkers so missing attributes cause errors\n    if not TYPE_CHECKING:  # pragma: no branch\n\n        def __getattr__(self, name: str) -> Any:\n            try:\n                return self.config_dict[name]\n            except KeyError:\n                try:\n                    return config_defaults[name]\n                except KeyError:\n                    raise AttributeError(f'Config has no attribute {name!r}') from None\n\n    def core_config(self, title: str | None) -> core_schema.CoreConfig:\n        \"\"\"Create a pydantic-core config.\n\n        We don't use getattr here since we don't want to populate with defaults.\n\n        Args:\n            title: The title to use if not set in config.\n\n        Returns:\n            A `CoreConfig` object created from config.\n        \"\"\"\n        config = self.config_dict\n\n        if not config:\n            # Fast path for the common case of an empty (default) config:\n            return core_schema.CoreConfig(title=title) if title else core_schema.CoreConfig()\n\n        if config.get('schema_generator') is not None:\n            warnings.warn(\n                'The `schema_generator` setting has been deprecated since v2.10. This setting no longer has any effect.',\n                PydanticDeprecatedSince210,\n                stacklevel=2,\n            )\n\n        if (populate_by_name := config.get('populate_by_name')) is not None:\n            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.\n            # Thus, the above warning and this patch can be removed then as well.\n            if config.get('validate_by_name') is None:\n                config['validate_by_alias'] = True\n                config['validate_by_name'] = populate_by_name\n\n        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n        # and validate_by_name is not explicitly set.\n        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n            config['validate_by_name'] = True\n\n        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n            raise PydanticUserError(\n                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n                code='validate-by-alias-and-name-false',\n            )\n\n        core_config_values: dict[str, Any] = {}\n        for k, v in config.items():\n            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                core_config_values[core_config_key] = v\n        title = config.get('title') or title\n        if title:\n            core_config_values['title'] = title\n\n        return cast(core_schema.CoreConfig, core_config_values)\n\n    def __repr__(self):\n        c = ', '.join(f'{k}={v!r}' for k, v in self.config_dict.items())\n        return f'ConfigWrapper({c})'\n\n\nclass ConfigWrapperStack:\n    \"\"\"A stack of `ConfigWrapper` instances.\"\"\"\n\n    def __init__(self, config_wrapper: ConfigWrapper):\n        self._config_wrapper_stack: list[ConfigWrapper] = [config_wrapper]\n\n    @property\n    def tail(self) -> ConfigWrapper:\n        return self._config_wrapper_stack[-1]\n\n    @contextmanager\n    def push(self, config_wrapper: ConfigWrapper | ConfigDict | None):\n        if config_wrapper is None:\n            yield\n            return\n\n        if not isinstance(config_wrapper, ConfigWrapper):\n            config_wrapper = ConfigWrapper(config_wrapper, check=False)\n\n        self._config_wrapper_stack.append(config_wrapper)\n        try:\n            yield\n        finally:\n            self._config_wrapper_stack.pop()\n\n\nconfig_defaults = ConfigDict(\n    title=None,\n    str_to_lower=False,\n    str_to_upper=False,\n    str_strip_whitespace=False,\n    str_min_length=0,\n    str_max_length=None,\n    # let the model / dataclass decide how to handle it\n    extra=None,\n    frozen=False,\n    populate_by_name=False,\n    use_enum_values=False,\n    validate_assignment=False,\n    arbitrary_types_allowed=False,\n    from_attributes=False,\n    loc_by_alias=True,\n    alias_generator=None,\n    model_title_generator=None,\n    field_title_generator=None,\n    ignored_types=(),\n    allow_inf_nan=True,\n    json_schema_extra=None,\n    strict=False,\n    revalidate_instances='never',\n    ser_json_timedelta='iso8601',\n    ser_json_temporal='iso8601',\n    val_temporal_unit='infer',\n    ser_json_bytes='utf8',\n    val_json_bytes='utf8',\n    ser_json_inf_nan='null',\n30:_config_dict_to_core_config_key: dict[str, str] = {\n54:    'validate_by_alias': 'validate_by_alias',\n55:    'validate_by_name': 'validate_by_name',\n65:    __slots__ = ('config_dict',)\n67:    config_dict: ConfigDict\n120:    validate_by_alias: bool\n121:    validate_by_name: bool\n128:            self.config_dict = prepare_config(config)\n130:            self.config_dict = cast(ConfigDict, config)\n161:        config_dict_from_namespace = namespace.get('model_config')\n163:        if config_class_from_namespace and config_dict_from_namespace:\n166:        config_from_namespace = config_dict_from_namespace or prepare_config(config_class_from_namespace)\n181:                return self.config_dict[name]\n199:        config = self.config_dict\n215:            if config.get('validate_by_name') is None:\n216:                config['validate_by_alias'] = True\n217:                config['validate_by_name'] = populate_by_name\n219:        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n220:        # and validate_by_name is not explicitly set.\n221:        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n222:            config['validate_by_name'] = True\n224:        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n226:                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n232:            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n241:        c = ', '.join(f'{k}={v!r}' for k, v in self.config_dict.items())\n316:    validate_by_alias=True,\n317:    validate_by_name=False,\n340:    config_dict = cast(ConfigDict, config)\n341:    check_deprecated(config_dict)\n342:    return config_dict\n361:    'allow_population_by_field_name': 'validate_by_name',\n374:def check_deprecated(config_dict: ConfigDict) -> None:\n378:        config_dict: The input config.\n380:    deprecated_removed_keys = V2_REMOVED_KEYS & config_dict.keys()\n381:    deprecated_renamed_keys = V2_RENAMED_KEYS.keys() & config_dict.keys()",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 19417,
+    "completion_tokens": 108,
+    "cached_tokens": 19415,
+    "cost_usd": 0.006051,
+    "extra": {
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 19415,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-12-11T07:17:55.733Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Fix: derive into a local copy in `core_config` instead of mutating. Check whether anything else reads the derived values from `config_dict`/`ConfigWrapper` attributes.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_019pbp67z3RqBJuNqCG4VFKj",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "grep -rn \"validate_by_name\\|validate_by_alias\\|populate_by_name\" pydantic --include=*.py | grep -v \"^pydantic/config.py\" | grep -v \"_config.py:\\(5[45]\\|79\\|12[01]\\|21\\|22\\|28\\|31\\|36\\)\""
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "grep -rn \"validate_by_name\\|validate_by_alias\\|populate_by_name\" pydantic --include=*.py | grep -v \"^pydantic/config.py\" | grep -v \"_config.py:\\(5[45]\\|79\\|12[01]\\|21\\|22\\|28\\|31\\|36\\)\""
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_019pbp67z3RqBJuNqCG4VFKj",
+      "content": "pydantic/_internal/_model_construction.py:672:            validate_by_name=config_wrapper.validate_by_name,\npydantic/_internal/_model_construction.py:673:            validate_by_alias=config_wrapper.validate_by_alias,\npydantic/_internal/_signature.py:27:def _field_name_for_signature(field_name: str, field_info: FieldInfo, validate_by_alias: bool) -> str:\npydantic/_internal/_signature.py:36:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:41:    if validate_by_alias:\npydantic/_internal/_signature.py:50:def _process_param_defaults(param: Parameter, validate_by_alias: bool) -> Parameter:\npydantic/_internal/_signature.py:55:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:81:            name=_field_name_for_signature(param.name, param_default, validate_by_alias),\npydantic/_internal/_signature.py:90:    validate_by_name: bool,\npydantic/_internal/_signature.py:92:    validate_by_alias: bool,\npydantic/_internal/_signature.py:109:            param = param.replace(name=_field_name_for_signature(param.name, fields[param.name], validate_by_alias))\npydantic/_internal/_signature.py:118:        allow_names = validate_by_name\npydantic/_internal/_signature.py:121:            param_name = _field_name_for_signature(field_name, field, validate_by_alias)\npydantic/_internal/_signature.py:176:    validate_by_name: bool,\npydantic/_internal/_signature.py:177:    validate_by_alias: bool,\npydantic/_internal/_signature.py:186:        validate_by_name: The `validate_by_name` value of the config.\npydantic/_internal/_signature.py:187:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:194:    merged_params = _generate_signature_parameters(init, fields, validate_by_name, extra, validate_by_alias)\npydantic/_internal/_signature.py:197:        merged_params = {k: _process_param_defaults(v, validate_by_alias) for k, v in merged_params.items()}\npydantic/json_schema.py:1687:            alias = name if not self._config.validate_by_alias else field.get('validation_alias', name)\npydantic/mypy.py:501:        'populate_by_name',\npydantic/mypy.py:502:        'validate_by_alias',\npydantic/mypy.py:503:        'validate_by_name',\npydantic/mypy.py:656:                and not (config.validate_by_name or config.populate_by_name)\npydantic/mypy.py:873:            and not (model_config.validate_by_name or model_config.populate_by_name)\npydantic/mypy.py:949:        use_alias = not (config.validate_by_name or config.populate_by_name) and config.validate_by_alias is not False\npydantic/mypy.py:950:        requires_dynamic_aliases = bool(config.has_alias_generator and not config.validate_by_name)\npydantic/mypy.py:1225:        if not (config.validate_by_name or config.populate_by_name):\npydantic/mypy.py:1269:        populate_by_name: bool | None = None,\npydantic/mypy.py:1270:        validate_by_alias: bool | None = None,\npydantic/mypy.py:1271:        validate_by_name: bool | None = None,\npydantic/mypy.py:1278:        self.populate_by_name = populate_by_name\npydantic/mypy.py:1279:        self.validate_by_alias = validate_by_alias\npydantic/mypy.py:1280:        self.validate_by_name = validate_by_name\npydantic/_internal/_dataclasses.py:158:            validate_by_name=config_wrapper.validate_by_name,\npydantic/_internal/_dataclasses.py:159:            validate_by_alias=config_wrapper.validate_by_alias,\npydantic/_internal/_generate_schema.py:2082:            validate_by_name=core_config.get('validate_by_name'),\npydantic/_internal/_generate_schema.py:2151:            validate_by_name=core_config.get('validate_by_name'),\n\n[stdout]\npydantic/_internal/_model_construction.py:672:            validate_by_name=config_wrapper.validate_by_name,\npydantic/_internal/_model_construction.py:673:            validate_by_alias=config_wrapper.validate_by_alias,\npydantic/_internal/_signature.py:27:def _field_name_for_signature(field_name: str, field_info: FieldInfo, validate_by_alias: bool) -> str:\npydantic/_internal/_signature.py:36:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:41:    if validate_by_alias:\npydantic/_internal/_signature.py:50:def _process_param_defaults(param: Parameter, validate_by_alias: bool) -> Parameter:\npydantic/_internal/_signature.py:55:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:81:            name=_field_name_for_signature(param.name, param_default, validate_by_alias),\npydantic/_internal/_signature.py:90:    validate_by_name: bool,\npydantic/_internal/_signature.py:92:    validate_by_alias: bool,\npydantic/_internal/_signature.py:109:            param = param.replace(name=_field_name_for_signature(param.name, fields[param.name], validate_by_alias))\npydantic/_internal/_signature.py:118:        allow_names = validate_by_name\npydantic/_internal/_signature.py:121:            param_name = _field_name_for_signature(field_name, field, validate_by_alias)\npydantic/_internal/_signature.py:176:    validate_by_name: bool,\npydantic/_internal/_signature.py:177:    validate_by_alias: bool,\npydantic/_internal/_signature.py:186:        validate_by_name: The `validate_by_name` value of the config.\npydantic/_internal/_signature.py:187:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:194:    merged_params = _generate_signature_parameters(init, fields, validate_by_name, extra, validate_by_alias)\npydantic/_internal/_signature.py:197:        merged_params = {k: _process_param_defaults(v, validate_by_alias) for k, v in merged_params.items()}\npydantic/json_schema.py:1687:            alias = name if not self._config.validate_by_alias else field.get('validation_alias', name)\npydantic/mypy.py:501:        'populate_by_name',\npydantic/mypy.py:502:        'validate_by_alias',\npydantic/mypy.py:503:        'validate_by_name',\npydantic/mypy.py:656:                and not (config.validate_by_name or config.populate_by_name)\npydantic/mypy.py:873:            and not (model_config.validate_by_name or model_config.populate_by_name)\npydantic/mypy.py:949:        use_alias = not (config.validate_by_name or config.populate_by_name) and config.validate_by_alias is not False\npydantic/mypy.py:950:        requires_dynamic_aliases = bool(config.has_alias_generator and not config.validate_by_name)\npydantic/mypy.py:1225:        if not (config.validate_by_name or config.populate_by_name):\npydantic/mypy.py:1269:        populate_by_name: bool | None = None,\npydantic/mypy.py:1270:        validate_by_alias: bool | None = None,\npydantic/mypy.py:1271:        validate_by_name: bool | None = None,\npydantic/mypy.py:1278:        self.populate_by_name = populate_by_name\npydantic/mypy.py:1279:        self.validate_by_alias = validate_by_alias\npydantic/mypy.py:1280:        self.validate_by_name = validate_by_name\npydantic/_internal/_dataclasses.py:158:            validate_by_name=config_wrapper.validate_by_name,\npydantic/_internal/_dataclasses.py:159:            validate_by_alias=config_wrapper.validate_by_alias,\npydantic/_internal/_generate_schema.py:2082:            validate_by_name=core_config.get('validate_by_name'),\npydantic/_internal/_generate_schema.py:2151:            validate_by_name=core_config.get('validate_by_name'),\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "pydantic/_internal/_model_construction.py:672:            validate_by_name=config_wrapper.validate_by_name,\npydantic/_internal/_model_construction.py:673:            validate_by_alias=config_wrapper.validate_by_alias,\npydantic/_internal/_signature.py:27:def _field_name_for_signature(field_name: str, field_info: FieldInfo, validate_by_alias: bool) -> str:\npydantic/_internal/_signature.py:36:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:41:    if validate_by_alias:\npydantic/_internal/_signature.py:50:def _process_param_defaults(param: Parameter, validate_by_alias: bool) -> Parameter:\npydantic/_internal/_signature.py:55:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:81:            name=_field_name_for_signature(param.name, param_default, validate_by_alias),\npydantic/_internal/_signature.py:90:    validate_by_name: bool,\npydantic/_internal/_signature.py:92:    validate_by_alias: bool,\npydantic/_internal/_signature.py:109:            param = param.replace(name=_field_name_for_signature(param.name, fields[param.name], validate_by_alias))\npydantic/_internal/_signature.py:118:        allow_names = validate_by_name\npydantic/_internal/_signature.py:121:            param_name = _field_name_for_signature(field_name, field, validate_by_alias)\npydantic/_internal/_signature.py:176:    validate_by_name: bool,\npydantic/_internal/_signature.py:177:    validate_by_alias: bool,\npydantic/_internal/_signature.py:186:        validate_by_name: The `validate_by_name` value of the config.\npydantic/_internal/_signature.py:187:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:194:    merged_params = _generate_signature_parameters(init, fields, validate_by_name, extra, validate_by_alias)\npydantic/_internal/_signature.py:197:        merged_params = {k: _process_param_defaults(v, validate_by_alias) for k, v in merged_params.items()}\npydantic/json_schema.py:1687:            alias = name if not self._config.validate_by_alias else field.get('validation_alias', name)\npydantic/mypy.py:501:        'populate_by_name',\npydantic/mypy.py:502:        'validate_by_alias',\npydantic/mypy.py:503:        'validate_by_name',\npydantic/mypy.py:656:                and not (config.validate_by_name or config.populate_by_name)\npydantic/mypy.py:873:            and not (model_config.validate_by_name or model_config.populate_by_name)\npydantic/mypy.py:949:        use_alias = not (config.validate_by_name or config.populate_by_name) and config.validate_by_alias is not False\npydantic/mypy.py:950:        requires_dynamic_aliases = bool(config.has_alias_generator and not config.validate_by_name)\npydantic/mypy.py:1225:        if not (config.validate_by_name or config.populate_by_name):\npydantic/mypy.py:1269:        populate_by_name: bool | None = None,\npydantic/mypy.py:1270:        validate_by_alias: bool | None = None,\npydantic/mypy.py:1271:        validate_by_name: bool | None = None,\npydantic/mypy.py:1278:        self.populate_by_name = populate_by_name\npydantic/mypy.py:1279:        self.validate_by_alias = validate_by_alias\npydantic/mypy.py:1280:        self.validate_by_name = validate_by_name\npydantic/_internal/_dataclasses.py:158:            validate_by_name=config_wrapper.validate_by_name,\npydantic/_internal/_dataclasses.py:159:            validate_by_alias=config_wrapper.validate_by_alias,\npydantic/_internal/_generate_schema.py:2082:            validate_by_name=core_config.get('validate_by_name'),\npydantic/_internal/_generate_schema.py:2151:            validate_by_name=core_config.get('validate_by_name'),",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_019pbp67z3RqBJuNqCG4VFKj",
+         "type": "tool_result",
+         "content": "pydantic/_internal/_model_construction.py:672:            validate_by_name=config_wrapper.validate_by_name,\npydantic/_internal/_model_construction.py:673:            validate_by_alias=config_wrapper.validate_by_alias,\npydantic/_internal/_signature.py:27:def _field_name_for_signature(field_name: str, field_info: FieldInfo, validate_by_alias: bool) -> str:\npydantic/_internal/_signature.py:36:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:41:    if validate_by_alias:\npydantic/_internal/_signature.py:50:def _process_param_defaults(param: Parameter, validate_by_alias: bool) -> Parameter:\npydantic/_internal/_signature.py:55:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:81:            name=_field_name_for_signature(param.name, param_default, validate_by_alias),\npydantic/_internal/_signature.py:90:    validate_by_name: bool,\npydantic/_internal/_signature.py:92:    validate_by_alias: bool,\npydantic/_internal/_signature.py:109:            param = param.replace(name=_field_name_for_signature(param.name, fields[param.name], validate_by_alias))\npydantic/_internal/_signature.py:118:        allow_names = validate_by_name\npydantic/_internal/_signature.py:121:            param_name = _field_name_for_signature(field_name, field, validate_by_alias)\npydantic/_internal/_signature.py:176:    validate_by_name: bool,\npydantic/_internal/_signature.py:177:    validate_by_alias: bool,\npydantic/_internal/_signature.py:186:        validate_by_name: The `validate_by_name` value of the config.\npydantic/_internal/_signature.py:187:        validate_by_alias: The `validate_by_alias` value of the config.\npydantic/_internal/_signature.py:194:    merged_params = _generate_signature_parameters(init, fields, validate_by_name, extra, validate_by_alias)\npydantic/_internal/_signature.py:197:        merged_params = {k: _process_param_defaults(v, validate_by_alias) for k, v in merged_params.items()}\npydantic/json_schema.py:1687:            alias = name if not self._config.validate_by_alias else field.get('validation_alias', name)\npydantic/mypy.py:501:        'populate_by_name',\npydantic/mypy.py:502:        'validate_by_alias',\npydantic/mypy.py:503:        'validate_by_name',\npydantic/mypy.py:656:                and not (config.validate_by_name or config.populate_by_name)\npydantic/mypy.py:873:            and not (model_config.validate_by_name or model_config.populate_by_name)\npydantic/mypy.py:949:        use_alias = not (config.validate_by_name or config.populate_by_name) and config.validate_by_alias is not False\npydantic/mypy.py:950:        requires_dynamic_aliases = bool(config.has_alias_generator and not config.validate_by_name)\npydantic/mypy.py:1225:        if not (config.validate_by_name or config.populate_by_name):\npydantic/mypy.py:1269:        populate_by_name: bool | None = None,\npydantic/mypy.py:1270:        validate_by_alias: bool | None = None,\npydantic/mypy.py:1271:        validate_by_name: bool | None = None,\npydantic/mypy.py:1278:        self.populate_by_name = populate_by_name\npydantic/mypy.py:1279:        self.validate_by_alias = validate_by_alias\npydantic/mypy.py:1280:        self.validate_by_name = validate_by_name\npydantic/_internal/_dataclasses.py:158:            validate_by_name=config_wrapper.validate_by_name,\npydantic/_internal/_dataclasses.py:159:            validate_by_alias=config_wrapper.validate_by_alias,\npydantic/_internal/_generate_schema.py:2082:            validate_by_name=core_config.get('validate_by_name'),\npydantic/_internal/_generate_schema.py:2151:            validate_by_name=core_config.get('validate_by_name'),",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 22505,
+    "completion_tokens": 285,
+    "cached_tokens": 19415,
+    "cost_usd": 0.025031,
+    "extra": {
+     "cache_creation_input_tokens": 3088,
+     "cache_read_input_tokens": 19415,
+     "output_tokens_details": {
+      "thinking_tokens": 79
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 3088,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 5,
+   "timestamp": "2026-12-11T07:18:01.501Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "reasoning_content": "`ConfigWrapper.validate_by_name` and `validate_by_alias` read values that depend on that mutation, so I'm moving the derivation into one helper shared by `core_config` and `__getattr__`.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_015MqB8bF46WMDbzhyTNPN91",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python - <<'EOF'\nimport re\np='pydantic/_internal/_config.py'\ns=open(p).read()\nold=s[s.index(\"        if (populate_by_name := config.get('populate_by_name')) is not None:\"):s.index(\"        core_config_values: dict[str, Any] = {}\")]\ns=s.replace(old,'''        validate_by_alias, validate_by_name = _resolve_validate_by(config)\n        if (not validate_by_alias) and (not validate_by_name):\n            raise PydanticUserError(\n                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n                code='validate-by-alias-and-name-false',\n            )\n\n''')\ns=s.replace('''        core_config_values: dict[str, Any] = {}\n        for k, v in config.items():\n            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                core_config_values[core_config_key] = v\n''','''        core_config_values: dict[str, Any] = {}\n        for k, v in config.items():\n            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                core_config_values[core_config_key] = v\n        # Derived values are only applied to the core config, never written back to the\n        # user-provided config dict (which would leak into `model_config` and be inherited):\n        if config.get('validate_by_alias') is not None or config.get('validate_by_name') is not None or (\n            config.get('populate_by_name') is not None\n        ):\n            core_config_values['validate_by_alias'] = validate_by_alias\n            core_config_values['validate_by_name'] = validate_by_name\n''')\ns=s.replace('''        def __getattr__(self, name: str) -> Any:\n            try:\n                return self.config_dict[name]\n''','''        def __getattr__(self, name: str) -> Any:\n            if name == 'validate_by_alias':\n                return _resolve_validate_by(self.config_dict)[0]\n            if name == 'validate_by_name':\n                return _resolve_validate_by(self.config_dict)[1]\n            try:\n                return self.config_dict[name]\n''')\ns=s.replace('''class ConfigWrapperStack:''','''def _resolve_validate_by(config: ConfigDict) -> tuple[bool, bool]:\n    \"\"\"Compute the effective `(validate_by_alias, validate_by_name)` values for a config.\n\n    This takes into account the (deprecated) `populate_by_name` setting and the dynamic\n    default of `validate_by_name` when `validate_by_alias` is `False`. The config is not mutated.\n    \"\"\"\n    validate_by_alias = config.get('validate_by_alias')\n    validate_by_name = config.get('validate_by_name')\n\n    if validate_by_name is None:\n        if (populate_by_name := config.get('populate_by_name')) is not None:\n            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated\n            # in v3.0, and likely removed in v4.0.\n            validate_by_alias = True\n            validate_by_name = populate_by_name\n        elif validate_by_alias is False:\n            # `validate_by_name` dynamically defaults to `True` if `validate_by_alias` is set to `False`:\n            validate_by_name = True\n\n    return (\n        config_defaults['validate_by_alias'] if validate_by_alias is None else validate_by_alias,\n        config_defaults['validate_by_name'] if validate_by_name is None else validate_by_name,\n    )\n\n\nclass ConfigWrapperStack:''')\nopen(p,'w').write(s)\nEOF\ngit diff --stat"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "python - <<'EOF'\nimport re\np='pydantic/_internal/_config.py'\ns=open(p).read()\nold=s[s.index(\"        if (populate_by_name := config.get('populate_by_name')) is not None:\"):s.index(\"        core_config_values: dict[str, Any] = {}\")]\ns=s.replace(old,'''        validate_by_alias, validate_by_name = _resolve_validate_by(config)\n        if (not validate_by_alias) and (not validate_by_name):\n            raise PydanticUserError(\n                'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n                code='validate-by-alias-and-name-false',\n            )\n\n''')\ns=s.replace('''        core_config_values: dict[str, Any] = {}\n        for k, v in config.items():\n            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                core_config_values[core_config_key] = v\n''','''        core_config_values: dict[str, Any] = {}\n        for k, v in config.items():\n            if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                core_config_values[core_config_key] = v\n        # Derived values are only applied to the core config, never written back to the\n        # user-provided config dict (which would leak into `model_config` and be inherited):\n        if config.get('validate_by_alias') is not None or config.get('validate_by_name') is not None or (\n            config.get('populate_by_name') is not None\n        ):\n            core_config_values['validate_by_alias'] = validate_by_alias\n            core_config_values['validate_by_name'] = validate_by_name\n''')\ns=s.replace('''        def __getattr__(self, name: str) -> Any:\n            try:\n                return self.config_dict[name]\n''','''        def __getattr__(self, name: str) -> Any:\n            if name == 'validate_by_alias':\n                return _resolve_validate_by(self.config_dict)[0]\n            if name == 'validate_by_name':\n                return _resolve_validate_by(self.config_dict)[1]\n            try:\n                return self.config_dict[name]\n''')\ns=s.replace('''class ConfigWrapperStack:''','''def _resolve_validate_by(config: ConfigDict) -> tuple[bool, bool]:\n    \"\"\"Compute the effective `(validate_by_alias, validate_by_name)` values for a config.\n\n    This takes into account the (deprecated) `populate_by_name` setting and the dynamic\n    default of `validate_by_name` when `validate_by_alias` is `False`. The config is not mutated.\n    \"\"\"\n    validate_by_alias = config.get('validate_by_alias')\n    validate_by_name = config.get('validate_by_name')\n\n    if validate_by_name is None:\n        if (populate_by_name := config.get('populate_by_name')) is not None:\n            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated\n            # in v3.0, and likely removed in v4.0.\n            validate_by_alias = True\n            validate_by_name = populate_by_name\n        elif validate_by_alias is False:\n            # `validate_by_name` dynamically defaults to `True` if `validate_by_alias` is set to `False`:\n            validate_by_name = True\n\n    return (\n        config_defaults['validate_by_alias'] if validate_by_alias is None else validate_by_alias,\n        config_defaults['validate_by_name'] if validate_by_name is None else validate_by_name,\n    )\n\n\nclass ConfigWrapperStack:''')\nopen(p,'w').write(s)\nEOF\ngit diff --stat"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_015MqB8bF46WMDbzhyTNPN91",
+      "content": "pydantic/_internal/_config.py | 51 ++++++++++++++++++++++++++++++++-----------\n 1 file changed, 38 insertions(+), 13 deletions(-)\n\n[stdout]\n pydantic/_internal/_config.py | 51 ++++++++++++++++++++++++++++++++-----------\n 1 file changed, 38 insertions(+), 13 deletions(-)\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/pydantic/_internal/_config.py\", \"hunks\": [{\"oldStart\": 177, \"oldLines\": 6, \"newStart\": 177, \"newLines\": 10, \"lines\": [\"     if not TYPE_CHECKING:  # pragma: no branch\", \" \", \"         def __getattr__(self, name: str) -> Any:\", \"+            if name == 'validate_by_alias':\", \"+                return _resolve_validate_by(self.config_dict)[0]\", \"+            if name == 'validate_by_name':\", \"+                return _resolve_validate_by(self.config_dict)[1]\", \"             try:\", \"                 return self.config_dict[name]\", \"             except KeyError:\"]}, {\"oldStart\": 209, \"oldLines\": 19, \"newStart\": 213, \"newLines\": 8, \"lines\": [\"                 stacklevel=2,\", \"             )\", \" \", \"-        if (populate_by_name := config.get('populate_by_name')) is not None:\", \"-            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.\", \"-            # Thus, the above warning and this patch can be removed then as well.\", \"-            if config.get('validate_by_name') is None:\", \"-                config['validate_by_alias'] = True\", \"-                config['validate_by_name'] = populate_by_name\", \"-\", \"-        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\", \"-        # and validate_by_name is not explicitly set.\", \"-        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\", \"-            config['validate_by_name'] = True\", \"-\", \"-        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\", \"+        validate_by_alias, validate_by_name = _resolve_validate_by(config)\", \"+        if (not validate_by_alias) and (not validate_by_name):\", \"             raise PydanticUserError(\", \"                 'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\", \"                 code='validate-by-alias-and-name-false',\"]}, {\"oldStart\": 231, \"oldLines\": 6, \"newStart\": 224, \"newLines\": 13, \"lines\": [\"         for k, v in config.items():\", \"             if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\", \"                 core_config_values[core_config_key] = v\", \"+        # Derived values are only applied to the core config, never written back to the\", \"+        # user-provided config dict (which would leak into `model_config` and be inherited):\", \"+        if config.get('validate_by_alias') is not None or config.get('validate_by_name') is not None or (\", \"+            config.get('populate_by_name') is not None\", \"+        ):\", \"+            core_config_values['validate_by_alias'] = validate_by_alias\", \"+            core_config_values['validate_by_name'] = validate_by_name\", \"         title = config.get('title') or title\", \"         if title:\", \"             core_config_values['title'] = title\"]}, {\"oldStart\": 242, \"oldLines\": 6, \"newStart\": 242, \"newLines\": 31, \"lines\": [\"         return f'ConfigWrapper({c})'\", \" \", \" \", \"+def _resolve_validate_by(config: ConfigDict) -> tuple[bool, bool]:\", \"+    \\\"\\\"\\\"Compute the effective `(validate_by_alias, validate_by_name)` values for a config.\", \"+\", \"+    This takes into account the (deprecated) `populate_by_name` setting and the dynamic\", \"+    default of `validate_by_name` when `validate_by_alias` is `False`. The config is not mutated.\", \"+    \\\"\\\"\\\"\", \"+    validate_by_alias = config.get('validate_by_alias')\", \"+    validate_by_name = config.get('validate_by_name')\", \"+\", \"+    if validate_by_name is None:\", \"+        if (populate_by_name := config.get('populate_by_name')) is not None:\", \"+            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated\", \"+            # in v3.0, and likely removed in v4.0.\", \"+            validate_by_alias = True\", \"+            validate_by_name = populate_by_name\", \"+        elif validate_by_alias is False:\", \"+            # `validate_by_name` dynamically defaults to `True` if `validate_by_alias` is set to `False`:\", \"+            validate_by_name = True\", \"+\", \"+    return (\", \"+        config_defaults['validate_by_alias'] if validate_by_alias is None else validate_by_alias,\", \"+        config_defaults['validate_by_name'] if validate_by_name is None else validate_by_name,\", \"+    )\", \"+\", \"+\", \" class ConfigWrapperStack:\", \"     \\\"\\\"\\\"A stack of `ConfigWrapper` instances.\\\"\\\"\\\"\", \" \"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/pydantic/_internal/_config.py\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": " pydantic/_internal/_config.py | 51 ++++++++++++++++++++++++++++++++-----------\n 1 file changed, 38 insertions(+), 13 deletions(-)",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/pydantic/_internal/_config.py",
+            "hunks": [
+             {
+              "oldStart": 177,
+              "oldLines": 6,
+              "newStart": 177,
+              "newLines": 10,
+              "lines": [
+               "     if not TYPE_CHECKING:  # pragma: no branch",
+               " ",
+               "         def __getattr__(self, name: str) -> Any:",
+               "+            if name == 'validate_by_alias':",
+               "+                return _resolve_validate_by(self.config_dict)[0]",
+               "+            if name == 'validate_by_name':",
+               "+                return _resolve_validate_by(self.config_dict)[1]",
+               "             try:",
+               "                 return self.config_dict[name]",
+               "             except KeyError:"
+              ]
+             },
+             {
+              "oldStart": 209,
+              "oldLines": 19,
+              "newStart": 213,
+              "newLines": 8,
+              "lines": [
+               "                 stacklevel=2,",
+               "             )",
+               " ",
+               "-        if (populate_by_name := config.get('populate_by_name')) is not None:",
+               "-            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.",
+               "-            # Thus, the above warning and this patch can be removed then as well.",
+               "-            if config.get('validate_by_name') is None:",
+               "-                config['validate_by_alias'] = True",
+               "-                config['validate_by_name'] = populate_by_name",
+               "-",
+               "-        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False",
+               "-        # and validate_by_name is not explicitly set.",
+               "-        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:",
+               "-            config['validate_by_name'] = True",
+               "-",
+               "-        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):",
+               "+        validate_by_alias, validate_by_name = _resolve_validate_by(config)",
+               "+        if (not validate_by_alias) and (not validate_by_name):",
+               "             raise PydanticUserError(",
+               "                 'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',",
+               "                 code='validate-by-alias-and-name-false',"
+              ]
+             },
+             {
+              "oldStart": 231,
+              "oldLines": 6,
+              "newStart": 224,
+              "newLines": 13,
+              "lines": [
+               "         for k, v in config.items():",
+               "             if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:",
+               "                 core_config_values[core_config_key] = v",
+               "+        # Derived values are only applied to the core config, never written back to the",
+               "+        # user-provided config dict (which would leak into `model_config` and be inherited):",
+               "+        if config.get('validate_by_alias') is not None or config.get('validate_by_name') is not None or (",
+               "+            config.get('populate_by_name') is not None",
+               "+        ):",
+               "+            core_config_values['validate_by_alias'] = validate_by_alias",
+               "+            core_config_values['validate_by_name'] = validate_by_name",
+               "         title = config.get('title') or title",
+               "         if title:",
+               "             core_config_values['title'] = title"
+              ]
+             },
+             {
+              "oldStart": 242,
+              "oldLines": 6,
+              "newStart": 242,
+              "newLines": 31,
+              "lines": [
+               "         return f'ConfigWrapper({c})'",
+               " ",
+               " ",
+               "+def _resolve_validate_by(config: ConfigDict) -> tuple[bool, bool]:",
+               "+    \"\"\"Compute the effective `(validate_by_alias, validate_by_name)` values for a config.",
+               "+",
+               "+    This takes into account the (deprecated) `populate_by_name` setting and the dynamic",
+               "+    default of `validate_by_name` when `validate_by_alias` is `False`. The config is not mutated.",
+               "+    \"\"\"",
+               "+    validate_by_alias = config.get('validate_by_alias')",
+               "+    validate_by_name = config.get('validate_by_name')",
+               "+",
+               "+    if validate_by_name is None:",
+               "+        if (populate_by_name := config.get('populate_by_name')) is not None:",
+               "+            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated",
+               "+            # in v3.0, and likely removed in v4.0.",
+               "+            validate_by_alias = True",
+               "+            validate_by_name = populate_by_name",
+               "+        elif validate_by_alias is False:",
+               "+            # `validate_by_name` dynamically defaults to `True` if `validate_by_alias` is set to `False`:",
+               "+            validate_by_name = True",
+               "+",
+               "+    return (",
+               "+        config_defaults['validate_by_alias'] if validate_by_alias is None else validate_by_alias,",
+               "+        config_defaults['validate_by_name'] if validate_by_name is None else validate_by_name,",
+               "+    )",
+               "+",
+               "+",
+               " class ConfigWrapperStack:",
+               "     \"\"\"A stack of `ConfigWrapper` instances.\"\"\"",
+               " "
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/pydantic/_internal/_config.py"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_015MqB8bF46WMDbzhyTNPN91",
+         "type": "tool_result",
+         "content": " pydantic/_internal/_config.py | 51 ++++++++++++++++++++++++++++++++-----------\n 1 file changed, 38 insertions(+), 13 deletions(-)",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 24299,
+    "completion_tokens": 1589,
+    "cached_tokens": 22503,
+    "cost_usd": 0.0452586,
+    "extra": {
+     "cache_creation_input_tokens": 1794,
+     "cache_read_input_tokens": 22503,
+     "output_tokens_details": {
+      "thinking_tokens": 239
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1794,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 6,
+   "timestamp": "2026-12-11T07:18:12.331Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Now run the repro, and update `test_dynamic_default` so it checks that the default is applied rather than stored.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01KBQun5s9Y5MWjWJL7Mdj4x",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cat > /tmp/r.py <<'EOF'\nfrom pydantic import BaseModel, ConfigDict, Field, ValidationError, TypeAdapter, validate_call\nclass Parent(BaseModel):\n    model_config = ConfigDict(populate_by_name=True)\n    p: int = 0\nclass Child(Parent):\n    model_config = ConfigDict(populate_by_name=False)\n    x: int = Field(alias='X')\nprint(Parent.model_config, Child.model_config)\ntry: Child(x=1); print(\"BUG\")\nexcept ValidationError: print(\"ok child requires alias\")\nprint(Parent(p=1))\nc = {'populate_by_name': True}; TypeAdapter(int, config=c); print(c)\nc = {'populate_by_name': True}; validate_call(config=c)(lambda a: a)(1); print(c)\nimport inspect\nclass M(BaseModel):\n    model_config = ConfigDict(populate_by_name=True)\n    x: int = Field(alias='X')\nprint(inspect.signature(M), M(x=1), M(X=2))\nEOF\npython /tmp/r.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cat > /tmp/r.py <<'EOF'\nfrom pydantic import BaseModel, ConfigDict, Field, ValidationError, TypeAdapter, validate_call\nclass Parent(BaseModel):\n    model_config = ConfigDict(populate_by_name=True)\n    p: int = 0\nclass Child(Parent):\n    model_config = ConfigDict(populate_by_name=False)\n    x: int = Field(alias='X')\nprint(Parent.model_config, Child.model_config)\ntry: Child(x=1); print(\"BUG\")\nexcept ValidationError: print(\"ok child requires alias\")\nprint(Parent(p=1))\nc = {'populate_by_name': True}; TypeAdapter(int, config=c); print(c)\nc = {'populate_by_name': True}; validate_call(config=c)(lambda a: a)(1); print(c)\nimport inspect\nclass M(BaseModel):\n    model_config = ConfigDict(populate_by_name=True)\n    x: int = Field(alias='X')\nprint(inspect.signature(M), M(x=1), M(X=2))\nEOF\npython /tmp/r.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01KBQun5s9Y5MWjWJL7Mdj4x",
+      "content": "{'populate_by_name': True} {'populate_by_name': False}\nok child requires alias\np=1\n{'populate_by_name': True}\n{'populate_by_name': True}\n(*, X: int) -> None x=1 x=2\n\n[stdout]\n{'populate_by_name': True} {'populate_by_name': False}\nok child requires alias\np=1\n{'populate_by_name': True}\n{'populate_by_name': True}\n(*, X: int) -> None x=1 x=2\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "{'populate_by_name': True} {'populate_by_name': False}\nok child requires alias\np=1\n{'populate_by_name': True}\n{'populate_by_name': True}\n(*, X: int) -> None x=1 x=2",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01KBQun5s9Y5MWjWJL7Mdj4x",
+         "type": "tool_result",
+         "content": "{'populate_by_name': True} {'populate_by_name': False}\nok child requires alias\np=1\n{'populate_by_name': True}\n{'populate_by_name': True}\n(*, X: int) -> None x=1 x=2",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 25952,
+    "completion_tokens": 631,
+    "cached_tokens": 24297,
+    "cost_usd": 0.0257524,
+    "extra": {
+     "cache_creation_input_tokens": 1653,
+     "cache_read_input_tokens": 24297,
+     "output_tokens_details": {
+      "thinking_tokens": 179
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1653,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 7,
+   "timestamp": "2026-12-11T07:18:17.358Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Let me confirm the signature output matches the pre-fix behavior.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01PNzKfg5uB54sy5z54hBoqJ",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "git stash -q && python /tmp/r.py; git stash pop -q && git diff --stat"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "git stash -q && python /tmp/r.py; git stash pop -q && git diff --stat"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01PNzKfg5uB54sy5z54hBoqJ",
+      "content": "{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True} {'populate_by_name': False, 'validate_by_alias': True, 'validate_by_name': True}\nBUG\np=1\n{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True}\n{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True}\n(*, X: int) -> None x=1 x=2\n pydantic/_internal/_config.py | 51 ++++++++++++++++++++++++++++++++-----------\n 1 file changed, 38 insertions(+), 13 deletions(-)\n\n[stdout]\n{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True} {'populate_by_name': False, 'validate_by_alias': True, 'validate_by_name': True}\nBUG\np=1\n{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True}\n{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True}\n(*, X: int) -> None x=1 x=2\n pydantic/_internal/_config.py | 51 ++++++++++++++++++++++++++++++++-----------\n 1 file changed, 38 insertions(+), 13 deletions(-)\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True} {'populate_by_name': False, 'validate_by_alias': True, 'validate_by_name': True}\nBUG\np=1\n{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True}\n{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True}\n(*, X: int) -> None x=1 x=2\n pydantic/_internal/_config.py | 51 ++++++++++++++++++++++++++++++++-----------\n 1 file changed, 38 insertions(+), 13 deletions(-)",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01PNzKfg5uB54sy5z54hBoqJ",
+         "type": "tool_result",
+         "content": "{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True} {'populate_by_name': False, 'validate_by_alias': True, 'validate_by_name': True}\nBUG\np=1\n{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True}\n{'populate_by_name': True, 'validate_by_alias': True, 'validate_by_name': True}\n(*, X: int) -> None x=1 x=2\n pydantic/_internal/_config.py | 51 ++++++++++++++++++++++++++++++++-----------\n 1 file changed, 38 insertions(+), 13 deletions(-)",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 26664,
+    "completion_tokens": 137,
+    "cached_tokens": 25950,
+    "cost_usd": 0.011498000000000001,
+    "extra": {
+     "cache_creation_input_tokens": 712,
+     "cache_read_input_tokens": 25950,
+     "output_tokens_details": {
+      "thinking_tokens": 38
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 712,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 8,
+   "timestamp": "2026-12-11T07:18:18.800Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Signature is unchanged. Now the tests:",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_011FRfU6ZR7buNzMvzvX4fEm",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python - <<'EOF'\np='tests/test_config.py'\ns=open(p).read()\ns=s.replace('''def test_dynamic_default() -> None:\n    class Model(BaseModel):\n        model_config = ConfigDict(validate_by_alias=False)\n\n    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}\n''','''def test_dynamic_default() -> None:\n    class Model(BaseModel):\n        model_config = ConfigDict(validate_by_alias=False)\n\n        x: int = Field(alias='X')\n\n    # The derived `validate_by_name=True` default is applied...\n    assert Model(x=1).x == 1\n    # ...but not stored in the user config:\n    assert Model.model_config == {'validate_by_alias': False}\n\n\ndef test_derived_alias_config_not_inherited() -> None:\n    class Parent(BaseModel):\n        model_config = ConfigDict(populate_by_name=True)\n\n        p: int = 0\n\n    class Child(Parent):\n        model_config = ConfigDict(populate_by_name=False)\n\n        x: int = Field(alias='X')\n\n    class Standalone(BaseModel):\n        model_config = ConfigDict(populate_by_name=False)\n\n        x: int = Field(alias='X')\n\n    assert Parent.model_config == {'populate_by_name': True}\n    assert Child.model_config == {'populate_by_name': False}\n    assert Standalone.model_config == {'populate_by_name': False}\n\n    for cls in (Child, Standalone):\n        assert cls(X=1).x == 1\n        with pytest.raises(ValidationError) as exc_info:\n            cls(x=1)\n        assert exc_info.value.errors()[0]['loc'] == ('X',)\n\n\ndef test_derived_alias_config_does_not_mutate_user_config() -> None:\n    ta_config = ConfigDict(populate_by_name=True)\n    TypeAdapter(int, config=ta_config)\n    assert ta_config == {'populate_by_name': True}\n\n    vc_config = ConfigDict(validate_by_alias=False)\n    validate_call(config=vc_config)(lambda a: a)(1)\n    assert vc_config == {'validate_by_alias': False}\n''')\nopen(p,'w').write(s)\nEOF\nhead -60 tests/test_config.py | grep -n \"^from\\|^import\\|validate_call\\|TypeAdapter\""
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "python - <<'EOF'\np='tests/test_config.py'\ns=open(p).read()\ns=s.replace('''def test_dynamic_default() -> None:\n    class Model(BaseModel):\n        model_config = ConfigDict(validate_by_alias=False)\n\n    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}\n''','''def test_dynamic_default() -> None:\n    class Model(BaseModel):\n        model_config = ConfigDict(validate_by_alias=False)\n\n        x: int = Field(alias='X')\n\n    # The derived `validate_by_name=True` default is applied...\n    assert Model(x=1).x == 1\n    # ...but not stored in the user config:\n    assert Model.model_config == {'validate_by_alias': False}\n\n\ndef test_derived_alias_config_not_inherited() -> None:\n    class Parent(BaseModel):\n        model_config = ConfigDict(populate_by_name=True)\n\n        p: int = 0\n\n    class Child(Parent):\n        model_config = ConfigDict(populate_by_name=False)\n\n        x: int = Field(alias='X')\n\n    class Standalone(BaseModel):\n        model_config = ConfigDict(populate_by_name=False)\n\n        x: int = Field(alias='X')\n\n    assert Parent.model_config == {'populate_by_name': True}\n    assert Child.model_config == {'populate_by_name': False}\n    assert Standalone.model_config == {'populate_by_name': False}\n\n    for cls in (Child, Standalone):\n        assert cls(X=1).x == 1\n        with pytest.raises(ValidationError) as exc_info:\n            cls(x=1)\n        assert exc_info.value.errors()[0]['loc'] == ('X',)\n\n\ndef test_derived_alias_config_does_not_mutate_user_config() -> None:\n    ta_config = ConfigDict(populate_by_name=True)\n    TypeAdapter(int, config=ta_config)\n    assert ta_config == {'populate_by_name': True}\n\n    vc_config = ConfigDict(validate_by_alias=False)\n    validate_call(config=vc_config)(lambda a: a)(1)\n    assert vc_config == {'validate_by_alias': False}\n''')\nopen(p,'w').write(s)\nEOF\nhead -60 tests/test_config.py | grep -n \"^from\\|^import\\|validate_call\\|TypeAdapter\""
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_011FRfU6ZR7buNzMvzvX4fEm",
+      "content": "1:import json\n2:import re\n3:import sys\n4:from collections.abc import Iterable\n5:from contextlib import AbstractContextManager\n6:from contextlib import nullcontext as does_not_raise\n7:from decimal import Decimal\n8:from inspect import signature\n9:from typing import Annotated, Any, NamedTuple, get_type_hints\n11:import pytest\n12:from dirty_equals import HasRepr, IsPartialDict\n13:from pydantic_core import SchemaError, SchemaSerializer, SchemaValidator\n14:from typing_extensions import TypedDict\n16:from pydantic import (\n26:    validate_call,\n29:from pydantic._internal._config import ConfigWrapper, config_defaults\n30:from pydantic._internal._generate_schema import GenerateSchema\n31:from pydantic._internal._mock_val_ser import MockValSer\n32:from pydantic.config import ConfigDict, JsonValue\n33:from pydantic.dataclasses import dataclass as pydantic_dataclass\n34:from pydantic.dataclasses import rebuild_dataclass\n35:from pydantic.errors import PydanticUserError\n36:from pydantic.fields import ComputedFieldInfo, FieldInfo\n37:from pydantic.type_adapter import TypeAdapter\n38:from pydantic.warnings import PydanticDeprecatedSince210, PydanticDeprecatedSince211, PydanticDeprecationWarning\n40:from .conftest import CallCounter\n\n[stdout]\n1:import json\n2:import re\n3:import sys\n4:from collections.abc import Iterable\n5:from contextlib import AbstractContextManager\n6:from contextlib import nullcontext as does_not_raise\n7:from decimal import Decimal\n8:from inspect import signature\n9:from typing import Annotated, Any, NamedTuple, get_type_hints\n11:import pytest\n12:from dirty_equals import HasRepr, IsPartialDict\n13:from pydantic_core import SchemaError, SchemaSerializer, SchemaValidator\n14:from typing_extensions import TypedDict\n16:from pydantic import (\n26:    validate_call,\n29:from pydantic._internal._config import ConfigWrapper, config_defaults\n30:from pydantic._internal._generate_schema import GenerateSchema\n31:from pydantic._internal._mock_val_ser import MockValSer\n32:from pydantic.config import ConfigDict, JsonValue\n33:from pydantic.dataclasses import dataclass as pydantic_dataclass\n34:from pydantic.dataclasses import rebuild_dataclass\n35:from pydantic.errors import PydanticUserError\n36:from pydantic.fields import ComputedFieldInfo, FieldInfo\n37:from pydantic.type_adapter import TypeAdapter\n38:from pydantic.warnings import PydanticDeprecatedSince210, PydanticDeprecatedSince211, PydanticDeprecationWarning\n40:from .conftest import CallCounter\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/tests/test_config.py\", \"hunks\": [{\"oldStart\": 1000, \"oldLines\": 4, \"newStart\": 1000, \"newLines\": 46, \"lines\": [\"     class Model(BaseModel):\", \"         model_config = ConfigDict(validate_by_alias=False)\", \" \", \"-    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}\", \"+        x: int = Field(alias='X')\", \"+\", \"+    # The derived `validate_by_name=True` default is applied...\", \"+    assert Model(x=1).x == 1\", \"+    # ...but not stored in the user config:\", \"+    assert Model.model_config == {'validate_by_alias': False}\", \"+\", \"+\", \"+def test_derived_alias_config_not_inherited() -> None:\", \"+    class Parent(BaseModel):\", \"+        model_config = ConfigDict(populate_by_name=True)\", \"+\", \"+        p: int = 0\", \"+\", \"+    class Child(Parent):\", \"+        model_config = ConfigDict(populate_by_name=False)\", \"+\", \"+        x: int = Field(alias='X')\", \"+\", \"+    class Standalone(BaseModel):\", \"+        model_config = ConfigDict(populate_by_name=False)\", \"+\", \"+        x: int = Field(alias='X')\", \"+\", \"+    assert Parent.model_config == {'populate_by_name': True}\", \"+    assert Child.model_config == {'populate_by_name': False}\", \"+    assert Standalone.model_config == {'populate_by_name': False}\", \"+\", \"+    for cls in (Child, Standalone):\", \"+        assert cls(X=1).x == 1\", \"+        with pytest.raises(ValidationError) as exc_info:\", \"+            cls(x=1)\", \"+        assert exc_info.value.errors()[0]['loc'] == ('X',)\", \"+\", \"+\", \"+def test_derived_alias_config_does_not_mutate_user_config() -> None:\", \"+    ta_config = ConfigDict(populate_by_name=True)\", \"+    TypeAdapter(int, config=ta_config)\", \"+    assert ta_config == {'populate_by_name': True}\", \"+\", \"+    vc_config = ConfigDict(validate_by_alias=False)\", \"+    validate_call(config=vc_config)(lambda a: a)(1)\", \"+    assert vc_config == {'validate_by_alias': False}\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/tests/test_config.py\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "1:import json\n2:import re\n3:import sys\n4:from collections.abc import Iterable\n5:from contextlib import AbstractContextManager\n6:from contextlib import nullcontext as does_not_raise\n7:from decimal import Decimal\n8:from inspect import signature\n9:from typing import Annotated, Any, NamedTuple, get_type_hints\n11:import pytest\n12:from dirty_equals import HasRepr, IsPartialDict\n13:from pydantic_core import SchemaError, SchemaSerializer, SchemaValidator\n14:from typing_extensions import TypedDict\n16:from pydantic import (\n26:    validate_call,\n29:from pydantic._internal._config import ConfigWrapper, config_defaults\n30:from pydantic._internal._generate_schema import GenerateSchema\n31:from pydantic._internal._mock_val_ser import MockValSer\n32:from pydantic.config import ConfigDict, JsonValue\n33:from pydantic.dataclasses import dataclass as pydantic_dataclass\n34:from pydantic.dataclasses import rebuild_dataclass\n35:from pydantic.errors import PydanticUserError\n36:from pydantic.fields import ComputedFieldInfo, FieldInfo\n37:from pydantic.type_adapter import TypeAdapter\n38:from pydantic.warnings import PydanticDeprecatedSince210, PydanticDeprecatedSince211, PydanticDeprecationWarning\n40:from .conftest import CallCounter",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/tests/test_config.py",
+            "hunks": [
+             {
+              "oldStart": 1000,
+              "oldLines": 4,
+              "newStart": 1000,
+              "newLines": 46,
+              "lines": [
+               "     class Model(BaseModel):",
+               "         model_config = ConfigDict(validate_by_alias=False)",
+               " ",
+               "-    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}",
+               "+        x: int = Field(alias='X')",
+               "+",
+               "+    # The derived `validate_by_name=True` default is applied...",
+               "+    assert Model(x=1).x == 1",
+               "+    # ...but not stored in the user config:",
+               "+    assert Model.model_config == {'validate_by_alias': False}",
+               "+",
+               "+",
+               "+def test_derived_alias_config_not_inherited() -> None:",
+               "+    class Parent(BaseModel):",
+               "+        model_config = ConfigDict(populate_by_name=True)",
+               "+",
+               "+        p: int = 0",
+               "+",
+               "+    class Child(Parent):",
+               "+        model_config = ConfigDict(populate_by_name=False)",
+               "+",
+               "+        x: int = Field(alias='X')",
+               "+",
+               "+    class Standalone(BaseModel):",
+               "+        model_config = ConfigDict(populate_by_name=False)",
+               "+",
+               "+        x: int = Field(alias='X')",
+               "+",
+               "+    assert Parent.model_config == {'populate_by_name': True}",
+               "+    assert Child.model_config == {'populate_by_name': False}",
+               "+    assert Standalone.model_config == {'populate_by_name': False}",
+               "+",
+               "+    for cls in (Child, Standalone):",
+               "+        assert cls(X=1).x == 1",
+               "+        with pytest.raises(ValidationError) as exc_info:",
+               "+            cls(x=1)",
+               "+        assert exc_info.value.errors()[0]['loc'] == ('X',)",
+               "+",
+               "+",
+               "+def test_derived_alias_config_does_not_mutate_user_config() -> None:",
+               "+    ta_config = ConfigDict(populate_by_name=True)",
+               "+    TypeAdapter(int, config=ta_config)",
+               "+    assert ta_config == {'populate_by_name': True}",
+               "+",
+               "+    vc_config = ConfigDict(validate_by_alias=False)",
+               "+    validate_call(config=vc_config)(lambda a: a)(1)",
+               "+    assert vc_config == {'validate_by_alias': False}"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/tests/test_config.py"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_011FRfU6ZR7buNzMvzvX4fEm",
+         "type": "tool_result",
+         "content": "1:import json\n2:import re\n3:import sys\n4:from collections.abc import Iterable\n5:from contextlib import AbstractContextManager\n6:from contextlib import nullcontext as does_not_raise\n7:from decimal import Decimal\n8:from inspect import signature\n9:from typing import Annotated, Any, NamedTuple, get_type_hints\n11:import pytest\n12:from dirty_equals import HasRepr, IsPartialDict\n13:from pydantic_core import SchemaError, SchemaSerializer, SchemaValidator\n14:from typing_extensions import TypedDict\n16:from pydantic import (\n26:    validate_call,\n29:from pydantic._internal._config import ConfigWrapper, config_defaults\n30:from pydantic._internal._generate_schema import GenerateSchema\n31:from pydantic._internal._mock_val_ser import MockValSer\n32:from pydantic.config import ConfigDict, JsonValue\n33:from pydantic.dataclasses import dataclass as pydantic_dataclass\n34:from pydantic.dataclasses import rebuild_dataclass\n35:from pydantic.errors import PydanticUserError\n36:from pydantic.fields import ComputedFieldInfo, FieldInfo\n37:from pydantic.type_adapter import TypeAdapter\n38:from pydantic.warnings import PydanticDeprecatedSince210, PydanticDeprecatedSince211, PydanticDeprecationWarning\n40:from .conftest import CallCounter",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 27035,
+    "completion_tokens": 863,
+    "cached_tokens": 26662,
+    "cost_usd": 0.024455400000000002,
+    "extra": {
+     "cache_creation_input_tokens": 371,
+     "cache_read_input_tokens": 26662,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 371,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 9,
+   "timestamp": "2026-12-11T07:18:25.827Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01Lf4VeAu6TiW96zcpmhvsNG",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python -m pytest tests -x -q -p no:cacheprovider -n auto 2>&1 | tail -15 || python -m pytest tests -x -q 2>&1 | tail -15",
+      "timeout": 600000
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "python -m pytest tests -x -q -p no:cacheprovider -n auto 2>&1 | tail -15 || python -m pytest tests -x -q 2>&1 | tail -15",
+       "timeout": 600000
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01Lf4VeAu6TiW96zcpmhvsNG",
+      "content": "ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]\npython -m pytest: error: unrecognized arguments: -n\n  inifile: /app/pyproject.toml\n  rootdir: /app\n\n[stdout]\nERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]\npython -m pytest: error: unrecognized arguments: -n\n  inifile: /app/pyproject.toml\n  rootdir: /app\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]\npython -m pytest: error: unrecognized arguments: -n\n  inifile: /app/pyproject.toml\n  rootdir: /app",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01Lf4VeAu6TiW96zcpmhvsNG",
+         "type": "tool_result",
+         "content": "ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]\npython -m pytest: error: unrecognized arguments: -n\n  inifile: /app/pyproject.toml\n  rootdir: /app",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 28410,
+    "completion_tokens": 132,
+    "cached_tokens": 27033,
+    "cost_usd": 0.014929600000000001,
+    "extra": {
+     "cache_creation_input_tokens": 1375,
+     "cache_read_input_tokens": 27033,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1375,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 10,
+   "timestamp": "2026-12-11T07:18:28.984Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01UZb68B3V1NF3xsKmZw5Qqj",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python -m pytest tests -q -p no:cacheprovider 2>&1 | tail -15",
+      "timeout": 600000
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "python -m pytest tests -q -p no:cacheprovider 2>&1 | tail -15",
+       "timeout": 600000
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01UZb68B3V1NF3xsKmZw5Qqj",
+      "content": "........................................................................ [ 94%]\n........................................................................ [ 95%]\n........................................................................ [ 95%]\n........................................................................ [ 96%]\n........................................................................ [ 97%]\n........................................................................ [ 97%]\n........................................................................ [ 98%]\n........................................................................ [ 98%]\n........................................................................ [ 99%]\n........................................................x.........x...x. [ 99%]\n..x.............................                                         [100%]\nResults (30.77s):\n     12829 passed\n       491 skipped\n        35 xfailed\n\n[stdout]\n........................................................................ [ 94%]\n........................................................................ [ 95%]\n........................................................................ [ 95%]\n........................................................................ [ 96%]\n........................................................................ [ 97%]\n........................................................................ [ 97%]\n........................................................................ [ 98%]\n........................................................................ [ 98%]\n........................................................................ [ 99%]\n........................................................x.........x...x. [ 99%]\n..x.............................                                         [100%]\nResults (30.77s):\n     12829 passed\n       491 skipped\n        35 xfailed\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "........................................................................ [ 94%]\n........................................................................ [ 95%]\n........................................................................ [ 95%]\n........................................................................ [ 96%]\n........................................................................ [ 97%]\n........................................................................ [ 97%]\n........................................................................ [ 98%]\n........................................................................ [ 98%]\n........................................................................ [ 99%]\n........................................................x.........x...x. [ 99%]\n..x.............................                                         [100%]\nResults (30.77s):\n     12829 passed\n       491 skipped\n        35 xfailed",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01UZb68B3V1NF3xsKmZw5Qqj",
+         "type": "tool_result",
+         "content": "........................................................................ [ 94%]\n........................................................................ [ 95%]\n........................................................................ [ 95%]\n........................................................................ [ 96%]\n........................................................................ [ 97%]\n........................................................................ [ 97%]\n........................................................................ [ 98%]\n........................................................................ [ 98%]\n........................................................................ [ 99%]\n........................................................x.........x...x. [ 99%]\n..x.............................                                         [100%]\nResults (30.77s):\n     12829 passed\n       491 skipped\n        35 xfailed",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 28629,
+    "completion_tokens": 101,
+    "cached_tokens": 28408,
+    "cost_usd": 0.0088046,
+    "extra": {
+     "cache_creation_input_tokens": 219,
+     "cache_read_input_tokens": 28408,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 219,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 11,
+   "timestamp": "2026-12-11T07:19:03.895Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "The full suite passes. A quick lint check:",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_019GeYatYm6PQ48gEDbvhDcw",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "ruff check pydantic/_internal/_config.py tests/test_config.py && ruff format --check pydantic/_internal/_config.py tests/test_config.py; git diff pydantic/"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "ruff check pydantic/_internal/_config.py tests/test_config.py && ruff format --check pydantic/_internal/_config.py tests/test_config.py; git diff pydantic/"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_019GeYatYm6PQ48gEDbvhDcw",
+      "content": "All checks passed!\nWould reformat: pydantic/_internal/_config.py\n1 file would be reformatted, 1 file already formatted\ndiff --git a/pydantic/_internal/_config.py b/pydantic/_internal/_config.py\nindex 5fcfe38a..236556f1 100644\n--- a/pydantic/_internal/_config.py\n+++ b/pydantic/_internal/_config.py\n@@ -177,6 +177,10 @@ class ConfigWrapper:\n     if not TYPE_CHECKING:  # pragma: no branch\n \n         def __getattr__(self, name: str) -> Any:\n+            if name == 'validate_by_alias':\n+                return _resolve_validate_by(self.config_dict)[0]\n+            if name == 'validate_by_name':\n+                return _resolve_validate_by(self.config_dict)[1]\n             try:\n                 return self.config_dict[name]\n             except KeyError:\n@@ -209,19 +213,8 @@ class ConfigWrapper:\n                 stacklevel=2,\n             )\n \n-        if (populate_by_name := config.get('populate_by_name')) is not None:\n-            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.\n-            # Thus, the above warning and this patch can be removed then as well.\n-            if config.get('validate_by_name') is None:\n-                config['validate_by_alias'] = True\n-                config['validate_by_name'] = populate_by_name\n-\n-        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n-        # and validate_by_name is not explicitly set.\n-        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n-            config['validate_by_name'] = True\n-\n-        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n+        validate_by_alias, validate_by_name = _resolve_validate_by(config)\n+        if (not validate_by_alias) and (not validate_by_name):\n             raise PydanticUserError(\n                 'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n                 code='validate-by-alias-and-name-false',\n@@ -231,6 +224,13 @@ class ConfigWrapper:\n         for k, v in config.items():\n             if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                 core_config_values[core_config_key] = v\n+        # Derived values are only applied to the core config, never written back to the\n+        # user-provided config dict (which would leak into `model_config` and be inherited):\n+        if config.get('validate_by_alias') is not None or config.get('validate_by_name') is not None or (\n+            config.get('populate_by_name') is not None\n+        ):\n+            core_config_values['validate_by_alias'] = validate_by_alias\n+            core_config_values['validate_by_name'] = validate_by_name\n         title = config.get('title') or title\n         if title:\n             core_config_values['title'] = title\n@@ -242,6 +242,31 @@ class ConfigWrapper:\n         return f'ConfigWrapper({c})'\n \n \n+def _resolve_validate_by(config: ConfigDict) -> tuple[bool, bool]:\n+    \"\"\"Compute the effective `(validate_by_alias, validate_by_name)` values for a config.\n+\n+    This takes into account the (deprecated) `populate_by_name` setting and the dynamic\n+    default of `validate_by_name` when `validate_by_alias` is `False`. The config is not mutated.\n+    \"\"\"\n+    validate_by_alias = config.get('validate_by_alias')\n+    validate_by_name = config.get('validate_by_name')\n+\n+    if validate_by_name is None:\n+        if (populate_by_name := config.get('populate_by_name')) is not None:\n+            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated\n+            # in v3.0, and likely removed in v4.0.\n+            validate_by_alias = True\n+            validate_by_name = populate_by_name\n+        elif validate_by_alias is False:\n+            # `validate_by_name` dynamically defaults to `True` if `validate_by_alias` is set to `False`:\n+            validate_by_name = True\n+\n+    return (\n+        config_defaults['validate_by_alias'] if validate_by_alias is None else validate_by_alias,\n+        config_defaults['validate_by_name'] if validate_by_name is None else validate_by_name,\n+    )\n+\n+\n class ConfigWrapperStack:\n     \"\"\"A stack of `ConfigWrapper` instances.\"\"\"\n\n[stdout]\nAll checks passed!\nWould reformat: pydantic/_internal/_config.py\n1 file would be reformatted, 1 file already formatted\ndiff --git a/pydantic/_internal/_config.py b/pydantic/_internal/_config.py\nindex 5fcfe38a..236556f1 100644\n--- a/pydantic/_internal/_config.py\n+++ b/pydantic/_internal/_config.py\n@@ -177,6 +177,10 @@ class ConfigWrapper:\n     if not TYPE_CHECKING:  # pragma: no branch\n \n         def __getattr__(self, name: str) -> Any:\n+            if name == 'validate_by_alias':\n+                return _resolve_validate_by(self.config_dict)[0]\n+            if name == 'validate_by_name':\n+                return _resolve_validate_by(self.config_dict)[1]\n             try:\n                 return self.config_dict[name]\n             except KeyError:\n@@ -209,19 +213,8 @@ class ConfigWrapper:\n                 stacklevel=2,\n             )\n \n-        if (populate_by_name := config.get('populate_by_name')) is not None:\n-            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.\n-            # Thus, the above warning and this patch can be removed then as well.\n-            if config.get('validate_by_name') is None:\n-                config['validate_by_alias'] = True\n-                config['validate_by_name'] = populate_by_name\n-\n-        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n-        # and validate_by_name is not explicitly set.\n-        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n-            config['validate_by_name'] = True\n-\n-        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n+        validate_by_alias, validate_by_name = _resolve_validate_by(config)\n+        if (not validate_by_alias) and (not validate_by_name):\n             raise PydanticUserError(\n                 'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n                 code='validate-by-alias-and-name-false',\n@@ -231,6 +224,13 @@ class ConfigWrapper:\n         for k, v in config.items():\n             if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                 core_config_values[core_config_key] = v\n+        # Derived values are only applied to the core config, never written back to the\n+        # user-provided config dict (which would leak into `model_config` and be inherited):\n+        if config.get('validate_by_alias') is not None or config.get('validate_by_name') is not None or (\n+            config.get('populate_by_name') is not None\n+        ):\n+            core_config_values['validate_by_alias'] = validate_by_alias\n+            core_config_values['validate_by_name'] = validate_by_name\n         title = config.get('title') or title\n         if title:\n             core_config_values['title'] = title\n@@ -242,6 +242,31 @@ class ConfigWrapper:\n         return f'ConfigWrapper({c})'\n \n \n+def _resolve_validate_by(config: ConfigDict) -> tuple[bool, bool]:\n+    \"\"\"Compute the effective `(validate_by_alias, validate_by_name)` values for a config.\n+\n+    This takes into account the (deprecated) `populate_by_name` setting and the dynamic\n+    default of `validate_by_name` when `validate_by_alias` is `False`. The config is not mutated.\n+    \"\"\"\n+    validate_by_alias = config.get('validate_by_alias')\n+    validate_by_name = config.get('validate_by_name')\n+\n+    if validate_by_name is None:\n+        if (populate_by_name := config.get('populate_by_name')) is not None:\n+            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated\n+            # in v3.0, and likely removed in v4.0.\n+            validate_by_alias = True\n+            validate_by_name = populate_by_name\n+        elif validate_by_alias is False:\n+            # `validate_by_name` dynamically defaults to `True` if `validate_by_alias` is set to `False`:\n+            validate_by_name = True\n+\n+    return (\n+        config_defaults['validate_by_alias'] if validate_by_alias is None else validate_by_alias,\n+        config_defaults['validate_by_name'] if validate_by_name is None else validate_by_name,\n+    )\n+\n+\n class ConfigWrapperStack:\n     \"\"\"A stack of `ConfigWrapper` instances.\"\"\"\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "All checks passed!\nWould reformat: pydantic/_internal/_config.py\n1 file would be reformatted, 1 file already formatted\ndiff --git a/pydantic/_internal/_config.py b/pydantic/_internal/_config.py\nindex 5fcfe38a..236556f1 100644\n--- a/pydantic/_internal/_config.py\n+++ b/pydantic/_internal/_config.py\n@@ -177,6 +177,10 @@ class ConfigWrapper:\n     if not TYPE_CHECKING:  # pragma: no branch\n \n         def __getattr__(self, name: str) -> Any:\n+            if name == 'validate_by_alias':\n+                return _resolve_validate_by(self.config_dict)[0]\n+            if name == 'validate_by_name':\n+                return _resolve_validate_by(self.config_dict)[1]\n             try:\n                 return self.config_dict[name]\n             except KeyError:\n@@ -209,19 +213,8 @@ class ConfigWrapper:\n                 stacklevel=2,\n             )\n \n-        if (populate_by_name := config.get('populate_by_name')) is not None:\n-            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.\n-            # Thus, the above warning and this patch can be removed then as well.\n-            if config.get('validate_by_name') is None:\n-                config['validate_by_alias'] = True\n-                config['validate_by_name'] = populate_by_name\n-\n-        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n-        # and validate_by_name is not explicitly set.\n-        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n-            config['validate_by_name'] = True\n-\n-        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n+        validate_by_alias, validate_by_name = _resolve_validate_by(config)\n+        if (not validate_by_alias) and (not validate_by_name):\n             raise PydanticUserError(\n                 'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n                 code='validate-by-alias-and-name-false',\n@@ -231,6 +224,13 @@ class ConfigWrapper:\n         for k, v in config.items():\n             if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                 core_config_values[core_config_key] = v\n+        # Derived values are only applied to the core config, never written back to the\n+        # user-provided config dict (which would leak into `model_config` and be inherited):\n+        if config.get('validate_by_alias') is not None or config.get('validate_by_name') is not None or (\n+            config.get('populate_by_name') is not None\n+        ):\n+            core_config_values['validate_by_alias'] = validate_by_alias\n+            core_config_values['validate_by_name'] = validate_by_name\n         title = config.get('title') or title\n         if title:\n             core_config_values['title'] = title\n@@ -242,6 +242,31 @@ class ConfigWrapper:\n         return f'ConfigWrapper({c})'\n \n \n+def _resolve_validate_by(config: ConfigDict) -> tuple[bool, bool]:\n+    \"\"\"Compute the effective `(validate_by_alias, validate_by_name)` values for a config.\n+\n+    This takes into account the (deprecated) `populate_by_name` setting and the dynamic\n+    default of `validate_by_name` when `validate_by_alias` is `False`. The config is not mutated.\n+    \"\"\"\n+    validate_by_alias = config.get('validate_by_alias')\n+    validate_by_name = config.get('validate_by_name')\n+\n+    if validate_by_name is None:\n+        if (populate_by_name := config.get('populate_by_name')) is not None:\n+            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated\n+            # in v3.0, and likely removed in v4.0.\n+            validate_by_alias = True\n+            validate_by_name = populate_by_name\n+        elif validate_by_alias is False:\n+            # `validate_by_name` dynamically defaults to `True` if `validate_by_alias` is set to `False`:\n+            validate_by_name = True\n+\n+    return (\n+        config_defaults['validate_by_alias'] if validate_by_alias is None else validate_by_alias,\n+        config_defaults['validate_by_name'] if validate_by_name is None else validate_by_name,\n+    )\n+\n+\n class ConfigWrapperStack:\n     \"\"\"A stack of `ConfigWrapper` instances.\"\"\"",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_019GeYatYm6PQ48gEDbvhDcw",
+         "type": "tool_result",
+         "content": "All checks passed!\nWould reformat: pydantic/_internal/_config.py\n1 file would be reformatted, 1 file already formatted\ndiff --git a/pydantic/_internal/_config.py b/pydantic/_internal/_config.py\nindex 5fcfe38a..236556f1 100644\n--- a/pydantic/_internal/_config.py\n+++ b/pydantic/_internal/_config.py\n@@ -177,6 +177,10 @@ class ConfigWrapper:\n     if not TYPE_CHECKING:  # pragma: no branch\n \n         def __getattr__(self, name: str) -> Any:\n+            if name == 'validate_by_alias':\n+                return _resolve_validate_by(self.config_dict)[0]\n+            if name == 'validate_by_name':\n+                return _resolve_validate_by(self.config_dict)[1]\n             try:\n                 return self.config_dict[name]\n             except KeyError:\n@@ -209,19 +213,8 @@ class ConfigWrapper:\n                 stacklevel=2,\n             )\n \n-        if (populate_by_name := config.get('populate_by_name')) is not None:\n-            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.\n-            # Thus, the above warning and this patch can be removed then as well.\n-            if config.get('validate_by_name') is None:\n-                config['validate_by_alias'] = True\n-                config['validate_by_name'] = populate_by_name\n-\n-        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False\n-        # and validate_by_name is not explicitly set.\n-        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:\n-            config['validate_by_name'] = True\n-\n-        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):\n+        validate_by_alias, validate_by_name = _resolve_validate_by(config)\n+        if (not validate_by_alias) and (not validate_by_name):\n             raise PydanticUserError(\n                 'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',\n                 code='validate-by-alias-and-name-false',\n@@ -231,6 +224,13 @@ class ConfigWrapper:\n         for k, v in config.items():\n             if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:\n                 core_config_values[core_config_key] = v\n+        # Derived values are only applied to the core config, never written back to the\n+        # user-provided config dict (which would leak into `model_config` and be inherited):\n+        if config.get('validate_by_alias') is not None or config.get('validate_by_name') is not None or (\n+            config.get('populate_by_name') is not None\n+        ):\n+            core_config_values['validate_by_alias'] = validate_by_alias\n+            core_config_values['validate_by_name'] = validate_by_name\n         title = config.get('title') or title\n         if title:\n             core_config_values['title'] = title\n@@ -242,6 +242,31 @@ class ConfigWrapper:\n         return f'ConfigWrapper({c})'\n \n \n+def _resolve_validate_by(config: ConfigDict) -> tuple[bool, bool]:\n+    \"\"\"Compute the effective `(validate_by_alias, validate_by_name)` values for a config.\n+\n+    This takes into account the (deprecated) `populate_by_name` setting and the dynamic\n+    default of `validate_by_name` when `validate_by_alias` is `False`. The config is not mutated.\n+    \"\"\"\n+    validate_by_alias = config.get('validate_by_alias')\n+    validate_by_name = config.get('validate_by_name')\n+\n+    if validate_by_name is None:\n+        if (populate_by_name := config.get('populate_by_name')) is not None:\n+            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated\n+            # in v3.0, and likely removed in v4.0.\n+            validate_by_alias = True\n+            validate_by_name = populate_by_name\n+        elif validate_by_alias is False:\n+            # `validate_by_name` dynamically defaults to `True` if `validate_by_alias` is set to `False`:\n+            validate_by_name = True\n+\n+    return (\n+        config_defaults['validate_by_alias'] if validate_by_alias is None else validate_by_alias,\n+        config_defaults['validate_by_name'] if validate_by_name is None else validate_by_name,\n+    )\n+\n+\n class ConfigWrapperStack:\n     \"\"\"A stack of `ConfigWrapper` instances.\"\"\"",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 28913,
+    "completion_tokens": 152,
+    "cached_tokens": 28627,
+    "cost_usd": 0.0101934,
+    "extra": {
+     "cache_creation_input_tokens": 284,
+     "cache_read_input_tokens": 28627,
+     "output_tokens_details": {
+      "thinking_tokens": 29
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 284,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 12,
+   "timestamp": "2026-12-11T07:19:05.833Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01NAG2sKKAysuzJJ271anYWm",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "ruff format pydantic/_internal/_config.py && python -m pytest tests/test_config.py -q -p no:cacheprovider 2>&1 | tail -3"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "ruff format pydantic/_internal/_config.py && python -m pytest tests/test_config.py -q -p no:cacheprovider 2>&1 | tail -3"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01NAG2sKKAysuzJJ271anYWm",
+      "content": "1 file reformatted\n..............                                                           [100%]\nResults (0.14s):\n        86 passed\n\n[stdout]\n1 file reformatted\n..............                                                           [100%]\nResults (0.14s):\n        86 passed\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/pydantic/_internal/_config.py\", \"hunks\": [{\"oldStart\": 226, \"oldLines\": 8, \"newStart\": 226, \"newLines\": 10, \"lines\": [\"                 core_config_values[core_config_key] = v\", \"         # Derived values are only applied to the core config, never written back to the\", \"         # user-provided config dict (which would leak into `model_config` and be inherited):\", \"-        if config.get('validate_by_alias') is not None or config.get('validate_by_name') is not None or (\", \"-            config.get('populate_by_name') is not None\", \"+        if (\", \"+            config.get('validate_by_alias') is not None\", \"+            or config.get('validate_by_name') is not None\", \"+            or (config.get('populate_by_name') is not None)\", \"         ):\", \"             core_config_values['validate_by_alias'] = validate_by_alias\", \"             core_config_values['validate_by_name'] = validate_by_name\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/pydantic/_internal/_config.py\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "1 file reformatted\n..............                                                           [100%]\nResults (0.14s):\n        86 passed",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/pydantic/_internal/_config.py",
+            "hunks": [
+             {
+              "oldStart": 226,
+              "oldLines": 8,
+              "newStart": 226,
+              "newLines": 10,
+              "lines": [
+               "                 core_config_values[core_config_key] = v",
+               "         # Derived values are only applied to the core config, never written back to the",
+               "         # user-provided config dict (which would leak into `model_config` and be inherited):",
+               "-        if config.get('validate_by_alias') is not None or config.get('validate_by_name') is not None or (",
+               "-            config.get('populate_by_name') is not None",
+               "+        if (",
+               "+            config.get('validate_by_alias') is not None",
+               "+            or config.get('validate_by_name') is not None",
+               "+            or (config.get('populate_by_name') is not None)",
+               "         ):",
+               "             core_config_values['validate_by_alias'] = validate_by_alias",
+               "             core_config_values['validate_by_name'] = validate_by_name"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/pydantic/_internal/_config.py"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01NAG2sKKAysuzJJ271anYWm",
+         "type": "tool_result",
+         "content": "1 file reformatted\n..............                                                           [100%]\nResults (0.14s):\n        86 passed",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 30664,
+    "completion_tokens": 101,
+    "cached_tokens": 28911,
+    "cost_usd": 0.016565200000000002,
+    "extra": {
+     "cache_creation_input_tokens": 1751,
+     "cache_read_input_tokens": 28911,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1751,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 13,
+   "timestamp": "2026-12-11T07:19:15.194Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "The derived alias settings are no longer written into `model_config` or into any config dict a user passes in. With the fix, `Child(x=1)` raises \"Field required\" for `X`, the same as `Standalone`. The full test suite passes (12829 passed, 491 skipped, 35 xfailed), and ruff check and format are clean.\n\n**The bug:** `ConfigWrapper.core_config()` in `pydantic/_internal/_config.py` was working out the effective `validate_by_alias` / `validate_by_name` (from `populate_by_name`, and the rule that `validate_by_alias=False` turns `validate_by_name` on) by writing them into the config dict itself. For models, that dict becomes `model_config`. So a parent's `populate_by_name=True` left `validate_by_name=True` stored there. A subclass inherited it, and it beat the subclass's explicit `populate_by_name=False`, because a stored `validate_by_name` meant `populate_by_name` was never consulted. For `TypeAdapter(config=...)` and `validate_call(config=...)`, the same write changed the caller's own dict.\n\n**The fix:**\n- A new function, `_resolve_validate_by(config)`, works out the effective pair without changing the config.\n- `core_config()` puts the results only into the config it hands to pydantic-core, and only when one of the three keys is set, which is when the old code would have set them too.\n- `ConfigWrapper.__getattr__` uses the same function for `validate_by_alias` / `validate_by_name`. This matters because signature generation and the JSON-schema code read those attributes and had been relying on the stored values. For example, a model with `populate_by_name=True` still gets the signature `(*, X: int)`, the same as before the change.\n\n**Tests** (`tests/test_config.py`):\n- As you flagged, I changed `test_dynamic_default`. It now checks that the derived `validate_by_name=True` is applied (`Model(x=1)` works) and that `model_config == {'validate_by_alias': False}`.\n- I added `test_derived_alias_config_not_inherited`, which is your Parent/Child/Standalone example.\n- I added `test_derived_alias_config_does_not_mutate_user_config`, which covers `TypeAdapter` and `validate_call`.\n\nOne visible change: code that read the derived keys straight from `Model.model_config` (as the old test did) won't find them any more.",
+   "metrics": {
+    "prompt_tokens": 30803,
+    "completion_tokens": 844,
+    "cached_tokens": 30662,
+    "cost_usd": 0.023715400000000005,
+    "extra": {
+     "cache_creation_input_tokens": 139,
+     "cache_read_input_tokens": 30662,
+     "output_tokens_details": {
+      "thinking_tokens": 51
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 139,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "end_turn",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  }
+ ],
+ "final_metrics": {
+  "total_prompt_tokens": 312086,
+  "total_completion_tokens": 5056,
+  "total_cached_tokens": 300676,
+  "total_cost_usd": 0.2524392,
+  "total_steps": 13,
+  "extra": {
+   "service_tiers": [
+    "standard"
+   ],
+   "total_cache_creation_input_tokens": 11386,
+   "total_cache_read_input_tokens": 300676
+  }
+ }
+}

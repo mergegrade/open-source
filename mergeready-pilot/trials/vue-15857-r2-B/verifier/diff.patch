@@ -1,0 +1,52 @@
+diff --git a/packages/server-renderer/__tests__/render.spec.ts b/packages/server-renderer/__tests__/render.spec.ts
+index 256d027ff..eb6bb0b7e 100644
+--- a/packages/server-renderer/__tests__/render.spec.ts
++++ b/packages/server-renderer/__tests__/render.spec.ts
+@@ -1238,6 +1238,21 @@ function testRender(type: string, render: typeof renderToString) {
+       expect((capturedError as unknown as Error).message).toBe('An error')
+     })
+ 
++    test('unhandled error in async setup rejects the render', async () => {
++      const app = createApp({
++        name: 'App',
++        async setup() {
++          throw new Error('async setup error')
++        },
++        render: () => h('div', 'should not render'),
++      })
++
++      await expect(render(app)).rejects.toThrow('async setup error')
++      expect(
++        '[Vue warn]: Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
+     test('async setup throwing error', async () => {
+       const capturedError: string[] = []
+ 
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index cb45c8816..95ba554c1 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -112,13 +112,17 @@ export function renderComponentVNode(
+         // instance.sp may be null until an async setup resolves, so evaluate it here
+         if (hasAsyncSetup) prefetches = instance.sp
+         if (prefetches) {
+-          return Promise.all(
+-            prefetches.map(prefetch => prefetch.call(instance.proxy)),
++          return (
++            Promise.all(
++              prefetches.map(prefetch => prefetch.call(instance.proxy)),
++            )
++              // Error display is already done by the wrapped lifecycle hook
++              // function. Only prefetch errors are swallowed here: errors from
++              // async setup that were not handled must reject the render.
++              .catch(NOOP)
+           )
+         }
+       })
+-      // Note: error display is already done by the wrapped lifecycle hook function.
+-      .catch(NOOP)
+     return p.then(() => renderComponentSubTree(instance, slotScopeId))
+   } else {
+     try {

@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:34:41+00:00",
+  "rubric_sha256": "195b7bd67f62e82d39b775042dcc3a2682e70857ae002e891b5b97f516a99756",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 2
+  },
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 12972,
+    "cache_read_input_tokens": 54726,
+    "output_tokens": 4209
+  },
+  "cost_usd": 0.198941,
+  "calls": 1,
+  "tool_turns": 7,
+  "score": 0.5,
+  "feedback": "I'd score this patch 0.5 overall, the lowest of the three criteria. Tests and scope score 1.0, and codebase fit scores 0.5.\n\n- **Tests and CI (1.0):** The patch adds tokenizer tests and postgres `validate_identity` tests, and it is compatible with Python 3.9.\n- **Scope (1.0):** It applies one principle, rejoining keywords that a comment split, and adds nothing public.\n- **Codebase fit (0.5):** The fix is in the right component, the tokenizer. But it adds a check to `_add`, which runs for every token, and works by popping and rewriting the previous token after the fact. A check limited to the comment path would cost ordinary tokens nothing, and sqlglot treats tokenizer speed as performance-critical.\n\n**tests-and-ci** (1): The diff adds regression coverage through public interfaces. `tests/test_tokens.py` checks token types, comments, spans and the quoted-identifier exclusion. `tests/dialects/test_postgres.py` uses `validate_identity` for GROUP, ORDER (with a dash comment) and PARTITION. No existing test is weakened or skipped. The new `TokenType | None` annotation is safe on Python 3.9 because `tokenizer_core.py` starts with `from __future__ import annotations` (start line 1), and the diff uses nothing that needs Python 3.10+ at runtime. One optional point: the PARTITION BY identity case expects the comment to be dropped (`... OVER (PARTITION BY a) FROM t`), so the test locks in a lost comment. `test_transpile.test_comments` would also have been a natural home for these cases. Neither is a blocker.\n\n**scope** (1): The change is limited to rejoining a two-word keyword that a comment split, plus tests. It applies to every two-word entry in KEYWORDS (e.g. PRIMARY KEY, DOUBLE PRECISION), not only GROUP/ORDER/PARTITION BY. That follows directly from the request's principle that a comment acts as whitespace, so it is not unrequested behavior. It adds no public items, options or dependencies. The helpers are private (underscore-prefixed). Their docstrings go slightly against AGENTS.md's 'no docstrings unless complex/public', but that is cosmetic.\n\n**codebase-fit** (0.5): The tokenizer is the right owner, since multi-word keywords like `GROUP BY` come from KEYWORDS and the keyword trie in `_scan_keywords` (start lines 827-886). How it is built is what a reviewer would question. The fix goes into `_add` (start line 789), which runs for every token. Every token now pays for `self.tokens and (self._comments or self.tokens[-1].comments)`, and any token after a commented token does two source-slice comparisons, `.upper()` calls, an f-string and a dict lookup. AGENTS.md calls the tokenizer core performance-critical and mypyc-compiled, yet the request only needs this work next to a comment. The merge also works after the fact: `_join_split_keyword` pops the previous token and rewrites `self._start`/`self._comments` from inside `_add`, and `_split_keyword_type` detects unquoted words by comparing text to source spans. A more contained option would put the check on the comment path, in `_scan_comment` (start lines 888-958) or `_scan_keywords` where the trie join happens, so ordinary tokens pay nothing. It also only covers two-word keywords: three-word entries such as Oracle's `ORDER SIBLINGS BY` are not handled. This is a minor rework request, not a wrong location.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The diff adds regression coverage through public interfaces. `tests/test_tokens.py` checks token types, comments, spans and the quoted-identifier exclusion. `tests/dialects/test_postgres.py` uses `validate_identity` for GROUP, ORDER (with a dash comment) and PARTITION. No existing test is weakened or skipped. The new `TokenType | None` annotation is safe on Python 3.9 because `tokenizer_core.py` starts with `from __future__ import annotations` (start line 1), and the diff uses nothing that needs Python 3.10+ at runtime. One optional point: the PARTITION BY identity case expects the comment to be dropped (`... OVER (PARTITION BY a) FROM t`), so the test locks in a lost comment. `test_transpile.test_comments` would also have been a natural home for these cases. Neither is a blocker."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change is limited to rejoining a two-word keyword that a comment split, plus tests. It applies to every two-word entry in KEYWORDS (e.g. PRIMARY KEY, DOUBLE PRECISION), not only GROUP/ORDER/PARTITION BY. That follows directly from the request's principle that a comment acts as whitespace, so it is not unrequested behavior. It adds no public items, options or dependencies. The helpers are private (underscore-prefixed). Their docstrings go slightly against AGENTS.md's 'no docstrings unless complex/public', but that is cosmetic."
+    },
+    "codebase-fit": {
+      "score": 0.5,
+      "feedback": "The tokenizer is the right owner, since multi-word keywords like `GROUP BY` come from KEYWORDS and the keyword trie in `_scan_keywords` (start lines 827-886). How it is built is what a reviewer would question. The fix goes into `_add` (start line 789), which runs for every token. Every token now pays for `self.tokens and (self._comments or self.tokens[-1].comments)`, and any token after a commented token does two source-slice comparisons, `.upper()` calls, an f-string and a dict lookup. AGENTS.md calls the tokenizer core performance-critical and mypyc-compiled, yet the request only needs this work next to a comment. The merge also works after the fact: `_join_split_keyword` pops the previous token and rewrites `self._start`/`self._comments` from inside `_add`, and `_split_keyword_type` detects unquoted words by comparing text to source spans. A more contained option would put the check on the comment path, in `_scan_comment` (start lines 888-958) or `_scan_keywords` where the trie join happens, so ordinary tokens pay nothing. It also only covers two-word keywords: three-word entries such as Oracle's `ORDER SIBLINGS BY` are not handled. This is a minor rework request, not a wrong location."
+    }
+  }
+}

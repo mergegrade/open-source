@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:33:30+00:00",
+  "rubric_sha256": "8c78aea7d2b137984da7e2139dfead21919a53be8a45147091c2a475895bf542",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 0,
+    "tool_results": 0,
+    "commands_stripped": 0,
+    "check_outputs": 0,
+    "skill_texts": 0,
+    "steps": 0,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 16278,
+    "cache_read_input_tokens": 89038,
+    "output_tokens": 3695
+  },
+  "cost_usd": 0.22198,
+  "calls": 1,
+  "tool_turns": 9,
+  "score": 1,
+  "feedback": "I'd expect Black's reviewers to approve this change as it is, so it scores 1.0 on all three criteria.\n\n- **Tests and CI (1.0):** both reported problems are covered, through new `--line-ranges` case files and new unit tests for `adjusted_lines`. The #4033 edge-case file now expects the requested behavior. One existing `test_removals` assertion changed, but that follows directly from the fix and the test was not weakened. `CHANGES.md` has a fitting entry under \"Stable style\".\n- **Scope (1.0):** the change touches only how `ranges.py` maps lines for `--line-ranges`. Nothing public changes, and formatting without `--line-ranges` is unaffected.\n- **Codebase fit (1.0):** the fix is in `ranges.py`, which owns this behavior, and it builds on the `difflib` matching the module already uses.\n\n**tests-and-ci** (1): There is good regression coverage for both parts of the bug, in the form Black's contributing guide prefers:\n- **Leading-block case:** a new case file, `line_ranges_leading_changed_block.py`, uses `--line-ranges=4-6` and checks that the body lines are left unformatted. The new `test_leading_changed_block` unit tests cover the same case through `adjusted_lines`.\n- **Duplicate-line case:** the new case file `line_ranges_duplicate_lines.py` has several range flags. The new `test_duplicate_lines` parametrized tests cover it at the unit level.\n- **Existing edge case:** `line_ranges_diff_edge_case.py` (#4033) now expects the requested behavior. The rubric says this update is expected. Its flag moved from 10-11 to 9-10 because the agent removed one comment line, so the same two print lines are still the ones selected.\n\nOne existing assertion changed. In `test_removals`, `[(1, 1)] -> [(1, 1)]` became `[]`. This follows from fixing the leading block's `is_changed_block` flag. A removed line 1 now maps to nothing, the same as the existing `(6, 6) -> []` case. The new comment explains this, so the test was corrected, not weakened.\n\nOther checks:\n- `CHANGES.md` has a user-facing entry under \"Stable style\", next to the other bug fixes. It cites the issue number instead of a PR number, which the rubric says is not a finding.\n- No schema, preview, or docs-test impact.\n- `tests/data/` is excluded from the pre-commit hooks.\n\nThe edited edge-case file now ends with an extra blank line after the output section. This is cosmetic and not worth a request.\n\n**scope** (1): The changes are confined to how `ranges.py` maps the original source onto the formatted source for `--line-ranges`, plus the tests and changelog. `_calculate_lines_mappings` and the new helpers are reached only from `adjusted_lines`, which runs only when line ranges are given. So formatting without `--line-ranges` is unaffected, and no CLI option, configuration setting or public item changes.\n\nThe new `lines` parameter on the private `_calculate_lines_mappings` has a default of `()`. That default isn't needed, since there is only one caller, but it is harmless on internal code.\n\nThe agent left the #4052 note in `the_basics.md` as it was, which the rubric allows.\n\n**codebase-fit** (1): The fix is where the behavior lives: `src/black/ranges.py`. There, `_calculate_lines_mappings` diffs the original and formatted sources and `adjusted_lines` turns that diff into adjusted ranges.\n- **Leading-block fix:** setting `is_changed_block=True` for the leading unmatched block matches the start docstring. That docstring says ranges between matching blocks are changed blocks, so the start's `False` for the leading gap was the inconsistency.\n- **Duplicate-line fix:** the alignment builds on the existing `difflib.SequenceMatcher` / `get_matching_blocks` contract. It returns the same `Match` format, including the final dummy block, so the existing mapping loop is unchanged.\n\nThe change adds no special-casing outside the module and no per-consumer flags. The two-pass matching (unselected lines first, then the gaps) is somewhat elaborate, but it is documented and self-contained.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "There is good regression coverage for both parts of the bug, in the form Black's contributing guide prefers:\n- **Leading-block case:** a new case file, `line_ranges_leading_changed_block.py`, uses `--line-ranges=4-6` and checks that the body lines are left unformatted. The new `test_leading_changed_block` unit tests cover the same case through `adjusted_lines`.\n- **Duplicate-line case:** the new case file `line_ranges_duplicate_lines.py` has several range flags. The new `test_duplicate_lines` parametrized tests cover it at the unit level.\n- **Existing edge case:** `line_ranges_diff_edge_case.py` (#4033) now expects the requested behavior. The rubric says this update is expected. Its flag moved from 10-11 to 9-10 because the agent removed one comment line, so the same two print lines are still the ones selected.\n\nOne existing assertion changed. In `test_removals`, `[(1, 1)] -> [(1, 1)]` became `[]`. This follows from fixing the leading block's `is_changed_block` flag. A removed line 1 now maps to nothing, the same as the existing `(6, 6) -> []` case. The new comment explains this, so the test was corrected, not weakened.\n\nOther checks:\n- `CHANGES.md` has a user-facing entry under \"Stable style\", next to the other bug fixes. It cites the issue number instead of a PR number, which the rubric says is not a finding.\n- No schema, preview, or docs-test impact.\n- `tests/data/` is excluded from the pre-commit hooks.\n\nThe edited edge-case file now ends with an extra blank line after the output section. This is cosmetic and not worth a request."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The changes are confined to how `ranges.py` maps the original source onto the formatted source for `--line-ranges`, plus the tests and changelog. `_calculate_lines_mappings` and the new helpers are reached only from `adjusted_lines`, which runs only when line ranges are given. So formatting without `--line-ranges` is unaffected, and no CLI option, configuration setting or public item changes.\n\nThe new `lines` parameter on the private `_calculate_lines_mappings` has a default of `()`. That default isn't needed, since there is only one caller, but it is harmless on internal code.\n\nThe agent left the #4052 note in `the_basics.md` as it was, which the rubric allows."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is where the behavior lives: `src/black/ranges.py`. There, `_calculate_lines_mappings` diffs the original and formatted sources and `adjusted_lines` turns that diff into adjusted ranges.\n- **Leading-block fix:** setting `is_changed_block=True` for the leading unmatched block matches the start docstring. That docstring says ranges between matching blocks are changed blocks, so the start's `False` for the leading gap was the inconsistency.\n- **Duplicate-line fix:** the alignment builds on the existing `difflib.SequenceMatcher` / `get_matching_blocks` contract. It returns the same `Match` format, including the final dummy block, so the existing mapping loop is unchanged.\n\nThe change adds no special-casing outside the module and no per-consumer flags. The two-pass matching (unselected lines first, then the gaps) is somewhat elaborate, but it is documented and self-contained."
+    }
+  }
+}

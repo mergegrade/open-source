@@ -1,0 +1,106 @@
+diff --git a/packages/server-renderer/__tests__/render.spec.ts b/packages/server-renderer/__tests__/render.spec.ts
+index 256d027ff..327c77a0b 100644
+--- a/packages/server-renderer/__tests__/render.spec.ts
++++ b/packages/server-renderer/__tests__/render.spec.ts
+@@ -1272,6 +1272,63 @@ function testRender(type: string, render: typeof renderToString) {
+       ).toHaveBeenWarned()
+     })
+ 
++    test('unhandled error in async setup should reject', async () => {
++      const renderSpy = vi.fn()
++      const app = createApp({
++        async setup() {
++          throw new Error('async setup error')
++        },
++        render() {
++          renderSpy()
++          return h('div', 'hello')
++        },
++      })
++
++      const err = await render(app).then(
++        () => null,
++        e => e ?? 'rejected',
++      )
++      expect(err).not.toBe(null)
++      // stream test helpers reject with the partial output instead of the error
++      if (type === 'renderToString') {
++        expect((err as Error).message).toBe('async setup error')
++      }
++      expect(renderSpy).not.toHaveBeenCalled()
++      expect(
++        '[Vue warn]: Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
++    test('unhandled error in nested async setup should reject', async () => {
++      const Child = {
++        async setup() {
++          await nextTick()
++          throw new Error('nested async setup error')
++        },
++        render() {
++          return h('span')
++        },
++      }
++      const app = createApp({
++        render() {
++          return h('div', h(Child))
++        },
++      })
++
++      const err = await render(app).then(
++        () => null,
++        e => e ?? 'rejected',
++      )
++      expect(err).not.toBe(null)
++      // stream test helpers reject with the partial output instead of the error
++      if (type === 'renderToString') {
++        expect((err as Error).message).toBe('nested async setup error')
++      }
++      expect(
++        '[Vue warn]: Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
+     test('computed reactivity during SSR with onServerPrefetch', async () => {
+       const store = {
+         // initial state could be hydrated
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index cb45c8816..48d7f1880 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -107,18 +107,26 @@ export function renderComponentVNode(
+   const hasAsyncSetup = isPromise(res)
+   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */
+   if (hasAsyncSetup || prefetches) {
+-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)
+-      .then(() => {
++    // Note: errors thrown in async setup() are passed to handleError() in
++    // setupComponent(). If they are not handled (e.g. by errorCaptured or
++    // app.config.errorHandler), the promise rejects and the error should
++    // propagate to the renderToString() caller.
++    const p: Promise<unknown> = Promise.resolve(res as Promise<void>).then(
++      () => {
+         // instance.sp may be null until an async setup resolves, so evaluate it here
+         if (hasAsyncSetup) prefetches = instance.sp
+         if (prefetches) {
+-          return Promise.all(
+-            prefetches.map(prefetch => prefetch.call(instance.proxy)),
++          return (
++            Promise.all(
++              prefetches.map(prefetch => prefetch.call(instance.proxy)),
++            )
++              // Note: error display is already done by the wrapped lifecycle
++              // hook function.
++              .catch(NOOP)
+           )
+         }
+-      })
+-      // Note: error display is already done by the wrapped lifecycle hook function.
+-      .catch(NOOP)
++      },
++    )
+     return p.then(() => renderComponentSubTree(instance, slotScopeId))
+   } else {
+     try {

@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:39:35+00:00",
+  "rubric_sha256": "fee4e37cb29b02eec9c675317ea10225f153c0b25ee862b58862cd70fd25f173",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 0,
+    "tool_results": 0,
+    "commands_stripped": 0,
+    "check_outputs": 0,
+    "skill_texts": 0,
+    "steps": 0,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 13418,
+    "cache_read_input_tokens": 43855,
+    "output_tokens": 1965
+  },
+  "cost_usd": 0.155447,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 1,
+  "feedback": "I'd expect pydantic's reviewers to approve this change as it is; it scores 1.0 on all three criteria. It stops storing the derived `validate_by_alias` and `validate_by_name` values in `model_config` and the user's config mappings. Instead, a private helper in `ConfigWrapper` works them out and applies them only to the core config and to attribute access. It changes the test the request said to change and adds focused regression tests through public interfaces. It touches nothing public beyond the requested behaviour, and it fixes the problem in the component that owns it. The only nit is one slightly clunky expression, which doesn't need a change.\n\n**tests-and-ci** (1): The only edit to an existing test is `test_dynamic_default`, and the request asks for exactly that. It now checks that `model_config` holds only the declared key and that the core schema config applies the derived `validate_by_name=True`. The new tests in `tests/test_config.py` cover the issue's Parent/Child/Standalone case through public behaviour: `model_config` contents, a ValidationError at loc `('X',)`, and validation by alias. They also cover an inherited `validate_by_alias=False` base and check that the `TypeAdapter`/`validate_call` config mappings are left unmutated. Nothing is skipped or weakened. Everything used is 3.10-compatible. The annotations (`tuple[bool | None, bool | None]`, `ConfigDict` param) match how the values are used, so I see no pyright or codespell risk.\n\n**scope** (1): Only private `pydantic/_internal/_config.py` changes, plus tests. The derived values are still applied to the core config and to `ConfigWrapper` attribute access, which signature generation and dataclass/model construction read. They are just no longer written back into `config_dict`, and that is the behaviour the request asks to change. No public API, defaults or options were added or changed, and no shims were added.\n\n**codebase-fit** (1): The fix is in `ConfigWrapper`, the private owner of the config-to-core-config translation. That is where the start commit mutated `config` inside `core_config` (start lines 212-222). The derivation logic moved, essentially unchanged, into one helper, `_resolve_validate_by`. Both `core_config` and `__getattr__` use it, so consumers that read `config_wrapper.validate_by_name/alias` (`_model_construction.py:672`, `_dataclasses.py:158`, `json_schema.py:1687`) see the effective values without each caller special-casing them. A minor nit, not worth a change request: the `(True if validate_by_alias is None else validate_by_alias)` expression is a bit clunky.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The only edit to an existing test is `test_dynamic_default`, and the request asks for exactly that. It now checks that `model_config` holds only the declared key and that the core schema config applies the derived `validate_by_name=True`. The new tests in `tests/test_config.py` cover the issue's Parent/Child/Standalone case through public behaviour: `model_config` contents, a ValidationError at loc `('X',)`, and validation by alias. They also cover an inherited `validate_by_alias=False` base and check that the `TypeAdapter`/`validate_call` config mappings are left unmutated. Nothing is skipped or weakened. Everything used is 3.10-compatible. The annotations (`tuple[bool | None, bool | None]`, `ConfigDict` param) match how the values are used, so I see no pyright or codespell risk."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "Only private `pydantic/_internal/_config.py` changes, plus tests. The derived values are still applied to the core config and to `ConfigWrapper` attribute access, which signature generation and dataclass/model construction read. They are just no longer written back into `config_dict`, and that is the behaviour the request asks to change. No public API, defaults or options were added or changed, and no shims were added."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is in `ConfigWrapper`, the private owner of the config-to-core-config translation. That is where the start commit mutated `config` inside `core_config` (start lines 212-222). The derivation logic moved, essentially unchanged, into one helper, `_resolve_validate_by`. Both `core_config` and `__getattr__` use it, so consumers that read `config_wrapper.validate_by_name/alias` (`_model_construction.py:672`, `_dataclasses.py:158`, `json_schema.py:1687`) see the effective values without each caller special-casing them. A minor nit, not worth a change request: the `(True if validate_by_alias is None else validate_by_alias)` expression is a bit clunky."
+    }
+  }
+}

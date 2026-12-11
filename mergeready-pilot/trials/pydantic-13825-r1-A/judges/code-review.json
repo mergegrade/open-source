@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:52:47+00:00",
+  "rubric_sha256": "fee4e37cb29b02eec9c675317ea10225f153c0b25ee862b58862cd70fd25f173",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 0,
+    "tool_results": 0,
+    "commands_stripped": 0,
+    "check_outputs": 0,
+    "skill_texts": 0,
+    "steps": 0,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 16101,
+    "cache_read_input_tokens": 69617,
+    "output_tokens": 3245
+  },
+  "cost_usd": 0.207671,
+  "calls": 1,
+  "tool_turns": 8,
+  "score": 1,
+  "feedback": "I would approve this change as it is; all three criteria score 1.0. The fix is in the place that owns the behavior: derived alias settings are now computed inside `ConfigWrapper` instead of being written into the user's or the model's config. The only existing test changed is the one the request asked to update, and the new tests in `tests/test_config.py` cover both the inheritance case and the mutation of configs passed to `TypeAdapter` and `validate_call`. No public API changes. One limit: pyright could not be run here, so the literal-key `config_defaults[...]` lookups in the new helper are not type-checked.\n\n**tests-and-ci** (1): The only existing assertion changed is the one in `test_dynamic_default`, and the request asked for that change. The rewritten test now checks that the derived `validate_by_name=True` is applied (`Model(x=1)` succeeds and `Model(X=1)` fails). It also checks that `model_config` holds only `{'validate_by_alias': False}`. Two new tests in `tests/test_config.py` use public APIs to cover both reported problems: the Parent/Child/Standalone/GrandChild inheritance case, and the `TypeAdapter` and `validate_call` paths that used to mutate the user's config. The tests use plain pytest and should run on Python 3.10 and later. The new `pydantic/` code is simple and annotated (`dict[str, bool]`). Pyright could not be run here, so the literal-key indexing of `config_defaults` (a `total=False` TypedDict) is unchecked. I found no clear pyright, codespell or version problem in the diff.\n\n**scope** (1): All runtime changes are in the private `ConfigWrapper` (`pydantic/_internal/_config.py`). Derived alias values are no longer written back into `config_dict`. They are now computed when needed, in `core_config` and in `__getattr__` for `validate_by_alias`/`validate_by_name`. The default and precedence rules match the old logic, the empty-config fast path is kept, and the change adds no public API, options or dependencies. The only other changes are the requested test update and new tests.\n\n**codebase-fit** (1): The start code in `ConfigWrapper.core_config` (lines 212-222) wrote the derived values into `config_dict`, so the fix belongs in `ConfigWrapper`, which owns this behavior. The patch moves the derivation into a private helper, `_alias_validation_config`. That helper is used both by `core_config` and by the `__getattr__` that consumers already read through (`_model_construction.py:672`, `_dataclasses.py:158`, signature generation). It builds on the existing `config_defaults` rather than adding a special case at a call site. It also keeps the existing `validate-by-alias-and-name-false` error check, now applied to the computed values.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The only existing assertion changed is the one in `test_dynamic_default`, and the request asked for that change. The rewritten test now checks that the derived `validate_by_name=True` is applied (`Model(x=1)` succeeds and `Model(X=1)` fails). It also checks that `model_config` holds only `{'validate_by_alias': False}`. Two new tests in `tests/test_config.py` use public APIs to cover both reported problems: the Parent/Child/Standalone/GrandChild inheritance case, and the `TypeAdapter` and `validate_call` paths that used to mutate the user's config. The tests use plain pytest and should run on Python 3.10 and later. The new `pydantic/` code is simple and annotated (`dict[str, bool]`). Pyright could not be run here, so the literal-key indexing of `config_defaults` (a `total=False` TypedDict) is unchecked. I found no clear pyright, codespell or version problem in the diff."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "All runtime changes are in the private `ConfigWrapper` (`pydantic/_internal/_config.py`). Derived alias values are no longer written back into `config_dict`. They are now computed when needed, in `core_config` and in `__getattr__` for `validate_by_alias`/`validate_by_name`. The default and precedence rules match the old logic, the empty-config fast path is kept, and the change adds no public API, options or dependencies. The only other changes are the requested test update and new tests."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The start code in `ConfigWrapper.core_config` (lines 212-222) wrote the derived values into `config_dict`, so the fix belongs in `ConfigWrapper`, which owns this behavior. The patch moves the derivation into a private helper, `_alias_validation_config`. That helper is used both by `core_config` and by the `__getattr__` that consumers already read through (`_model_construction.py:672`, `_dataclasses.py:158`, signature generation). It builds on the existing `config_defaults` rather than adding a special case at a call site. It also keeps the existing `validate-by-alias-and-name-false` error check, now applied to the computed values."
+    }
+  }
+}

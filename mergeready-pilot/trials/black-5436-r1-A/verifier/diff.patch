@@ -1,0 +1,265 @@
+diff --git a/CHANGES.md b/CHANGES.md
+index 5022aa7..f5943ca 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -36,6 +36,8 @@
+ - Don't cache a file as formatted after formatting or checking it with `--line-ranges`,
+   which made a later full `black --check` pass and `black` skip the unformatted lines
+   (#5476)
++- Fix `--line-ranges` formatting lines outside the given ranges when the first line
++  changes, or when lines outside the ranges are identical to lines inside them (#4033)
+ 
+ ### Packaging
+ 
+diff --git a/src/black/ranges.py b/src/black/ranges.py
+index fc86ed3..0036d05 100644
+--- a/src/black/ranges.py
++++ b/src/black/ranges.py
+@@ -120,7 +120,7 @@ def adjusted_lines(
+       original_source: the original source.
+       modified_source: the modified source.
+     """
+-    lines_mappings = _calculate_lines_mappings(original_source, modified_source)
++    lines_mappings = _calculate_lines_mappings(original_source, modified_source, lines)
+ 
+     new_lines = []
+     # Keep an index of the current search. Since the lines and lines_mappings are
+@@ -566,6 +566,7 @@ class _LinesMapping:
+ def _calculate_lines_mappings(
+     original_source: str,
+     modified_source: str,
++    lines: Collection[tuple[int, int]] = (),
+ ) -> Sequence[_LinesMapping]:
+     """Returns a sequence of _LinesMapping by diffing the sources.
+ 
+@@ -592,13 +593,15 @@ def _calculate_lines_mappings(
+     Args:
+       original_source: the original source.
+       modified_source: the modified source.
++      lines: the line ranges (in original_source) that were allowed to change.
++        Used to anchor the diff on lines outside of these ranges, see
++        `_get_matching_blocks`.
+     """
+-    matcher = difflib.SequenceMatcher(
+-        None,
++    matching_blocks = _get_matching_blocks(
+         original_source.splitlines(keepends=True),
+         modified_source.splitlines(keepends=True),
++        lines,
+     )
+-    matching_blocks = matcher.get_matching_blocks()
+     lines_mappings: list[_LinesMapping] = []
+     # matching_blocks is a sequence of "same block of code ranges", see
+     # https://docs.python.org/3/library/difflib.html#difflib.SequenceMatcher.get_matching_blocks
+@@ -615,7 +618,7 @@ def _calculate_lines_mappings(
+                         original_end=block.a,
+                         modified_start=1,
+                         modified_end=block.b,
+-                        is_changed_block=False,
++                        is_changed_block=True,
+                     )
+                 )
+         else:
+@@ -642,6 +645,67 @@ def _calculate_lines_mappings(
+     return lines_mappings
+ 
+ 
++def _get_matching_blocks(
++    original_lines: Sequence[str],
++    modified_lines: Sequence[str],
++    lines: Collection[tuple[int, int]],
++) -> list[difflib.Match]:
++    """Returns matching blocks (a, b, size) like `SequenceMatcher`, 0-based.
++
++    A plain diff is ambiguous when the source has repeated identical lines, e.g.
++    several identical unformatted lines where only some are in the line ranges.
++    `SequenceMatcher` may then match an unchanged line outside the ranges with a
++    different copy in the modified source, which maps the ranges onto the wrong
++    lines (see https://github.com/psf/black/issues/4033).
++
++    To avoid that, the diff is done in two stages:
++
++    1. Lines inside `lines` are replaced by unique sentinels, so only lines
++       outside the ranges (which are expected to be unchanged) act as anchors.
++    2. Each gap between those anchors is then diffed with the actual lines.
++
++    The last element is always the dummy `(len(a), len(b), 0)` block.
++    """
++    in_range: set[int] = set()
++    for start, end in lines:
++        in_range.update(range(start - 1, end))
++    original_keys: list[object] = [
++        object() if index in in_range else line
++        for index, line in enumerate(original_lines)
++    ]
++    coarse_blocks = difflib.SequenceMatcher(
++        None, original_keys, modified_lines
++    ).get_matching_blocks()
++
++    blocks: list[difflib.Match] = []
++
++    def add_block(a: int, b: int, size: int) -> None:
++        if not size:
++            return
++        if blocks:
++            last_a, last_b, last_size = blocks[-1]
++            if last_a + last_size == a and last_b + last_size == b:
++                blocks[-1] = difflib.Match(last_a, last_b, last_size + size)
++                return
++        blocks.append(difflib.Match(a, b, size))
++
++    a_pos = b_pos = 0
++    for coarse in coarse_blocks:
++        if coarse.a > a_pos and coarse.b > b_pos:
++            fine_blocks = difflib.SequenceMatcher(
++                None,
++                original_lines[a_pos : coarse.a],
++                modified_lines[b_pos : coarse.b],
++            ).get_matching_blocks()
++            for fine in fine_blocks:
++                add_block(a_pos + fine.a, b_pos + fine.b, fine.size)
++        add_block(coarse.a, coarse.b, coarse.size)
++        a_pos = coarse.a + coarse.size
++        b_pos = coarse.b + coarse.size
++    blocks.append(difflib.Match(len(original_lines), len(modified_lines), 0))
++    return blocks
++
++
+ def _find_lines_mapping_index(
+     original_line: int,
+     lines_mappings: Sequence[_LinesMapping],
+diff --git a/tests/data/cases/line_ranges_diff_edge_case.py b/tests/data/cases/line_ranges_diff_edge_case.py
+index f5cb2d0..35be2e5 100644
+--- a/tests/data/cases/line_ranges_diff_edge_case.py
++++ b/tests/data/cases/line_ranges_diff_edge_case.py
+@@ -3,8 +3,8 @@
+ # flag above as it's formatting specifically these lines.
+ 
+ # Reproducible example for https://github.com/psf/black/issues/4033.
+-# This can be fixed in the future if we use a better diffing algorithm, or make Black
+-# perform formatting in a single pass.
++# Identical unformatted lines outside the range must not be formatted, even though
++# they have the exact same content as the formatted lines.
+ 
+ print ( "format me" )
+ print ( "format me" )
+@@ -18,11 +18,11 @@
+ # flag above as it's formatting specifically these lines.
+ 
+ # Reproducible example for https://github.com/psf/black/issues/4033.
+-# This can be fixed in the future if we use a better diffing algorithm, or make Black
+-# perform formatting in a single pass.
++# Identical unformatted lines outside the range must not be formatted, even though
++# they have the exact same content as the formatted lines.
+ 
+ print ( "format me" )
+ print("format me")
+ print("format me")
+-print("format me")
+-print("format me")
++print ( "format me" )
++print ( "format me" )
+diff --git a/tests/test_black.py b/tests/test_black.py
+index 5b633ab..21a067b 100644
+--- a/tests/test_black.py
++++ b/tests/test_black.py
+@@ -2467,6 +2467,25 @@ def test_line_ranges_preserves_unselected_prefix_trailing_whitespace(self) -> No
+             black.format_str(source, mode=black.FileMode(), lines=[(1, 3)]) == expected
+         )
+ 
++    def test_line_ranges_diff_at_first_line(self) -> None:
++        # This stays inline because data case files always start with a flags
++        # comment, so their first line can't be part of the diff.
++        source = (
++            "def restrict_to_this_line(arg1,\n"
++            "  arg2,\n"
++            "  arg3):\n"
++            '    print  ( "This should not be formatted." )\n'
++            '    print  ( "This should not be formatted." )\n'
++        )
++        expected = (
++            "def restrict_to_this_line(arg1, arg2, arg3):\n"
++            '    print  ( "This should not be formatted." )\n'
++            '    print  ( "This should not be formatted." )\n'
++        )
++        assert (
++            black.format_str(source, mode=black.FileMode(), lines=[(1, 3)]) == expected
++        )
++
+     def test_line_ranges_with_multiple_sources(self) -> None:
+         with TemporaryDirectory() as workspace:
+             test1_file = Path(workspace) / "test1.py"
+diff --git a/tests/test_ranges.py b/tests/test_ranges.py
+index 189461d..3e9f7c4 100644
+--- a/tests/test_ranges.py
++++ b/tests/test_ranges.py
+@@ -91,8 +91,9 @@ def func(arg1, arg2, arg3):
+     "lines,adjusted",
+     [
+         (
++            # Line 1 is removed, so there's nothing left to format.
+             [(1, 1)],
+-            [(1, 1)],
++            [],
+         ),
+         (
+             [(1, 2)],
+@@ -211,6 +212,58 @@ def test_diffs(lines: list[tuple[int, int]], adjusted: list[tuple[int, int]]) ->
+     assert adjusted == adjusted_lines(lines, original_source, modified_source)
+ 
+ 
++@pytest.mark.parametrize(
++    "lines,adjusted",
++    [
++        ([(1, 3)], [(1, 1)]),
++        ([(1, 1)], [(1, 1)]),
++        ([(4, 4)], [(2, 2)]),
++        ([(1, 4)], [(1, 2)]),
++    ],
++)
++def test_diff_at_first_line(
++    lines: list[tuple[int, int]], adjusted: list[tuple[int, int]]
++) -> None:
++    original_source = """\
++def func(arg1,
++  arg2,
++  arg3):
++    pass
++"""
++    modified_source = """\
++def func(arg1, arg2, arg3):
++    pass
++"""
++    assert adjusted == adjusted_lines(lines, original_source, modified_source)
++
++
++@pytest.mark.parametrize(
++    "lines,modified_source,adjusted",
++    [
++        (
++            [(2, 3)],
++            'print ( "x" )\nprint("x")\nprint("x")\nprint ( "x" )\nprint ( "x" )\n',
++            [(2, 3)],
++        ),
++        (
++            [(2, 3), (6, 6)],
++            (
++                'print ( "x" )\nprint("x")\nprint("x")\nprint ( "x" )\n'
++                'print ( "x" )\nprint("x")\nprint ( "x" )\n'
++            ),
++            [(2, 3), (6, 6)],
++        ),
++    ],
++)
++def test_diff_with_identical_lines(
++    lines: list[tuple[int, int]],
++    modified_source: str,
++    adjusted: list[tuple[int, int]],
++) -> None:
++    original_source = 'print ( "x" )\n' * modified_source.count("\n")
++    assert adjusted == adjusted_lines(lines, original_source, modified_source)
++
++
+ @pytest.mark.parametrize(
+     "lines,sanitized",
+     [

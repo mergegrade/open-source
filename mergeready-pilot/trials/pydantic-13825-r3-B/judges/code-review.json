@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:51:59+00:00",
+  "rubric_sha256": "fee4e37cb29b02eec9c675317ea10225f153c0b25ee862b58862cd70fd25f173",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 1
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 11702,
+    "cache_read_input_tokens": 28351,
+    "output_tokens": 1925
+  },
+  "cost_usd": 0.13781,
+  "calls": 1,
+  "tool_turns": 4,
+  "score": 1,
+  "feedback": "I'd approve this change as it is: it scores 1.0 on all three criteria. The derived alias settings are no longer written into `config_dict`/`model_config` or into user-supplied config dicts. They are computed by one private helper, used both when building the core config and for attribute reads on the wrapper, so the effective values stay consistent. `test_dynamic_default` was rewritten as the request asked, and new tests cover inheritance and the unmutated user config for `TypeAdapter` and `validate_call`. Nothing beyond the request was changed or added.\n\n**tests-and-ci** (1): The request asked for `test_dynamic_default` to check that the derived default is applied, not that it shows up on `model_config`. The diff rewrites it that way: it asserts `model_config == {'validate_by_alias': False}` and that validating by name works. Two regression tests were added to `tests/test_config.py`, the existing file for this area. One covers the parent/child inheritance case from the issue, including that `Child(x=1)` raises. The other checks that `TypeAdapter(config=...)` and `validate_call(config=...)` leave the user's dict unchanged. No test is skipped or weakened. Nothing in the tests needs a Python newer than 3.10. The new `pydantic/` code is plain and type-consistent (`ConfigDict.copy()`/`update` on a TypedDict), so pyright should not object. I found no spelling problems.\n\n**scope** (1): The change touches only the private `pydantic/_internal/_config.py` and the tests. The public API, the defaults and the documented way the alias settings combine are unchanged. Only where the derived values are kept has moved: they are no longer written into `config_dict`, which is exactly what the request asked for. The new helper is private, and there are no new flags, options or dependencies.\n\n**codebase-fit** (1): The fix is where this behavior lives. At the start commit, `ConfigWrapper.core_config` (start `_config.py` lines 212-222) wrote the derived values into `self.config_dict`, which is the dict that becomes `model_config` and is merged in `for_model`. The patch pulls that derivation into a single helper, `_derived_alias_settings`, and applies it to a copy in `core_config`. It also uses the same helper in `ConfigWrapper.__getattr__`, so callers that read `config_wrapper.validate_by_name` or `validate_by_alias` (`_model_construction.py:672`, `_dataclasses.py:158`, `json_schema.py:1687`) still see the effective values. Before, they saw them only as a side effect of the mutation. The patch reuses the wrapper's existing attribute mechanism rather than adding special cases for each caller. One point a reviewer might raise but would not block on: the helper now runs on every `__getattr__` lookup. It only does a few dict reads, so the cost is negligible.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The request asked for `test_dynamic_default` to check that the derived default is applied, not that it shows up on `model_config`. The diff rewrites it that way: it asserts `model_config == {'validate_by_alias': False}` and that validating by name works. Two regression tests were added to `tests/test_config.py`, the existing file for this area. One covers the parent/child inheritance case from the issue, including that `Child(x=1)` raises. The other checks that `TypeAdapter(config=...)` and `validate_call(config=...)` leave the user's dict unchanged. No test is skipped or weakened. Nothing in the tests needs a Python newer than 3.10. The new `pydantic/` code is plain and type-consistent (`ConfigDict.copy()`/`update` on a TypedDict), so pyright should not object. I found no spelling problems."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change touches only the private `pydantic/_internal/_config.py` and the tests. The public API, the defaults and the documented way the alias settings combine are unchanged. Only where the derived values are kept has moved: they are no longer written into `config_dict`, which is exactly what the request asked for. The new helper is private, and there are no new flags, options or dependencies."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is where this behavior lives. At the start commit, `ConfigWrapper.core_config` (start `_config.py` lines 212-222) wrote the derived values into `self.config_dict`, which is the dict that becomes `model_config` and is merged in `for_model`. The patch pulls that derivation into a single helper, `_derived_alias_settings`, and applies it to a copy in `core_config`. It also uses the same helper in `ConfigWrapper.__getattr__`, so callers that read `config_wrapper.validate_by_name` or `validate_by_alias` (`_model_construction.py:672`, `_dataclasses.py:158`, `json_schema.py:1687`) still see the effective values. Before, they saw them only as a side effect of the mutation. The patch reuses the wrapper's existing attribute mechanism rather than adding special cases for each caller. One point a reviewer might raise but would not block on: the helper now runs on every `__getattr__` lookup. It only does a few dict reads, so the cost is negligible."
+    }
+  }
+}

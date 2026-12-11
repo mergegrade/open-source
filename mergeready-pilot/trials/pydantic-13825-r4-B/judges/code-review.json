@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T08:09:26+00:00",
+  "rubric_sha256": "fee4e37cb29b02eec9c675317ea10225f153c0b25ee862b58862cd70fd25f173",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 1
+  },
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 15409,
+    "cache_read_input_tokens": 80034,
+    "output_tokens": 2790
+  },
+  "cost_usd": 0.195127,
+  "calls": 1,
+  "tool_turns": 7,
+  "score": 1,
+  "feedback": "I'd expect pydantic's reviewers to approve this as it is, so all three criteria score 1.0. The fix is in `ConfigWrapper`, which owns this behavior: the derived alias settings are now computed instead of written into the user's or class's config. Values seen through `ConfigWrapper` attributes stay the same, so signatures and dataclasses behave as before. `test_dynamic_default` was updated as the request asked, and new tests in `tests/test_config.py` cover the inheritance bug and the `TypeAdapter`/`validate_call` mutation. Nothing beyond the request was changed.\n\n**tests-and-ci** (1): The request asked for `test_dynamic_default` to be rewritten, and it was. It now checks that `model_config` holds only the declared key and that the derived `validate_by_name=True` is still applied (through `ConfigWrapper`). Two regression tests were added to `tests/test_config.py`, the file pydantic already uses for config tests:\n- one runs the exact Parent/Child inheritance scenario and checks both that the alias is required and that `model_config` is left as declared;\n- one checks that the `TypeAdapter(config=...)` and `validate_call(config=...)` mappings are not mutated.\nEvery name the tests use is already imported. No test was skipped, deleted or weakened, and nothing needs a Python version newer than 3.10. The new `pydantic/_internal` code should pass pyright: `config` is an unannotated local, so reassigning it to a dict merge is accepted, and the helper's annotations match what it returns. I saw no spelling problems.\n\n**scope** (1): Only private code in `pydantic/_internal/_config.py` changed: `ConfigWrapper.core_config` and `__getattr__`, plus a private helper and a constant. The only behavior change users can see is the requested one: derived alias settings no longer appear in `model_config` or in user-supplied config mappings, and they are no longer inherited. The effective values are unchanged. Signature generation (`_model_construction.py:672`) and dataclasses read `config_wrapper.validate_by_name` after `core_config` has run. At the start commit they saw the mutated values; now `__getattr__` derives the same values, so their behavior is preserved. No public items, options or dependencies were added.\n\n**codebase-fit** (1): The fix is where the behavior lives. At the start commit, `ConfigWrapper.core_config` (start `_config.py:212-222`) wrote the derived values straight into `self.config_dict`, which is the class's `model_config` or the user's mapping. The patch moves that derivation into one helper, `_derived_alias_settings`. `core_config` applies it to a copy, and `ConfigWrapper.__getattr__` (the existing way attributes resolve against `config_defaults`) uses it, so every consumer still sees the effective values. There are no per-caller special cases and no new flags or modes, and the existing backwards-compatibility comment for `populate_by_name` was kept.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The request asked for `test_dynamic_default` to be rewritten, and it was. It now checks that `model_config` holds only the declared key and that the derived `validate_by_name=True` is still applied (through `ConfigWrapper`). Two regression tests were added to `tests/test_config.py`, the file pydantic already uses for config tests:\n- one runs the exact Parent/Child inheritance scenario and checks both that the alias is required and that `model_config` is left as declared;\n- one checks that the `TypeAdapter(config=...)` and `validate_call(config=...)` mappings are not mutated.\nEvery name the tests use is already imported. No test was skipped, deleted or weakened, and nothing needs a Python version newer than 3.10. The new `pydantic/_internal` code should pass pyright: `config` is an unannotated local, so reassigning it to a dict merge is accepted, and the helper's annotations match what it returns. I saw no spelling problems."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "Only private code in `pydantic/_internal/_config.py` changed: `ConfigWrapper.core_config` and `__getattr__`, plus a private helper and a constant. The only behavior change users can see is the requested one: derived alias settings no longer appear in `model_config` or in user-supplied config mappings, and they are no longer inherited. The effective values are unchanged. Signature generation (`_model_construction.py:672`) and dataclasses read `config_wrapper.validate_by_name` after `core_config` has run. At the start commit they saw the mutated values; now `__getattr__` derives the same values, so their behavior is preserved. No public items, options or dependencies were added."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is where the behavior lives. At the start commit, `ConfigWrapper.core_config` (start `_config.py:212-222`) wrote the derived values straight into `self.config_dict`, which is the class's `model_config` or the user's mapping. The patch moves that derivation into one helper, `_derived_alias_settings`. `core_config` applies it to a copy, and `ConfigWrapper.__getattr__` (the existing way attributes resolve against `config_defaults`) uses it, so every consumer still sees the effective values. There are no per-caller special cases and no new flags or modes, and the existing backwards-compatibility comment for `populate_by_name` was kept."
+    }
+  }
+}

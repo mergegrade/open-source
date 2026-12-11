@@ -1,0 +1,110 @@
+diff --git a/packages/vite/src/node/server/__tests__/watcher.spec.ts b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+index 2d6998bea..ced21faec 100644
+--- a/packages/vite/src/node/server/__tests__/watcher.spec.ts
++++ b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+@@ -1,6 +1,7 @@
+ import { resolve } from 'node:path'
+ import { fileURLToPath } from 'node:url'
+ import { afterEach, describe, expect, it, vi } from 'vitest'
++import type { Plugin } from '../../plugins'
+ import { type ViteDevServer, createServer } from '../index'
+ 
+ const stubGetWatchedCode = /\(\)\s*\{\s*return this;\s*\}/
+@@ -53,4 +54,57 @@ describe('watcher configuration', () => {
+       )
+     })
+   })
++
++  it('should not restart the watcher when addWatchFile is called after the server is closed', async () => {
++    const root = fileURLToPath(
++      new URL('./fixtures/watcher/nested-root', import.meta.url),
++    )
++    // a file outside of root, which would be added to the watcher
++    const watchFile = resolve(root, '../config-deps/foo.js')
++
++    let notifyTransformStarted!: () => void
++    const transformStarted = new Promise<void>(
++      (r) => (notifyTransformStarted = r),
++    )
++    let finishTransform!: () => void
++    const transformCanFinish = new Promise<void>((r) => (finishTransform = r))
++
++    const plugin: Plugin = {
++      name: 'slow-transform',
++      resolveId(id) {
++        if (id === '/virtual-slow') return '\0virtual-slow'
++      },
++      load(id) {
++        if (id === '\0virtual-slow') return 'export default 1'
++      },
++      async transform(code, id) {
++        if (id !== '\0virtual-slow') return
++        notifyTransformStarted()
++        await transformCanFinish
++        this.addWatchFile(watchFile)
++        return code
++      },
++    }
++
++    server = await createServer({
++      root,
++      logLevel: 'silent',
++      plugins: [plugin],
++      optimizeDeps: { noDiscovery: true, include: [] },
++    })
++    const watcher = server.watcher
++
++    const transformPromise = server
++      .transformRequest('/virtual-slow')
++      .catch(() => {})
++    await transformStarted
++
++    const closePromise = server.close()
++    server = undefined
++    finishTransform()
++    await Promise.all([transformPromise, closePromise])
++
++    expect((watcher as typeof watcher & { closed: boolean }).closed).toBe(true)
++    expect(watcher.getWatched()).toEqual({})
++  })
+ })
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..36d5b52fe 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -185,7 +185,8 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+ 
+   private _started = false
+   private _buildStartPromise: Promise<void> | undefined
+-  private _closed = false
++  /** @internal */
++  _closed = false
+ 
+   /**
+    * @internal use `createEnvironmentPluginContainer` instead
+@@ -866,7 +867,9 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
++    // don't add to the watcher if the container is closed, as it would
++    // restart the watcher and prevent the process from exiting
++    if (this._container.watcher && !this._container._closed)
+       ensureWatchedFile(
+         this._container.watcher,
+         id,
+diff --git a/packages/vite/src/node/utils.ts b/packages/vite/src/node/utils.ts
+index cc064f8f6..7ee8c0cc0 100644
+--- a/packages/vite/src/node/utils.ts
++++ b/packages/vite/src/node/utils.ts
+@@ -789,6 +789,10 @@ export function ensureWatchedFile(
+ ): void {
+   if (
+     file &&
++    // chokidar's `add()` resets its `closed` flag and starts watching again,
++    // which would keep the process alive after the server is closed
++    // (e.g. when a plugin calls `addWatchFile()` during an in-flight transform)
++    !(watcher as FSWatcher & { closed?: boolean }).closed &&
+     // only need to watch if out of root
+     !file.startsWith(withTrailingSlash(root)) &&
+     // some rollup plugins use null bytes for private resolved Ids

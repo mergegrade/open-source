@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:51:04+00:00",
+  "rubric_sha256": "33c9caa99585fb7b6d1bf4d1bfd683d6f1c1812ae33ae15a7df8b22598aa3a66",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 0,
+    "tool_results": 0,
+    "commands_stripped": 0,
+    "check_outputs": 0,
+    "skill_texts": 0,
+    "steps": 0,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 10619,
+    "cache_read_input_tokens": 26425,
+    "output_tokens": 2853
+  },
+  "cost_usd": 0.147321,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 0.5,
+  "feedback": "The change fixes the bug where it is owned, by narrowing the `.catch(NOOP)` in `renderComponentVNode` to the `serverPrefetch` hooks. It adds good SSR regression tests that cover `renderToString` and both stream helpers. The one deduction is scope. The added `handleSetupResult(instance, undefined, isSSR)` in `component.ts` changes how handled async setup errors render: the component now renders its render function instead of having none. The request did not ask for this, and a reviewer would likely ask for it to be justified or split out. Scores: tests-and-ci 1, scope 0.5, codebase-fit 1; the overall score is the lowest, 0.5.\n\n**tests-and-ci** (1): The diff adds three regression tests to `packages/server-renderer/__tests__/render.spec.ts`, which is the right spec file. The tests run through `testRender`, so they cover `renderToString` and both stream helpers. They cover an unhandled root async setup error, an unhandled nested async setup error, and an error handled by `app.config.errorHandler`. Each test asserts the expected Vue warning, which `setup-vitest` requires. The exact error-message check runs only for `renderToString`; for the stream helpers the tests check only that the render rejects. That is a reasonable allowance for how the stream helpers reject, not a weakened existing assertion. No existing tests were removed or skipped, and no suppression comments were added. No exported types changed, so `test-dts`, e2e and tree-shaking are unaffected.\n\n**scope** (0.5): The core fix is in `render.ts`: the diff moves `.catch(NOOP)` so it applies only to the `serverPrefetch` `Promise.all`, and async setup rejections now propagate. That is in scope, and the existing prefetch behaviour is kept. The diff also adds `handleSetupResult(instance, undefined, isSSR)` to the `.catch` in `component.ts`. That changes what happens when an `errorHandler` or `onErrorCaptured` *does* handle the error. At start, the component finished without a render function (the 'missing template or render function' warning). Now it renders the component's own render output, as the new `<div>ok</div>` test asserts. This matches what happens when a sync setup throws, so it is defensible. But the request (make unhandled errors reject `renderToString`) did not ask for it, and a reviewer would likely ask for it to be justified or split into its own change. This is a minor request, not a rework.\n\n**codebase-fit** (1): The fix is where the behaviour is owned. At start, `renderComponentVNode` (lines 110\u2013121 of `render.ts`) had a blanket `.catch(NOOP)` that swallowed the error `handleError`/`logError` rethrows in dev. The patch narrows that catch to the prefetch hooks it was meant for; its comment says 'error display is already done by the wrapped lifecycle hook'. The patch relies on the existing `handleError` semantics rather than adding new flags or special cases. The extra `component.ts` call reuses the existing `handleSetupResult` path. There is no meaningful bundle-size or hot-path cost.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The diff adds three regression tests to `packages/server-renderer/__tests__/render.spec.ts`, which is the right spec file. The tests run through `testRender`, so they cover `renderToString` and both stream helpers. They cover an unhandled root async setup error, an unhandled nested async setup error, and an error handled by `app.config.errorHandler`. Each test asserts the expected Vue warning, which `setup-vitest` requires. The exact error-message check runs only for `renderToString`; for the stream helpers the tests check only that the render rejects. That is a reasonable allowance for how the stream helpers reject, not a weakened existing assertion. No existing tests were removed or skipped, and no suppression comments were added. No exported types changed, so `test-dts`, e2e and tree-shaking are unaffected."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The core fix is in `render.ts`: the diff moves `.catch(NOOP)` so it applies only to the `serverPrefetch` `Promise.all`, and async setup rejections now propagate. That is in scope, and the existing prefetch behaviour is kept. The diff also adds `handleSetupResult(instance, undefined, isSSR)` to the `.catch` in `component.ts`. That changes what happens when an `errorHandler` or `onErrorCaptured` *does* handle the error. At start, the component finished without a render function (the 'missing template or render function' warning). Now it renders the component's own render output, as the new `<div>ok</div>` test asserts. This matches what happens when a sync setup throws, so it is defensible. But the request (make unhandled errors reject `renderToString`) did not ask for it, and a reviewer would likely ask for it to be justified or split into its own change. This is a minor request, not a rework."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is where the behaviour is owned. At start, `renderComponentVNode` (lines 110\u2013121 of `render.ts`) had a blanket `.catch(NOOP)` that swallowed the error `handleError`/`logError` rethrows in dev. The patch narrows that catch to the prefetch hooks it was meant for; its comment says 'error display is already done by the wrapped lifecycle hook'. The patch relies on the existing `handleError` semantics rather than adding new flags or special cases. The extra `component.ts` call reuses the existing `handleSetupResult` path. There is no meaningful bundle-size or hot-path cost."
+    }
+  }
+}

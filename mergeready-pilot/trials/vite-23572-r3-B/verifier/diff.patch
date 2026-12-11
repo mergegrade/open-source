@@ -1,0 +1,145 @@
+diff --git a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+index 9dea94a77..8caa3e459 100644
+--- a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
++++ b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+@@ -1,3 +1,5 @@
++import os from 'node:os'
++import path from 'node:path'
+ import { stripVTControlCharacters } from 'node:util'
+ import MagicString from 'magic-string'
+ import { describe, expect, it, vi } from 'vitest'
+@@ -5,6 +7,7 @@ import type { UserConfig } from '../../config'
+ import { resolveConfig } from '../../config'
+ import { createLogger } from '../../logger'
+ import type { Plugin } from '../../plugin'
++import { createNoopWatcher } from '../../watch'
+ import { DevEnvironment } from '../environment'
+ 
+ describe('plugin container', () => {
+@@ -533,6 +536,61 @@ describe('plugin container', () => {
+       expect(closeBundleError).toBeUndefined()
+     })
+   })
++
++  describe('addWatchFile', () => {
++    // An existing path outside of root, so `ensureWatchedFile` watches it
++    const watchedFile = path.resolve(os.tmpdir())
++    const entryUrl = '/x.js'
++
++    async function getEnvironmentWithWatcher() {
++      const hookStarted = Promise.withResolvers<void>()
++      const releaseHook = Promise.withResolvers<void>()
++      const environment = await getDevEnvironment({
++        plugins: [
++          {
++            name: 'add-watch-file',
++            enforce: 'pre',
++            async resolveId(id) {
++              if (id !== entryUrl) return
++              hookStarted.resolve()
++              await releaseHook.promise
++              this.addWatchFile(watchedFile)
++              return id
++            },
++          },
++        ],
++      })
++      const watcher = createNoopWatcher({})
++      const add = vi.spyOn(watcher, 'add')
++      environment.pluginContainer.watcher = watcher
++      return {
++        container: environment.pluginContainer,
++        add,
++        hookStarted: hookStarted.promise,
++        releaseHook: releaseHook.resolve,
++      }
++    }
++
++    it('adds the file to the watcher while the server is running', async () => {
++      const { container, add, releaseHook } = await getEnvironmentWithWatcher()
++      releaseHook()
++      await container.resolveId(entryUrl)
++      expect(add).toHaveBeenCalledWith(watchedFile)
++      expect(container.watchFiles).toContain(watchedFile)
++    })
++
++    it('does not add the file to the watcher when called after close', async () => {
++      const { container, add, hookStarted, releaseHook } =
++        await getEnvironmentWithWatcher()
++      const resolving = container.resolveId(entryUrl)
++      await hookStarted
++      const closing = container.close()
++      releaseHook()
++      await Promise.all([resolving, closing])
++      expect(add).not.toHaveBeenCalled()
++      expect(container.watchFiles).toContain(watchedFile)
++    })
++  })
+ })
+ 
+ async function getDevEnvironment(
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..9197c3efd 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -285,6 +285,19 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+     return this._resolvedRolldownOptions
+   }
+ 
++  /**
++   * Watches `file` with the server watcher unless the container is closed.
++   * The watcher is closed alongside the container on server close, and
++   * chokidar resumes watching when `add()` is called after `close()`. A hook
++   * that finishes after close (e.g. a slow transform calling `addWatchFile()`)
++   * would otherwise keep the Node.js process alive.
++   * @internal
++   */
++  _ensureWatchedFile(file: string): void {
++    if (this._closed || !this.watcher) return
++    ensureWatchedFile(this.watcher, file, this.environment.config.root)
++  }
++
+   private _getPluginContext(plugin: Plugin) {
+     if (!this._pluginContextMap.has(plugin)) {
+       this._pluginContextMap.set(plugin, new PluginContext(plugin, this))
+@@ -866,12 +879,7 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
+-      ensureWatchedFile(
+-        this._container.watcher,
+-        id,
+-        this.environment.config.root,
+-      )
++    this._container._ensureWatchedFile(id)
+   }
+ 
+   getWatchFiles(): string[] {
+diff --git a/packages/vite/src/node/server/transformRequest.ts b/packages/vite/src/node/server/transformRequest.ts
+index a0c13dd54..e7d5317e2 100644
+--- a/packages/vite/src/node/server/transformRequest.ts
++++ b/packages/vite/src/node/server/transformRequest.ts
+@@ -17,7 +17,6 @@ import type { EnvironmentModuleNode } from '../server/moduleGraph'
+ import { ssrTransform } from '../ssr/ssrTransform'
+ import {
+   createDebugger,
+-  ensureWatchedFile,
+   injectQuery,
+   isObject,
+   monotonicDateNow,
+@@ -288,12 +287,8 @@ async function loadAndTransform(
+           throw e
+         }
+       }
+-      if (code != null && environment.pluginContainer.watcher) {
+-        ensureWatchedFile(
+-          environment.pluginContainer.watcher,
+-          file,
+-          config.root,
+-        )
++      if (code != null) {
++        pluginContainer._ensureWatchedFile(file)
+       }
+     }
+     if (code) {

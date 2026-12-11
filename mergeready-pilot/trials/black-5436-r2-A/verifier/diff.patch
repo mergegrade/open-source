@@ -1,0 +1,265 @@
+diff --git a/CHANGES.md b/CHANGES.md
+index 5022aa7..65e31f8 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -16,6 +16,8 @@
+ - Fix a long Jupyter notebook assignment magic (for example `x = !ls -la`) being wrapped
+   in parentheses, which IPython can no longer run; such cells are now left unchanged
+   (#5481)
++- Fix `--line-ranges` formatting lines outside the given ranges when the first lines of
++  the file change, or when the file contains identical lines (#4033)
+ 
+ ### Preview style
+ 
+diff --git a/src/black/ranges.py b/src/black/ranges.py
+index fc86ed3..f497c10 100644
+--- a/src/black/ranges.py
++++ b/src/black/ranges.py
+@@ -563,6 +563,75 @@ class _LinesMapping:
+     is_changed_block: bool
+ 
+ 
++class _PositionPreservingSequenceMatcher(difflib.SequenceMatcher):
++    """A SequenceMatcher that prefers matches keeping lines at the same position.
++
++    The stock `find_longest_match` returns, among all longest matches, the one
++    starting earliest in `a`. When the source contains repeated identical lines
++    (e.g. the same statement multiple times), this can pair up the wrong copies:
++    an unformatted line before the formatted region could be matched with an
++    unformatted line after it, shifting the computed line mappings and causing
++    lines outside the requested ranges to be reformatted.
++
++    Among longest matches, this prefers the one closest to the diagonal of the
++    region being compared, anchored either at its start or at its end.
++    """
++
++    def find_longest_match(
++        self,
++        alo: int = 0,
++        ahi: int | None = None,
++        blo: int = 0,
++        bhi: int | None = None,
++    ) -> difflib.Match:
++        a, b, b2j = self.a, self.b, self.b2j
++        if ahi is None:
++            ahi = len(a)
++        if bhi is None:
++            bhi = len(b)
++
++        def distance(i: int, j: int, k: int) -> int:
++            return min(
++                abs((j - blo) - (i - alo)),
++                abs((bhi - j - k) - (ahi - i - k)),
++            )
++
++        besti, bestj, bestsize = alo, blo, 0
++        bestdistance = distance(alo, blo, 0)
++        # j2len[j] = length of the longest match ending with a[i-1] and b[j].
++        j2len: dict[int, int] = {}
++        nothing: list[int] = []
++        for i in range(alo, ahi):
++            j2lenget = j2len.get
++            newj2len: dict[int, int] = {}
++            for j in b2j.get(a[i], nothing):
++                if j < blo:
++                    continue
++                if j >= bhi:
++                    break
++                k = newj2len[j] = j2lenget(j - 1, 0) + 1
++                if k > bestsize:
++                    besti, bestj, bestsize = i - k + 1, j - k + 1, k
++                    bestdistance = distance(besti, bestj, bestsize)
++                elif k == bestsize:
++                    d = distance(i - k + 1, j - k + 1, k)
++                    if d < bestdistance:
++                        besti, bestj, bestdistance = i - k + 1, j - k + 1, d
++            j2len = newj2len
++
++        # "Popular" elements (see `autojunk`) aren't in b2j, so extend the match
++        # over equal elements on both ends, like the stock implementation does.
++        while besti > alo and bestj > blo and a[besti - 1] == b[bestj - 1]:
++            besti, bestj, bestsize = besti - 1, bestj - 1, bestsize + 1
++        while (
++            besti + bestsize < ahi
++            and bestj + bestsize < bhi
++            and a[besti + bestsize] == b[bestj + bestsize]
++        ):
++            bestsize += 1
++        return difflib.Match(besti, bestj, bestsize)
++
++
+ def _calculate_lines_mappings(
+     original_source: str,
+     modified_source: str,
+@@ -593,7 +662,7 @@ def _calculate_lines_mappings(
+       original_source: the original source.
+       modified_source: the modified source.
+     """
+-    matcher = difflib.SequenceMatcher(
++    matcher = _PositionPreservingSequenceMatcher(
+         None,
+         original_source.splitlines(keepends=True),
+         modified_source.splitlines(keepends=True),
+@@ -615,7 +684,7 @@ def _calculate_lines_mappings(
+                         original_end=block.a,
+                         modified_start=1,
+                         modified_end=block.b,
+-                        is_changed_block=False,
++                        is_changed_block=True,
+                     )
+                 )
+         else:
+diff --git a/tests/data/cases/line_ranges_diff_at_start.py b/tests/data/cases/line_ranges_diff_at_start.py
+new file mode 100644
+index 0000000..c36e4df
+--- /dev/null
++++ b/tests/data/cases/line_ranges_diff_at_start.py
+@@ -0,0 +1,19 @@
++# flags: --line-ranges=5-7
++# NOTE: If you need to modify this file, pay special attention to the --line-ranges=
++# flag above as it's formatting specifically these lines.
++
++def restrict_to_this_line(arg1,
++  arg2,
++  arg3):
++    print  ( "This should not be formatted." )
++    print  ( "This should not be formatted." )
++
++# output
++# flags: --line-ranges=5-7
++# NOTE: If you need to modify this file, pay special attention to the --line-ranges=
++# flag above as it's formatting specifically these lines.
++
++
++def restrict_to_this_line(arg1, arg2, arg3):
++    print  ( "This should not be formatted." )
++    print  ( "This should not be formatted." )
+diff --git a/tests/data/cases/line_ranges_diff_edge_case.py b/tests/data/cases/line_ranges_diff_edge_case.py
+index f5cb2d0..95f1640 100644
+--- a/tests/data/cases/line_ranges_diff_edge_case.py
++++ b/tests/data/cases/line_ranges_diff_edge_case.py
+@@ -1,10 +1,9 @@
+-# flags: --line-ranges=10-11
++# flags: --line-ranges=9-10
+ # NOTE: If you need to modify this file, pay special attention to the --line-ranges=
+ # flag above as it's formatting specifically these lines.
+ 
+-# Reproducible example for https://github.com/psf/black/issues/4033.
+-# This can be fixed in the future if we use a better diffing algorithm, or make Black
+-# perform formatting in a single pass.
++# Regression test for https://github.com/psf/black/issues/4033.
++# Lines with identical content outside the given ranges must not be formatted.
+ 
+ print ( "format me" )
+ print ( "format me" )
+@@ -13,16 +12,15 @@
+ print ( "format me" )
+ 
+ # output
+-# flags: --line-ranges=10-11
++# flags: --line-ranges=9-10
+ # NOTE: If you need to modify this file, pay special attention to the --line-ranges=
+ # flag above as it's formatting specifically these lines.
+ 
+-# Reproducible example for https://github.com/psf/black/issues/4033.
+-# This can be fixed in the future if we use a better diffing algorithm, or make Black
+-# perform formatting in a single pass.
++# Regression test for https://github.com/psf/black/issues/4033.
++# Lines with identical content outside the given ranges must not be formatted.
+ 
+ print ( "format me" )
+ print("format me")
+ print("format me")
+-print("format me")
+-print("format me")
++print ( "format me" )
++print ( "format me" )
+diff --git a/tests/test_ranges.py b/tests/test_ranges.py
+index 189461d..e38b7b6 100644
+--- a/tests/test_ranges.py
++++ b/tests/test_ranges.py
+@@ -92,7 +92,11 @@ def func(arg1, arg2, arg3):
+     [
+         (
+             [(1, 1)],
+-            [(1, 1)],
++            [],
++        ),
++        (
++            [(3, 4)],
++            [],
+         ),
+         (
+             [(1, 2)],
+@@ -211,6 +215,71 @@ def test_diffs(lines: list[tuple[int, int]], adjusted: list[tuple[int, int]]) ->
+     assert adjusted == adjusted_lines(lines, original_source, modified_source)
+ 
+ 
++@pytest.mark.parametrize(
++    "lines,adjusted",
++    [
++        ([(1, 3)], [(1, 1)]),
++        ([(1, 1)], [(1, 1)]),
++        ([(4, 4)], [(2, 2)]),
++        ([(4, 5)], [(2, 3)]),
++    ],
++)
++def test_diff_at_start(
++    lines: list[tuple[int, int]], adjusted: list[tuple[int, int]]
++) -> None:
++    original_source = """\
++def func(arg1,
++  arg2,
++  arg3):
++    print  ( "unchanged" )
++    print  ( "unchanged" )
++"""
++    modified_source = """\
++def func(arg1, arg2, arg3):
++    print  ( "unchanged" )
++    print  ( "unchanged" )
++"""
++    assert adjusted == adjusted_lines(lines, original_source, modified_source)
++
++
++@pytest.mark.parametrize(
++    "lines,adjusted",
++    [
++        ([(2, 3)], [(2, 3)]),
++        ([(1, 1)], [(1, 1)]),
++        ([(4, 5)], [(4, 5)]),
++        ([(5, 5)], [(5, 5)]),
++    ],
++)
++def test_diff_with_identical_lines(
++    lines: list[tuple[int, int]], adjusted: list[tuple[int, int]]
++) -> None:
++    original_source = """\
++print ( "format me" )
++print ( "format me" )
++print ( "format me" )
++print ( "format me" )
++print ( "format me" )
++"""
++    modified_source = """\
++print ( "format me" )
++print("format me")
++print("format me")
++print ( "format me" )
++print ( "format me" )
++"""
++    assert adjusted == adjusted_lines(lines, original_source, modified_source)
++
++
++def test_diff_with_identical_lines_in_the_middle() -> None:
++    original_source = "".join("x\n" for _ in range(7))
++    modified_source = "x\ny\nx\nx\ny\nx\nx\n"
++    assert [(2, 2), (5, 5)] == adjusted_lines(
++        [(2, 2), (5, 5)], original_source, modified_source
++    )
++    assert [(3, 4)] == adjusted_lines([(3, 4)], original_source, modified_source)
++
++
+ @pytest.mark.parametrize(
+     "lines,sanitized",
+     [

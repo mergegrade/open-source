@@ -1,0 +1,131 @@
+diff --git a/pydantic/_internal/_config.py b/pydantic/_internal/_config.py
+index 5fcfe38a..cd41db11 100644
+--- a/pydantic/_internal/_config.py
++++ b/pydantic/_internal/_config.py
+@@ -177,6 +177,9 @@ class ConfigWrapper:
+     if not TYPE_CHECKING:  # pragma: no branch
+ 
+         def __getattr__(self, name: str) -> Any:
++            if name in ('validate_by_alias', 'validate_by_name'):
++                value = _resolve_validate_by(self.config_dict)[name == 'validate_by_name']
++                return config_defaults[name] if value is None else value
+             try:
+                 return self.config_dict[name]
+             except KeyError:
+@@ -209,19 +212,9 @@ class ConfigWrapper:
+                 stacklevel=2,
+             )
+ 
+-        if (populate_by_name := config.get('populate_by_name')) is not None:
+-            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.
+-            # Thus, the above warning and this patch can be removed then as well.
+-            if config.get('validate_by_name') is None:
+-                config['validate_by_alias'] = True
+-                config['validate_by_name'] = populate_by_name
++        validate_by_alias, validate_by_name = _resolve_validate_by(config)
+ 
+-        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False
+-        # and validate_by_name is not explicitly set.
+-        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:
+-            config['validate_by_name'] = True
+-
+-        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):
++        if validate_by_alias is not None and not validate_by_alias and not validate_by_name:
+             raise PydanticUserError(
+                 'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',
+                 code='validate-by-alias-and-name-false',
+@@ -231,6 +224,12 @@ class ConfigWrapper:
+         for k, v in config.items():
+             if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:
+                 core_config_values[core_config_key] = v
++        # The derived values are only applied to the core config, and never written back
++        # to `config_dict` (which is the user-declared, inheritable configuration):
++        if validate_by_alias is not None:
++            core_config_values['validate_by_alias'] = validate_by_alias
++        if validate_by_name is not None:
++            core_config_values['validate_by_name'] = validate_by_name
+         title = config.get('title') or title
+         if title:
+             core_config_values['title'] = title
+@@ -242,6 +241,33 @@ class ConfigWrapper:
+         return f'ConfigWrapper({c})'
+ 
+ 
++def _resolve_validate_by(config: ConfigDict) -> tuple[bool | None, bool | None]:
++    """Compute the effective `(validate_by_alias, validate_by_name)` values of a config.
++
++    `populate_by_name` and `validate_by_alias=False` imply values for these settings when
++    they are not explicitly set. These derived values must not be stored in the config dict
++    itself, as it would then be inherited (and take precedence) as if it was explicitly set.
++
++    `None` is returned for values that are neither set nor derived.
++    """
++    validate_by_alias = config.get('validate_by_alias')
++    validate_by_name = config.get('validate_by_name')
++
++    if (populate_by_name := config.get('populate_by_name')) is not None:
++        # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.
++        # Thus, this patch can be removed then as well.
++        if validate_by_name is None:
++            validate_by_alias = True
++            validate_by_name = populate_by_name
++
++    # We dynamically patch validate_by_name to be True if validate_by_alias is set to False
++    # and validate_by_name is not explicitly set.
++    if validate_by_alias is False and validate_by_name is None:
++        validate_by_name = True
++
++    return validate_by_alias, validate_by_name
++
++
+ class ConfigWrapperStack:
+     """A stack of `ConfigWrapper` instances."""
+ 
+diff --git a/tests/test_config.py b/tests/test_config.py
+index 9da5aa41..1ac1e59f 100644
+--- a/tests/test_config.py
++++ b/tests/test_config.py
+@@ -999,5 +999,42 @@ def test_user_error_on_alias_settings() -> None:
+ def test_dynamic_default() -> None:
+     class Model(BaseModel):
+         model_config = ConfigDict(validate_by_alias=False)
++        x: int = Field(alias='X')
+ 
+-    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}
++    # The derived `validate_by_name=True` is applied, but not stored in `model_config`:
++    assert Model.model_config == {'validate_by_alias': False}
++    assert Model(x=1).x == 1
++    assert Model.__pydantic_core_schema__['config']['validate_by_name'] is True
++
++
++def test_derived_alias_config_not_inherited() -> None:
++    class Parent(BaseModel):
++        model_config = ConfigDict(populate_by_name=True)
++        p: int = 0
++
++    class Child(Parent):
++        model_config = ConfigDict(populate_by_name=False)
++        x: int = Field(alias='X')
++
++    assert Parent.model_config == {'populate_by_name': True}
++    assert Child.model_config == {'populate_by_name': False}
++    assert Parent(p=1).p == 1
++    assert Child(X=1).x == 1
++    with pytest.raises(ValidationError):
++        Child(x=1)
++
++
++def test_derived_alias_config_does_not_mutate_user_config() -> None:
++    config = ConfigDict(populate_by_name=True)
++    ta = TypeAdapter(int, config=config)
++    assert ta.validate_python(1) == 1
++    assert config == {'populate_by_name': True}
++
++    config = ConfigDict(validate_by_alias=False)
++
++    @validate_call(config=config)
++    def func(a: int) -> int:
++        return a
++
++    assert func(1) == 1
++    assert config == {'validate_by_alias': False}

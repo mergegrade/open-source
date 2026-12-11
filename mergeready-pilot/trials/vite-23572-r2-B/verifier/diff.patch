@@ -1,0 +1,123 @@
+diff --git a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+index 9dea94a77..44158be01 100644
+--- a/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
++++ b/packages/vite/src/node/server/__tests__/pluginContainer.spec.ts
+@@ -1,3 +1,5 @@
++import path from 'node:path'
++import { fileURLToPath } from 'node:url'
+ import { stripVTControlCharacters } from 'node:util'
+ import MagicString from 'magic-string'
+ import { describe, expect, it, vi } from 'vitest'
+@@ -5,7 +7,10 @@ import type { UserConfig } from '../../config'
+ import { resolveConfig } from '../../config'
+ import { createLogger } from '../../logger'
+ import type { Plugin } from '../../plugin'
++import { promiseWithResolvers } from '../../../shared/utils'
++import type { FSWatcher } from '#dep-types/chokidar'
+ import { DevEnvironment } from '../environment'
++import { createEnvironmentPluginContainer } from '../pluginContainer'
+ 
+ describe('plugin container', () => {
+   describe('getModuleInfo', () => {
+@@ -533,6 +538,56 @@ describe('plugin container', () => {
+       expect(closeBundleError).toBeUndefined()
+     })
+   })
++
++  describe('addWatchFile', () => {
++    // a file that exists but is outside the root, so it needs watching
++    const watchedFile = fileURLToPath(import.meta.url)
++
++    async function transformWithPendingWatch(closeBeforeWatch: boolean) {
++      const watcher = { add: vi.fn() } as unknown as FSWatcher
++      const { promise: transformStarted, resolve: startTransform } =
++        promiseWithResolvers<void>()
++      const { promise: canWatch, resolve: allowWatch } =
++        promiseWithResolvers<void>()
++      const environment = await getDevEnvironment({
++        root: path.join(path.dirname(watchedFile), 'fixtures'),
++      })
++      const slowTransform: Plugin = {
++        name: 'slow-transform',
++        async transform() {
++          startTransform()
++          await canWatch
++          this.addWatchFile(watchedFile)
++        },
++      }
++      // only the test plugin, so internal plugins don't affect the transform
++      const container = await createEnvironmentPluginContainer(
++        environment,
++        [slowTransform],
++        watcher,
++      )
++
++      const transform = container.transform('', '/x.js')
++      await transformStarted
++      const close = closeBeforeWatch ? container.close() : undefined
++      allowWatch()
++      await transform
++      await close
++      return { watcher, watchFiles: container.watchFiles }
++    }
++
++    it('watches files added while the container is open', async () => {
++      const { watcher, watchFiles } = await transformWithPendingWatch(false)
++      expect(watcher.add).toHaveBeenCalledWith(watchedFile)
++      expect(watchFiles.has(watchedFile)).toBe(true)
++    })
++
++    it('does not watch files added after the container is closed', async () => {
++      const { watcher, watchFiles } = await transformWithPendingWatch(true)
++      expect(watcher.add).not.toHaveBeenCalled()
++      expect(watchFiles.has(watchedFile)).toBe(true)
++    })
++  })
+ })
+ 
+ async function getDevEnvironment(
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..135d72c57 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -185,7 +185,8 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+ 
+   private _started = false
+   private _buildStartPromise: Promise<void> | undefined
+-  private _closed = false
++  /** @internal */
++  _closed = false
+ 
+   /**
+    * @internal use `createEnvironmentPluginContainer` instead
+@@ -866,7 +867,10 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
++    // Hooks still running when the server closes may call this after the
++    // watcher is closed. Adding a path then would re-arm the watcher and keep
++    // the Node.js process alive, so only record the file.
++    if (this._container.watcher && !this._container._closed)
+       ensureWatchedFile(
+         this._container.watcher,
+         id,
+diff --git a/packages/vite/src/node/server/transformRequest.ts b/packages/vite/src/node/server/transformRequest.ts
+index a0c13dd54..4e7f54e5a 100644
+--- a/packages/vite/src/node/server/transformRequest.ts
++++ b/packages/vite/src/node/server/transformRequest.ts
+@@ -288,7 +288,13 @@ async function loadAndTransform(
+           throw e
+         }
+       }
+-      if (code != null && environment.pluginContainer.watcher) {
++      // Skip watching once the container is closed: adding to a closed
++      // watcher would keep the Node.js process alive.
++      if (
++        code != null &&
++        environment.pluginContainer.watcher &&
++        !environment.pluginContainer._closed
++      ) {
+         ensureWatchedFile(
+           environment.pluginContainer.watcher,
+           file,

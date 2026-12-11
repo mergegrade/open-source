@@ -1,0 +1,118 @@
+diff --git a/packages/vite/src/node/server/__tests__/watcher.spec.ts b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+index 2d6998bea..5fb04e316 100644
+--- a/packages/vite/src/node/server/__tests__/watcher.spec.ts
++++ b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+@@ -1,7 +1,7 @@
+ import { resolve } from 'node:path'
+ import { fileURLToPath } from 'node:url'
+ import { afterEach, describe, expect, it, vi } from 'vitest'
+-import { type ViteDevServer, createServer } from '../index'
++import { type Plugin, type ViteDevServer, createServer } from '../index'
+ 
+ const stubGetWatchedCode = /\(\)\s*\{\s*return this;\s*\}/
+ 
+@@ -53,4 +53,58 @@ describe('watcher configuration', () => {
+       )
+     })
+   })
++
++  it('should not re-open the watcher when addWatchFile is called after close', async () => {
++    const root = fileURLToPath(
++      new URL('./fixtures/watcher/nested-root', import.meta.url),
++    )
++    const watchFile = resolve(root, '../config-deps/foo.js')
++
++    let resolveTransformStarted!: () => void
++    const transformStarted = new Promise<void>(
++      (r) => (resolveTransformStarted = r),
++    )
++    let resolveContinueTransform!: () => void
++    const continueTransform = new Promise<void>(
++      (r) => (resolveContinueTransform = r),
++    )
++
++    const plugin: Plugin = {
++      name: 'test:slow-transform',
++      resolveId(id) {
++        if (id === 'virtual:slow') return '\0virtual:slow'
++      },
++      load(id) {
++        if (id === '\0virtual:slow') return 'export default 1'
++      },
++      async transform(code, id) {
++        if (id !== '\0virtual:slow') return
++        resolveTransformStarted()
++        await continueTransform
++        this.addWatchFile(watchFile)
++        return code
++      },
++    }
++
++    const localServer = await createServer({
++      root,
++      configFile: false,
++      logLevel: 'silent',
++      plugins: [plugin],
++    })
++    const watcher = localServer.watcher
++
++    const transformPromise = localServer.environments.client
++      .transformRequest('virtual:slow')
++      .catch(() => {})
++    await transformStarted
++
++    const closePromise = localServer.close()
++    // let the plugin finish after close has started
++    resolveContinueTransform()
++    await Promise.all([closePromise, transformPromise])
++
++    expect((watcher as any).closed).toBe(true)
++    expect(Object.keys(watcher.getWatched())).toEqual([])
++  })
+ })
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..6709d2cbd 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -185,7 +185,10 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+ 
+   private _started = false
+   private _buildStartPromise: Promise<void> | undefined
+-  private _closed = false
++  /**
++   * @internal
++   */
++  _closed = false
+ 
+   /**
+    * @internal use `createEnvironmentPluginContainer` instead
+@@ -866,7 +869,10 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
++    // Don't add the file to the watcher after the container is closed.
++    // Calling `watcher.add()` after `watcher.close()` re-opens the chokidar
++    // watcher, which keeps the Node.js process alive.
++    if (this._container.watcher && !this._container._closed)
+       ensureWatchedFile(
+         this._container.watcher,
+         id,
+diff --git a/packages/vite/src/node/server/transformRequest.ts b/packages/vite/src/node/server/transformRequest.ts
+index a0c13dd54..9650bbb33 100644
+--- a/packages/vite/src/node/server/transformRequest.ts
++++ b/packages/vite/src/node/server/transformRequest.ts
+@@ -288,7 +288,12 @@ async function loadAndTransform(
+           throw e
+         }
+       }
+-      if (code != null && environment.pluginContainer.watcher) {
++      if (
++        code != null &&
++        environment.pluginContainer.watcher &&
++        // don't re-open the watcher after the environment is closed
++        !environment._closing
++      ) {
+         ensureWatchedFile(
+           environment.pluginContainer.watcher,
+           file,

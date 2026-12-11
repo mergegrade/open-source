@@ -1,0 +1,256 @@
+diff --git a/CHANGES.md b/CHANGES.md
+index 5022aa7..3f00cb5 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -36,6 +36,8 @@
+ - Don't cache a file as formatted after formatting or checking it with `--line-ranges`,
+   which made a later full `black --check` pass and `black` skip the unformatted lines
+   (#5476)
++- Fix `--line-ranges` formatting lines outside the given ranges when the first lines of
++  the file change, or when lines have identical content
+ 
+ ### Packaging
+ 
+diff --git a/src/black/__init__.py b/src/black/__init__.py
+index c5aac5f..f748e28 100644
+--- a/src/black/__init__.py
++++ b/src/black/__init__.py
+@@ -1366,6 +1366,10 @@ def f(
+     if src_contents != dst_contents:
+         if lines:
+             lines = adjusted_lines(lines, src_contents, dst_contents)
++            if not lines:
++                # Nothing selected is left after the first pass. An empty list
++                # would mean "format everything" to the second pass.
++                return dst_contents
+         try:
+             dst_contents = _format_str_once(dst_contents, mode=mode, lines=lines)
+         except InvalidInput as exc:
+diff --git a/src/black/ranges.py b/src/black/ranges.py
+index fc86ed3..aaae11a 100644
+--- a/src/black/ranges.py
++++ b/src/black/ranges.py
+@@ -120,7 +120,9 @@ def adjusted_lines(
+       original_source: the original source.
+       modified_source: the modified source.
+     """
+-    lines_mappings = _calculate_lines_mappings(original_source, modified_source)
++    lines_mappings = _calculate_lines_mappings(
++        original_source, modified_source, selected_lines=_lines_set(lines)
++    )
+ 
+     new_lines = []
+     # Keep an index of the current search. Since the lines and lines_mappings are
+@@ -187,9 +189,7 @@ def convert_unchanged_lines(src_node: Node, lines: Collection[tuple[int, int]])
+     more formatting to pass (1). However, it's hard to get it correct when
+     incorrect indentations are used. So we defer this to future optimizations.
+     """
+-    lines_set: set[int] = set()
+-    for start, end in lines:
+-        lines_set.update(range(start, end + 1))
++    lines_set = _lines_set(lines)
+     replacements = _NodeReplacements()
+     visitor = _TopLevelStatementsVisitor(lines_set, replacements)
+     _ = list(visitor.visit(src_node))  # Consume all results.
+@@ -563,9 +563,63 @@ class _LinesMapping:
+     is_changed_block: bool
+ 
+ 
++def _lines_set(lines: Collection[tuple[int, int]]) -> set[int]:
++    """Returns the set of 1-based line numbers covered by the line ranges."""
++    lines_set: set[int] = set()
++    for start, end in lines:
++        lines_set.update(range(start, end + 1))
++    return lines_set
++
++
++def _matching_blocks(
++    original_lines: Sequence[str],
++    modified_lines: Sequence[str],
++    selected_lines: Collection[int],
++) -> list[difflib.Match]:
++    """Returns difflib-style matching blocks between the two sides.
++
++    A plain diff is ambiguous when lines repeat: for `A A A A A` -> `A B B A A`
++    difflib pairs the first two `A`s with the last two, so the selection would be
++    mapped onto the wrong lines and the second pass would format lines outside it.
++
++    Lines outside the selection are left untouched by the first pass, so they
++    are reliable anchors. Selected lines are first replaced by unique sentinels
++    that can't match anything, which anchors only the unselected lines. The gaps
++    between anchors are then diffed by content, so selected lines that didn't
++    change still map to themselves.
++
++    Like `SequenceMatcher.get_matching_blocks`, the last block is the sentinel
++    `(len(original_lines), len(modified_lines), 0)`.
++    """
++    anchored_original: list[object] = [
++        object() if lineno in selected_lines else line
++        for lineno, line in enumerate(original_lines, start=1)
++    ]
++    anchors = difflib.SequenceMatcher(None, anchored_original, modified_lines)
++    blocks: list[difflib.Match] = []
++    original_pos = modified_pos = 0
++    for anchor in anchors.get_matching_blocks():
++        gap = difflib.SequenceMatcher(
++            None,
++            original_lines[original_pos : anchor.a],
++            modified_lines[modified_pos : anchor.b],
++        )
++        # Drop each gap's own trailing zero-size sentinel block. Adjacent blocks
++        # are left unmerged: the empty changed mapping between them is harmless.
++        blocks.extend(
++            difflib.Match(original_pos + a, modified_pos + b, size)
++            for a, b, size in gap.get_matching_blocks()[:-1]
++        )
++        blocks.append(anchor)
++        original_pos = anchor.a + anchor.size
++        modified_pos = anchor.b + anchor.size
++    return blocks
++
++
+ def _calculate_lines_mappings(
+     original_source: str,
+     modified_source: str,
++    selected_lines: Collection[int] = (),
+ ) -> Sequence[_LinesMapping]:
+     """Returns a sequence of _LinesMapping by diffing the sources.
+ 
+@@ -592,13 +646,14 @@ def _calculate_lines_mappings(
+     Args:
+       original_source: the original source.
+       modified_source: the modified source.
++      selected_lines: the 1-based original lines that were selected for
++        formatting; see `_matching_blocks`.
+     """
+-    matcher = difflib.SequenceMatcher(
+-        None,
++    matching_blocks = _matching_blocks(
+         original_source.splitlines(keepends=True),
+         modified_source.splitlines(keepends=True),
++        selected_lines,
+     )
+-    matching_blocks = matcher.get_matching_blocks()
+     lines_mappings: list[_LinesMapping] = []
+     # matching_blocks is a sequence of "same block of code ranges", see
+     # https://docs.python.org/3/library/difflib.html#difflib.SequenceMatcher.get_matching_blocks
+@@ -609,13 +664,18 @@ def _calculate_lines_mappings(
+     for i, block in enumerate(matching_blocks):
+         if i == 0:
+             if block.a != 0 or block.b != 0:
++                # The lines before the first match changed, so a selection there
++                # must expand to the replacement lines; an offset mapping would
++                # point past them into unselected lines. A pure deletion
++                # (`block.b == 0`) has no replacement lines, so it keeps the
++                # offset mapping and still points at the first line.
+                 lines_mappings.append(
+                     _LinesMapping(
+                         original_start=1,
+                         original_end=block.a,
+                         modified_start=1,
+                         modified_end=block.b,
+-                        is_changed_block=False,
++                        is_changed_block=block.b != 0,
+                     )
+                 )
+         else:
+diff --git a/tests/data/cases/line_ranges_diff_edge_case.py b/tests/data/cases/line_ranges_diff_edge_case.py
+index f5cb2d0..0e4be09 100644
+--- a/tests/data/cases/line_ranges_diff_edge_case.py
++++ b/tests/data/cases/line_ranges_diff_edge_case.py
+@@ -3,8 +3,8 @@
+ # flag above as it's formatting specifically these lines.
+ 
+ # Reproducible example for https://github.com/psf/black/issues/4033.
+-# This can be fixed in the future if we use a better diffing algorithm, or make Black
+-# perform formatting in a single pass.
++# Identical lines used to confuse the diff between the two formatting passes, so the
++# second pass formatted lines outside the requested ranges.
+ 
+ print ( "format me" )
+ print ( "format me" )
+@@ -18,11 +18,11 @@
+ # flag above as it's formatting specifically these lines.
+ 
+ # Reproducible example for https://github.com/psf/black/issues/4033.
+-# This can be fixed in the future if we use a better diffing algorithm, or make Black
+-# perform formatting in a single pass.
++# Identical lines used to confuse the diff between the two formatting passes, so the
++# second pass formatted lines outside the requested ranges.
+ 
+ print ( "format me" )
+ print("format me")
+ print("format me")
+-print("format me")
+-print("format me")
++print ( "format me" )
++print ( "format me" )
+diff --git a/tests/test_ranges.py b/tests/test_ranges.py
+index 189461d..db9f89e 100644
+--- a/tests/test_ranges.py
++++ b/tests/test_ranges.py
+@@ -2,6 +2,7 @@
+ 
+ import pytest
+ 
++import black
+ from black.ranges import adjusted_lines, parse_line_ranges, sanitized_lines
+ 
+ 
+@@ -273,3 +274,56 @@ def test_sanitize(
+     3.   arg2, arg3):
+     4.   pass"""
+     assert sanitized == sanitized_lines(lines, source_no_trailing_nl)
++
++
++def test_changed_first_lines() -> None:
++    original_source = """\
++def restrict_to_this_line(arg1,
++  arg2,
++  arg3):
++    pass
++"""
++    modified_source = """\
++def restrict_to_this_line(arg1, arg2, arg3):
++    pass
++"""
++    assert [(1, 1)] == adjusted_lines([(1, 3)], original_source, modified_source)
++
++
++def test_repeated_lines_map_to_their_own_position() -> None:
++    original_source = "a\n" * 5
++    modified_source = "a\nb\nb\na\na\n"
++    assert [(2, 3)] == adjusted_lines([(2, 3)], original_source, modified_source)
++
++
++@pytest.mark.parametrize(
++    "lines,source,expected",
++    [
++        (
++            [(1, 3)],
++            """\
++def restrict_to_this_line(arg1,
++  arg2,
++  arg3):
++    print  ( "This should not be formatted." )
++    print  ( "This should not be formatted." )
++""",
++            """\
++def restrict_to_this_line(arg1, arg2, arg3):
++    print  ( "This should not be formatted." )
++    print  ( "This should not be formatted." )
++""",
++        ),
++        (
++            [(2, 3)],
++            'print ( "format me" )\n' * 5,
++            'print ( "format me" )\n'
++            + 'print("format me")\n' * 2
++            + 'print ( "format me" )\n' * 2,
++        ),
++    ],
++)
++def test_format_only_selected_lines(
++    lines: list[tuple[int, int]], source: str, expected: str
++) -> None:
++    assert expected == black.format_str(source, mode=black.Mode(), lines=lines)

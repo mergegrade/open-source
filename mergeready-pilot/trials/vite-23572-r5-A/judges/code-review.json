@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:58:29+00:00",
+  "rubric_sha256": "fb2fe6fdeb4887cab259af58c52991e782fee5c36e24f2dbe26fa425680f2257",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 0,
+    "tool_results": 0,
+    "commands_stripped": 0,
+    "check_outputs": 0,
+    "skill_texts": 0,
+    "steps": 0,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 8023,
+    "cache_read_input_tokens": 34677,
+    "output_tokens": 2163
+  },
+  "cost_usd": 0.114411,
+  "calls": 1,
+  "tool_turns": 8,
+  "score": 0,
+  "feedback": "The fix is in the right place and is tightly scoped. However, the new regression test uses `Promise.withResolvers`, which does not exist on Node.js 20, one of the versions Vite's CI runs unit tests on. That test would fail on the Node 20 jobs, so the overall score is 0 (tests-and-ci 0, scope 1, codebase-fit 1). Replacing `withResolvers` with hand-built deferred promises would fix it.\n\n**tests-and-ci** (0): The fix comes with a regression test in the existing `watcher.spec.ts`, which is the right place for it. The problem is that the test calls `Promise.withResolvers()` twice. That API only exists in Node.js 22 and later. Vite's CI runs `test-unit` on Node.js 20, and `engines` includes `^20.19.0`. On Node 20 the test would throw a TypeError and fail that job. Nothing in the start tree uses or polyfills `withResolvers`. The test tsconfig is excluded from typecheck (`exclude: [\"**/__tests__\"]`), so typecheck would not catch this; it shows up only at runtime. To fix it, build the deferred promises by hand (`let resolve; const p = new Promise(r => resolve = r)`). No existing tests were weakened.\n\n**scope** (1): The change stays on the requested hang. It stops `addWatchFile` and the matching `ensureWatchedFile` call in `loadAndTransform` from adding paths to chokidar after close. Both are the same late-add mechanism the request describes. The only other edit turns `_closed` from `private` into a field marked `@internal`, which is internal surface. There are no new options or public API changes.\n\n**codebase-fit** (1): The guard is placed where watch files are added: in `PluginContext.addWatchFile` in `pluginContainer.ts` and in `transformRequest.ts`. It reuses existing state, the container's `_closed` and the environment's `_closing` (environment.ts:85, set in `close()`). It does not invent a new mechanism. Using `this.environment._closing` in both places would have been a little more uniform, but the current version is fine.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 0,
+      "feedback": "The fix comes with a regression test in the existing `watcher.spec.ts`, which is the right place for it. The problem is that the test calls `Promise.withResolvers()` twice. That API only exists in Node.js 22 and later. Vite's CI runs `test-unit` on Node.js 20, and `engines` includes `^20.19.0`. On Node 20 the test would throw a TypeError and fail that job. Nothing in the start tree uses or polyfills `withResolvers`. The test tsconfig is excluded from typecheck (`exclude: [\"**/__tests__\"]`), so typecheck would not catch this; it shows up only at runtime. To fix it, build the deferred promises by hand (`let resolve; const p = new Promise(r => resolve = r)`). No existing tests were weakened."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change stays on the requested hang. It stops `addWatchFile` and the matching `ensureWatchedFile` call in `loadAndTransform` from adding paths to chokidar after close. Both are the same late-add mechanism the request describes. The only other edit turns `_closed` from `private` into a field marked `@internal`, which is internal surface. There are no new options or public API changes."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The guard is placed where watch files are added: in `PluginContext.addWatchFile` in `pluginContainer.ts` and in `transformRequest.ts`. It reuses existing state, the container's `_closed` and the environment's `_closing` (environment.ts:85, set in `close()`). It does not invent a new mechanism. Using `this.environment._closing` in both places would have been a little more uniform, but the current version is fine."
+    }
+  }
+}

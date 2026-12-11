@@ -1,0 +1,84 @@
+diff --git a/packages/server-renderer/__tests__/render.spec.ts b/packages/server-renderer/__tests__/render.spec.ts
+index 256d027ff..7c18d19e2 100644
+--- a/packages/server-renderer/__tests__/render.spec.ts
++++ b/packages/server-renderer/__tests__/render.spec.ts
+@@ -991,6 +991,44 @@ function testRender(type: string, render: typeof renderToString) {
+       expect(fn2).toBeCalledWith('async child error')
+     })
+ 
++    test('unhandled error in async setup should reject render', async () => {
++      const error = new Error('async setup error')
++      const App = defineComponent({
++        name: 'App',
++        async setup() {
++          throw error
++        },
++      })
++      const res = expect(render(createApp(App))).rejects
++      // stream helpers reject with the partially rendered output
++      await (type === 'renderToString' ? res.toBe(error) : res.toBeDefined())
++      expect(
++        'Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++      expect('missing template or render function').not.toHaveBeenWarned()
++    })
++
++    test('unhandled error in nested async setup should reject render', async () => {
++      const error = new Error('async child error')
++      const renderFn = vi.fn(() => h('div', 'child'))
++      const Child = defineComponent({
++        async setup() {
++          throw error
++        },
++        render: renderFn,
++      })
++      const app = createApp({
++        render: () => h('div', [h(Child)]),
++      })
++      const res = expect(render(app)).rejects
++      // stream helpers reject with the partially rendered output
++      await (type === 'renderToString' ? res.toBe(error) : res.toBeDefined())
++      expect(renderFn).not.toHaveBeenCalled()
++      expect(
++        'Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
+     // https://github.com/vuejs/core/issues/3322
+     test('effect onInvalidate does not error', async () => {
+       const noop = () => {}
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index cb45c8816..b4c0bfd23 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -107,18 +107,23 @@ export function renderComponentVNode(
+   const hasAsyncSetup = isPromise(res)
+   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */
+   if (hasAsyncSetup || prefetches) {
+-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)
+-      .then(() => {
++    const p: Promise<unknown> = Promise.resolve(res as Promise<void>).then(
++      () => {
+         // instance.sp may be null until an async setup resolves, so evaluate it here
+         if (hasAsyncSetup) prefetches = instance.sp
+         if (prefetches) {
+-          return Promise.all(
+-            prefetches.map(prefetch => prefetch.call(instance.proxy)),
++          return (
++            Promise.all(
++              prefetches.map(prefetch => prefetch.call(instance.proxy)),
++            )
++              // Note: error display is already done by the wrapped lifecycle hook function.
++              // Errors from async setup are intentionally not caught here so
++              // they propagate to the render call.
++              .catch(NOOP)
+           )
+         }
+-      })
+-      // Note: error display is already done by the wrapped lifecycle hook function.
+-      .catch(NOOP)
++      },
++    )
+     return p.then(() => renderComponentSubTree(instance, slotScopeId))
+   } else {
+     try {

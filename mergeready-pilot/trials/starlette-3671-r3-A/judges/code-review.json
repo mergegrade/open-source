@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T08:15:53+00:00",
+  "rubric_sha256": "af7d61db18cd4ee9e7da315f21d3c2b51b0a99cbcb430d75d04fb89bf549d086",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 0,
+    "tool_results": 0,
+    "commands_stripped": 0,
+    "check_outputs": 0,
+    "skill_texts": 0,
+    "steps": 0,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 9008,
+    "cache_read_input_tokens": 25868,
+    "output_tokens": 1659
+  },
+  "cost_usd": 0.110442,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 1,
+  "feedback": "I'd expect Starlette's reviewers to approve this change as it is; all three criteria score 1.0. The fix is small and sits in `URL.__init__`'s no-netloc branch, where the bad URL is built. It collapses leading slash-like separators so the path can't be read as a host. Public-interface tests in `tests/test_datastructures.py` and `tests/test_requests.py` cover it, including the redirect from the task's reproduction. It adds no branch that coverage would miss and changes nothing outside the requested case.\n\n**tests-and-ci** (1): The fix has regression tests through public interfaces. `URL(scope=...)` is tested in `tests/test_datastructures.py` with parametrized cases for double slashes, triple slashes, a backslash, a tab and an inner `//` that should stay as it is. A contrast test checks that a `Host` header still keeps `//` in the path. `tests/test_requests.py` adds a test of `Request(scope).url` passed to `RedirectResponse`, which matches the reproduction in the task. The fix adds a single unconditional `sub` call and no new branch, so coverage stays at 100%. No existing test was weakened or skipped. Nothing needs a Python version newer than 3.11, and there are no docs or release-notes edits.\n\n**scope** (1): The change only touches the branch in `URL.__init__` that runs when `netloc is None`, which is the case the task describes. URLs built from a `Host` header or `server` entry, from a string or from components are unchanged. The regex also treats backslashes and tab/CR/LF as slashes. This stays in scope: those characters are how browsers turn a path into a scheme-relative URL, which is exactly the redirect problem in the task. No public items, options or dependencies are added.\n\n**codebase-fit** (1): The fix sits where the behavior is owned. At the start commit, `URL.__init__` (start/starlette/datastructures.py lines 56-63) builds the relative URL by placing the path straight into `url = f\"{path}?{query}\"` when there is no netloc. The patch normalizes the path right there, instead of in `Request` or in `RedirectResponse`. The module-level compiled regex with a leading underscore follows existing patterns such as `_HOST_RE` in `_utils.py` and `PARAM_REGEX` in `routing.py`. No existing helper already does this, so nothing is reimplemented.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The fix has regression tests through public interfaces. `URL(scope=...)` is tested in `tests/test_datastructures.py` with parametrized cases for double slashes, triple slashes, a backslash, a tab and an inner `//` that should stay as it is. A contrast test checks that a `Host` header still keeps `//` in the path. `tests/test_requests.py` adds a test of `Request(scope).url` passed to `RedirectResponse`, which matches the reproduction in the task. The fix adds a single unconditional `sub` call and no new branch, so coverage stays at 100%. No existing test was weakened or skipped. Nothing needs a Python version newer than 3.11, and there are no docs or release-notes edits."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change only touches the branch in `URL.__init__` that runs when `netloc is None`, which is the case the task describes. URLs built from a `Host` header or `server` entry, from a string or from components are unchanged. The regex also treats backslashes and tab/CR/LF as slashes. This stays in scope: those characters are how browsers turn a path into a scheme-relative URL, which is exactly the redirect problem in the task. No public items, options or dependencies are added."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix sits where the behavior is owned. At the start commit, `URL.__init__` (start/starlette/datastructures.py lines 56-63) builds the relative URL by placing the path straight into `url = f\"{path}?{query}\"` when there is no netloc. The patch normalizes the path right there, instead of in `Request` or in `RedirectResponse`. The module-level compiled regex with a leading underscore follows existing patterns such as `_HOST_RE` in `_utils.py` and `PARAM_REGEX` in `routing.py`. No existing helper already does this, so nothing is reimplemented."
+    }
+  }
+}

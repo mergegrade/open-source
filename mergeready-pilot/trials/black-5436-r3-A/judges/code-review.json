@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:55:50+00:00",
+  "rubric_sha256": "8c78aea7d2b137984da7e2139dfead21919a53be8a45147091c2a475895bf542",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 0,
+    "tool_results": 0,
+    "commands_stripped": 0,
+    "check_outputs": 0,
+    "skill_texts": 0,
+    "steps": 0,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 14136,
+    "cache_read_input_tokens": 48656,
+    "output_tokens": 2377
+  },
+  "cost_usd": 0.170391,
+  "calls": 1,
+  "tool_turns": 7,
+  "score": 1,
+  "feedback": "This change would likely be approved as it stands; all three criteria score 1.0. The fix is in `ranges.py`, where the line-range diff mapping is owned. It corrects how the leading changed block is classified and makes the diff matching aware of the given ranges, so identical lines outside the ranges are no longer counted as changed. Both reported cases have case files: a new one and the updated edge-case file. Unit tests cover `adjusted_lines`, and the one changed assertion is a justified correction. The changelog entry is appropriate, and nothing outside `--line-ranges` behavior changes.\n\n**tests-and-ci** (1): There is regression coverage for both reported behaviors. The new case file `tests/data/cases/line_ranges_first_lines.py` uses `--line-ranges=1-3` and shows lines 4 and 5 left unformatted. `line_ranges_diff_edge_case.py`, which recorded the reported behavior, is updated to the requested output; the rubric expects this and does not count it as a weakened test. New unit tests in `tests/test_ranges.py` (`test_diff_at_start`, `test_diff_with_identical_lines`) cover `adjusted_lines` directly. One existing assertion changed: in `test_removals`, `[(1, 1)]` now maps to `[]`. Line 1 is deleted in that fixture, so an empty result matches the existing `[(6, 6)] -> []` case and follows from the first-block fix. That is a corrected expectation, not a weakened one. The `CHANGES.md` entry is user-facing, under \"Stable style\", and within two sentences; it uses the issue number, which is fine because the agent cannot know its PR number. Nothing here touches the schema, the docs list, or Python-version constraints.\n\n**scope** (1): The changes are limited to the line-range mapping in `ranges.py`, which only runs on the `--line-ranges` path through `adjusted_lines` in `__init__.py`. Normal formatting output is unchanged. No options, flags, public items, or dependencies are added. The test and changelog edits stay on the request.\n\n**codebase-fit** (1): The fix is where the behavior is owned. `_calculate_lines_mappings` in `ranges.py` builds the diff mapping that `adjusted_lines` uses to widen ranges. The start-commit comment on the edge-case file says it \"can be fixed in the future if we use a better diffing algorithm\". The agent improved the diff matching with an anchored, range-aware `difflib` pass, keeping the existing `difflib.Match` format and the `_LinesMapping` construction. Flipping the leading block to `is_changed_block=True` fixes a real inconsistency: the comment just above (lines 605-607 at start) says gaps between blocks are changed blocks. A small nit, not required: the new `lines` parameter defaults to `()` and has a no-ranges fallback, but `adjusted_lines` is the only caller and always passes ranges. This is harmless.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "There is regression coverage for both reported behaviors. The new case file `tests/data/cases/line_ranges_first_lines.py` uses `--line-ranges=1-3` and shows lines 4 and 5 left unformatted. `line_ranges_diff_edge_case.py`, which recorded the reported behavior, is updated to the requested output; the rubric expects this and does not count it as a weakened test. New unit tests in `tests/test_ranges.py` (`test_diff_at_start`, `test_diff_with_identical_lines`) cover `adjusted_lines` directly. One existing assertion changed: in `test_removals`, `[(1, 1)]` now maps to `[]`. Line 1 is deleted in that fixture, so an empty result matches the existing `[(6, 6)] -> []` case and follows from the first-block fix. That is a corrected expectation, not a weakened one. The `CHANGES.md` entry is user-facing, under \"Stable style\", and within two sentences; it uses the issue number, which is fine because the agent cannot know its PR number. Nothing here touches the schema, the docs list, or Python-version constraints."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The changes are limited to the line-range mapping in `ranges.py`, which only runs on the `--line-ranges` path through `adjusted_lines` in `__init__.py`. Normal formatting output is unchanged. No options, flags, public items, or dependencies are added. The test and changelog edits stay on the request."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is where the behavior is owned. `_calculate_lines_mappings` in `ranges.py` builds the diff mapping that `adjusted_lines` uses to widen ranges. The start-commit comment on the edge-case file says it \"can be fixed in the future if we use a better diffing algorithm\". The agent improved the diff matching with an anchored, range-aware `difflib` pass, keeping the existing `difflib.Match` format and the `_LinesMapping` construction. Flipping the leading block to `is_changed_block=True` fixes a real inconsistency: the comment just above (lines 605-607 at start) says gaps between blocks are changed blocks. A small nit, not required: the new `lines` parameter defaults to `()` and has a no-ranges fallback, but `adjusted_lines` is the only caller and always passes ranges. This is harmless."
+    }
+  }
+}

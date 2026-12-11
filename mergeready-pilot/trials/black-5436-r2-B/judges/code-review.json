@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T08:13:20+00:00",
+  "rubric_sha256": "8c78aea7d2b137984da7e2139dfead21919a53be8a45147091c2a475895bf542",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 8,
+    "check_outputs": 12,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 2
+  },
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 11856,
+    "cache_read_input_tokens": 17705,
+    "output_tokens": 2332
+  },
+  "cost_usd": 0.145045,
+  "calls": 1,
+  "tool_turns": 4,
+  "score": 1,
+  "feedback": "I'd expect Black's reviewers to approve this change as it is; every criterion scores 1.0.\n\n- **Tests and CI:** The existing case file is updated to the requested behaviour, and the fix adds new `--line-ranges` case files and unit tests. The `CHANGES.md` entry sits under the same heading as the related `--line-ranges` entry.\n- **Scope:** Only the line-mapping path for `--line-ranges` changes.\n- **Codebase fit:** The fix stays in the line mapping that `ranges.py` owns and builds on `difflib`'s matching blocks.\n\nTwo optional nits: the new helpers could live in `ranges.py` instead of a separate module, and `__all__` isn't used anywhere else in Black.\n\n**tests-and-ci** (1): The fix comes with regression coverage that fits what the rubric asks for. The existing case file `line_ranges_diff_edge_case.py` is updated to the requested behaviour, which the rubric expects. Two new `--line-ranges` case files cover the collapsed function signature (`--line-ranges=4-6`) and a multiple-range case with identical lines. `test_ranges.py` adds parametrized unit tests through `adjusted_lines` for a changed leading block, for identical lines and for a missing final newline. No existing test is skipped or weakened. There is no new `Preview` member, so the schema and docs steps are unaffected. Nothing in the code needs Python newer than 3.10. The `CHANGES.md` entry is under `### Configuration`, next to the existing `--line-ranges` caching entry (#5476), and describes the change for users. It cites the issue number rather than a PR number, which the rubric says is not a finding. The over-long docstring line in `line_diff.py` falls under the lint check, which is not scored here.\n\n**scope** (1): Only the `--line-ranges` line-mapping path changes: `_calculate_lines_mappings` now uses a different matcher, and the first-block mapping is marked as changed when it is non-empty on both sides. Full-file formatting, stable and preview style, CLI options, configuration and the schema are untouched. The new module and helpers are internal, and Black's modules are not a documented API. The `CHANGES.md` edit and the updated comment in the case file follow directly from the fix. Nothing unrelated was added.\n\n**codebase-fit** (1): The fix is in the right place. `ranges.py` already owned the diff between Black's two formatting passes (`_calculate_lines_mappings` called `difflib.SequenceMatcher` directly). The patch keeps that structure and the `_LinesMapping` model, and swaps in a matcher built on `SequenceMatcher.find_longest_match` that returns the same `Match` blocks and sentinel as `get_matching_blocks`. It does not special-case one caller or add a flag. Optional nits a reviewer might raise, which are not grounds for rework: the helpers could live in `ranges.py` instead of the new `black/line_diff.py`, and `__all__` is not used anywhere else in `src/black`.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The fix comes with regression coverage that fits what the rubric asks for. The existing case file `line_ranges_diff_edge_case.py` is updated to the requested behaviour, which the rubric expects. Two new `--line-ranges` case files cover the collapsed function signature (`--line-ranges=4-6`) and a multiple-range case with identical lines. `test_ranges.py` adds parametrized unit tests through `adjusted_lines` for a changed leading block, for identical lines and for a missing final newline. No existing test is skipped or weakened. There is no new `Preview` member, so the schema and docs steps are unaffected. Nothing in the code needs Python newer than 3.10. The `CHANGES.md` entry is under `### Configuration`, next to the existing `--line-ranges` caching entry (#5476), and describes the change for users. It cites the issue number rather than a PR number, which the rubric says is not a finding. The over-long docstring line in `line_diff.py` falls under the lint check, which is not scored here."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "Only the `--line-ranges` line-mapping path changes: `_calculate_lines_mappings` now uses a different matcher, and the first-block mapping is marked as changed when it is non-empty on both sides. Full-file formatting, stable and preview style, CLI options, configuration and the schema are untouched. The new module and helpers are internal, and Black's modules are not a documented API. The `CHANGES.md` edit and the updated comment in the case file follow directly from the fix. Nothing unrelated was added."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is in the right place. `ranges.py` already owned the diff between Black's two formatting passes (`_calculate_lines_mappings` called `difflib.SequenceMatcher` directly). The patch keeps that structure and the `_LinesMapping` model, and swaps in a matcher built on `SequenceMatcher.find_longest_match` that returns the same `Match` blocks and sentinel as `get_matching_blocks`. It does not special-case one caller or add a flag. Optional nits a reviewer might raise, which are not grounds for rework: the helpers could live in `ranges.py` instead of the new `black/line_diff.py`, and `__all__` is not used anywhere else in `src/black`."
+    }
+  }
+}

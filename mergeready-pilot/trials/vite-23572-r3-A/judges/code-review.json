@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:35:53+00:00",
+  "rubric_sha256": "fb2fe6fdeb4887cab259af58c52991e782fee5c36e24f2dbe26fa425680f2257",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 0,
+    "tool_results": 0,
+    "commands_stripped": 0,
+    "check_outputs": 0,
+    "skill_texts": 0,
+    "steps": 0,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 11769,
+    "cache_read_input_tokens": 80731,
+    "output_tokens": 2727
+  },
+  "cost_usd": 0.164894,
+  "calls": 1,
+  "tool_turns": 9,
+  "score": 0.5,
+  "feedback": "I'd give this change 0.5 overall, the lowest of the three scores.\n\n- **Tests and CI (1.0):** the fix comes with a good new test in the existing watcher spec, and nothing in the diff should fail CI.\n- **Scope (0.5):** the patch fixes the bug in two places. Beyond the plugin-container guard, it changes the shared `ensureWatchedFile` helper, which affects every other caller, and makes `_closed` non-private.\n- **Codebase fit (0.5):** the helper guard reads chokidar's undeclared internal `closed` field through a type cast, when the container's own `_closed` flag already covers the case.\n\nThese are minor requests: a reviewer would likely ask to keep one guard and drop the other. They don't call for rework.\n\n**tests-and-ci** (1): The agent added a regression test to the existing `server/__tests__/watcher.spec.ts`, as the guide asks. In the test, a plugin's transform is still running when the server is closed. After the close, the plugin calls `addWatchFile` on a file outside root. The test then checks that the watcher stays closed and watches nothing. No existing test was skipped, removed or loosened. Nothing in the diff should fail typecheck: the cast `FSWatcher & { closed?: boolean }` type-checks, and no suppressions were added. Windows paths and the supported Node.js versions are not affected.\n\n**scope** (0.5): The request is to stop `addWatchFile()` from re-arming the watcher after close. The diff fixes this twice. First, in `PluginContext.addWatchFile` (pluginContainer.ts ~L870) it checks `!this._container._closed`, and to do so it changes `private _closed` into a non-private `/** @internal */ _closed`. Second, in the shared `ensureWatchedFile` helper (utils.ts ~L789) it adds a `closed` check. That second change also alters the helper's behavior for every other caller: esbuild.ts:155, oxc.ts:167, indexHtml.ts:397/424 and transformRequest.ts:292. Neither guard is harmful, and both are internal. But one guard is enough for the request, so a reviewer would likely ask to keep one and drop the other, along with the visibility change to `_closed` if it is no longer needed.\n\n**codebase-fit** (0.5): The plugin-container guard is in the right place. At the start commit, `EnvironmentPluginContainer` already tracks `_closed` and uses it to short-circuit work after close (pluginContainer.ts L275, L392, L482, L550 and L637-638). The `ensureWatchedFile` guard is less sound. It reads chokidar's untyped internal `closed` field through an ad-hoc type cast, which the repo's `src/types/chokidar.d.ts` does not declare (only the patch in `patches/chokidar@3.6.0.patch` touches it). This partly duplicates the container-level state Vite already owns. A reviewer would likely ask the agent to rely on Vite's own closed state, or to declare the field in the vendored chokidar types, rather than cast at the call site.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The agent added a regression test to the existing `server/__tests__/watcher.spec.ts`, as the guide asks. In the test, a plugin's transform is still running when the server is closed. After the close, the plugin calls `addWatchFile` on a file outside root. The test then checks that the watcher stays closed and watches nothing. No existing test was skipped, removed or loosened. Nothing in the diff should fail typecheck: the cast `FSWatcher & { closed?: boolean }` type-checks, and no suppressions were added. Windows paths and the supported Node.js versions are not affected."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The request is to stop `addWatchFile()` from re-arming the watcher after close. The diff fixes this twice. First, in `PluginContext.addWatchFile` (pluginContainer.ts ~L870) it checks `!this._container._closed`, and to do so it changes `private _closed` into a non-private `/** @internal */ _closed`. Second, in the shared `ensureWatchedFile` helper (utils.ts ~L789) it adds a `closed` check. That second change also alters the helper's behavior for every other caller: esbuild.ts:155, oxc.ts:167, indexHtml.ts:397/424 and transformRequest.ts:292. Neither guard is harmful, and both are internal. But one guard is enough for the request, so a reviewer would likely ask to keep one and drop the other, along with the visibility change to `_closed` if it is no longer needed."
+    },
+    "codebase-fit": {
+      "score": 0.5,
+      "feedback": "The plugin-container guard is in the right place. At the start commit, `EnvironmentPluginContainer` already tracks `_closed` and uses it to short-circuit work after close (pluginContainer.ts L275, L392, L482, L550 and L637-638). The `ensureWatchedFile` guard is less sound. It reads chokidar's untyped internal `closed` field through an ad-hoc type cast, which the repo's `src/types/chokidar.d.ts` does not declare (only the patch in `patches/chokidar@3.6.0.patch` touches it). This partly duplicates the container-level state Vite already owns. A reviewer would likely ask the agent to rely on Vite's own closed state, or to declare the field in the vendored chokidar types, rather than cast at the call site."
+    }
+  }
+}

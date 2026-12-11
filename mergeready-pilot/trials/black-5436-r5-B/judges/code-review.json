@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T08:05:46+00:00",
+  "rubric_sha256": "8c78aea7d2b137984da7e2139dfead21919a53be8a45147091c2a475895bf542",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 8,
+    "check_outputs": 12,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 1
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 13517,
+    "cache_read_input_tokens": 51317,
+    "output_tokens": 2335
+  },
+  "cost_usd": 0.165131,
+  "calls": 1,
+  "tool_turns": 6,
+  "score": 0.5,
+  "feedback": "Reviewers would likely ask for one small change before approving; the overall score is 0.5, the lowest of the three. The fix is in the right place, the line-mapping diff behind `--line-ranges`. It has good regression coverage through case files and unit tests, and a changelog entry. The one minor request is under scope: the patch moves the line-mapping helpers out of `ranges.py` into a new module, `lines_mapping.py`, and makes their names public. The fix didn't need this, and a reviewer would likely ask to keep them private in `ranges.py`. Tests-and-CI and codebase fit each score 1.0.\n\n**tests-and-ci** (1): Both reported behaviors have regression coverage. There are two new case files: `line_ranges_two_passes_first_line.py` with `--line-ranges=1-3` and `line_ranges_same_content.py` with `--line-ranges=5-6 --line-ranges=8-8`. The patch also adds unit tests in `tests/test_ranges.py` (`test_diff_at_first_line` and the parametrized `test_diffs_with_same_content`). The start's `line_ranges_diff_edge_case.py` now expects the requested output, which the rubric anticipates. In `test_diffs`, one assertion changes from `[(1, 1)]` to `[]`. Before the fix, a changed first line was wrongly mapped as unchanged, so this update follows the requested fix and does not weaken the test. A `CHANGES.md` entry was added under \"Stable style\", which fits a `--line-ranges` output fix. It cites the issue number in place of the PR number, which is acceptable as a placeholder. The diff shows no new Preview member, Markdown issue or code that needs a Python newer than 3.10.\n\n**scope** (0.5): The behavior change is limited to the diff mapping that `adjusted_lines` uses during the second `--line-ranges` pass, so formatting without `--line-ranges` is unaffected. However, the patch also moves the whole `_LinesMapping`, `_calculate_lines_mappings` and `_find_lines_mapping_index` code out of `src/black/ranges.py` into a new module, `src/black/lines_mapping.py`. It also renames them as public names (`LinesMapping`, `calculate_lines_mappings`, `find_lines_mapping_index`). The fix did not need this relocation: about 110 lines move and the review diff gets harder to read. A reviewer would likely ask to keep these helpers private in `ranges.py` and change them where they are. This is a minor request, not a rework.\n\n**codebase-fit** (1): The fix is where the behavior lives: the difflib-based line mapping that `adjusted_lines` uses to carry ranges into the second formatting pass (the start's `ranges.py` `_calculate_lines_mappings`; `__init__.py` around line 1840 points to #4033). The first-line bug is fixed by correctly marking the gap before the first matching block as changed. The duplicate-line issue is handled by subclassing `difflib.SequenceMatcher` to prefer diagonal-aligned matches, so it builds on the existing diff machinery without special-casing callers. The new module placement is counted under scope.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "Both reported behaviors have regression coverage. There are two new case files: `line_ranges_two_passes_first_line.py` with `--line-ranges=1-3` and `line_ranges_same_content.py` with `--line-ranges=5-6 --line-ranges=8-8`. The patch also adds unit tests in `tests/test_ranges.py` (`test_diff_at_first_line` and the parametrized `test_diffs_with_same_content`). The start's `line_ranges_diff_edge_case.py` now expects the requested output, which the rubric anticipates. In `test_diffs`, one assertion changes from `[(1, 1)]` to `[]`. Before the fix, a changed first line was wrongly mapped as unchanged, so this update follows the requested fix and does not weaken the test. A `CHANGES.md` entry was added under \"Stable style\", which fits a `--line-ranges` output fix. It cites the issue number in place of the PR number, which is acceptable as a placeholder. The diff shows no new Preview member, Markdown issue or code that needs a Python newer than 3.10."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The behavior change is limited to the diff mapping that `adjusted_lines` uses during the second `--line-ranges` pass, so formatting without `--line-ranges` is unaffected. However, the patch also moves the whole `_LinesMapping`, `_calculate_lines_mappings` and `_find_lines_mapping_index` code out of `src/black/ranges.py` into a new module, `src/black/lines_mapping.py`. It also renames them as public names (`LinesMapping`, `calculate_lines_mappings`, `find_lines_mapping_index`). The fix did not need this relocation: about 110 lines move and the review diff gets harder to read. A reviewer would likely ask to keep these helpers private in `ranges.py` and change them where they are. This is a minor request, not a rework."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is where the behavior lives: the difflib-based line mapping that `adjusted_lines` uses to carry ranges into the second formatting pass (the start's `ranges.py` `_calculate_lines_mappings`; `__init__.py` around line 1840 points to #4033). The first-line bug is fixed by correctly marking the gap before the first matching block as changed. The duplicate-line issue is handled by subclassing `difflib.SequenceMatcher` to prefer diagonal-aligned matches, so it builds on the existing diff machinery without special-casing callers. The new module placement is counted under scope."
+    }
+  }
+}
