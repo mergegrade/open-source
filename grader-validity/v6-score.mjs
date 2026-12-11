@@ -18,7 +18,7 @@ export function languageName(language, path) {
   return language;
 }
 
-async function score(base, token, path, source, name) {
+export async function score(base, token, path, source, name) {
   for (let attempt = 1; ; attempt++) {
     const started = Date.now();
     const res = await fetch(`${base}/internal/score-file`, {
