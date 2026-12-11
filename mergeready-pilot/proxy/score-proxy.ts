@@ -8,19 +8,21 @@
 //     MG_APP_DIR=$PWD npx tsx <open-source>/mergeready-pilot/proxy/score-proxy.ts
 // Env: MG_TOKEN_FILE (default ~/.mergegrade-internal-token), MG_BASE_URL (default
 // https://app.mergegrade.dev), MG_PROXY_HOST (default 127.0.0.1), MG_PROXY_PORT (default 8787),
-// MG_PROXY_LOG (default ./proxy-log.jsonl).
+// MG_PROXY_LOG (default ./proxy-log.jsonl), MG_GATE_MODE (ratchet | step5 | absolute, default
+// ratchet; PREREGISTRATION-GATE.md). One proxy serves one mode: restart it between arms.
 import { appendFileSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseCheckRequest, renderReply, type FileScore, type ProductCode } from "./check";
+import { parseCheckRequest, parseGateMode, renderReply, type FileScore, type GateMode, type ProductCode } from "./check";
 
 const APP_DIR = resolve(process.env.MG_APP_DIR ?? process.cwd());
 const BASE_URL = process.env.MG_BASE_URL ?? "https://app.mergegrade.dev";
 const HOST = process.env.MG_PROXY_HOST ?? "127.0.0.1";
 const PORT = Number(process.env.MG_PROXY_PORT ?? 8787);
 const LOG = process.env.MG_PROXY_LOG ?? "proxy-log.jsonl";
+const MODE: GateMode = parseGateMode(process.env.MG_GATE_MODE);
 /** Larger bodies are refused before reading on (the engine's own limit is 400,000 characters a file). */
 const MAX_BODY = 4_000_000;
 
@@ -100,8 +102,8 @@ async function handle(product: ProductCode, req: IncomingMessage, res: ServerRes
   const scored = await Promise.all(
     files.map(async (f) => ({ path: f.path, head: await scoreSource(f.path, f.source), base: f.base === null ? null : await scoreBase(f.path, f.base) })),
   );
-  const reply = renderReply(product, scored, request.files.length - files.length);
-  appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), ms: Date.now() - started, label: request.label, files: scored, passed: reply.passed }) + "\n");
+  const reply = renderReply(product, scored, request.files.length - files.length, MODE);
+  appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), ms: Date.now() - started, label: request.label, mode: MODE, files: scored, passed: reply.passed }) + "\n");
   res.writeHead(200, { "content-type": "text/plain; charset=utf-8" }).end(reply.text);
 }
 
@@ -114,7 +116,7 @@ async function main(): Promise<void> {
       if (!res.headersSent) res.writeHead(502);
       res.end("scoring failed; try once more, then finish without it\n");
     });
-  }).listen(PORT, HOST, () => console.log(`score proxy on http://${HOST}:${PORT}/check (log ${LOG})`));
+  }).listen(PORT, HOST, () => console.log(`score proxy on http://${HOST}:${PORT}/check (gate ${MODE}, log ${LOG})`));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) void main();

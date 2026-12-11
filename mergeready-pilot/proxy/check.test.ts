@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { parseCheckRequest, renderReply, type ProductCode, type ScoredPair } from "./check";
+import { barBase, parseCheckRequest, parseGateMode, renderReply, type ProductCode, type ScoredPair } from "./check";
 import { toFileScore } from "./score-proxy";
 
 const APP = resolve(process.env.MG_APP_DIR ?? "../mergegrade-app");
@@ -45,6 +45,31 @@ test("a new file needs 85", async () => {
   const p = await product();
   assert.equal(renderReply(p, [{ path: "src/new.ts", head: scored(80, 4), base: null }], 0).passed, false);
   assert.equal(renderReply(p, [{ path: "src/new.ts", head: scored(86, 4.3), base: null }], 0).passed, true);
+});
+
+test("gate modes move a changed file's bar and keep the start score in the reply", async () => {
+  const p = await product();
+  const pair: ScoredPair[] = [{ path: "src/pkg/core.py", head: scored(66, 3), base: scored(62, 3) }];
+  assert.equal(renderReply(p, pair, 0, "ratchet").passed, true);
+  const step = renderReply(p, pair, 0, "step5");
+  assert.equal(step.passed, false);
+  assert.match(step.text, /66\.0 \(start 62\.0\)/);
+  assert.match(step.text, /66\.0 < 67\.0/);
+  assert.equal(renderReply(p, [{ ...pair[0], head: scored(66.6, 3) }], 0, "step5").passed, true);
+  const abs = renderReply(p, pair, 0, "absolute");
+  assert.equal(abs.passed, false);
+  assert.match(abs.text, /66\.0 < 85\.0/);
+  assert.equal(renderReply(p, [{ ...pair[0], head: scored(85.2, 4.3) }], 0, "absolute").passed, true);
+});
+
+test("barBase and parseGateMode", () => {
+  assert.equal(barBase(62, "ratchet"), 62);
+  assert.equal(barBase(62, "step5"), 67);
+  assert.equal(barBase(82, "step5"), 85);
+  assert.equal(barBase(40, "absolute"), 85);
+  assert.equal(parseGateMode(undefined), "ratchet");
+  assert.equal(parseGateMode("absolute"), "absolute");
+  assert.throws(() => parseGateMode("85"));
 });
 
 test("toFileScore reads the engine answer and rejects malformed ones", () => {
