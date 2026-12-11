@@ -50,6 +50,32 @@ class Redaction(unittest.TestCase):
         self.assertEqual([c["tool_call_id"] for c in edit["tool_calls"]], ["e1"])
         self.assertEqual([r["source_call_id"] for r in edit["observation"]["results"]], ["e1"])
 
+    def test_chained_command_keeps_the_other_work(self):
+        rules = (jc.SKILL_DIR / "rules-python.md").read_text(encoding="utf-8").strip()
+        traj = {"steps": [
+            {"step_id": 1, "source": "user", "message": "Fix it."},
+            {"step_id": 2, "source": "agent", "message": "",
+             "tool_calls": [{"tool_call_id": "r", "function_name": "Bash", "arguments": {
+                 "command": "cat /logs/skills/mergegrade-check/rules-python.md; grep -n scope a.py"}}],
+             "observation": {"results": [{"source_call_id": "r", "content": rules + "\n12: scope = 1\n"}]}},
+            {"step_id": 3, "source": "agent", "message": "",
+             "tool_calls": [{"tool_call_id": "t", "function_name": "Bash", "arguments": {
+                 "command": "cd /app; python -m pytest -q 2>&1|tail -1; python3 /s/mergegrade-check/scripts/mg_check.py round 1"}}],
+             "observation": {"results": [{"source_call_id": "t", "content":
+                 "5 passed\nMergeGrade check: FAILED (1 scored file)\n- a.py: 60.4 (start 61.8)\n\nFix prompt:\nImprove\n"
+                 "[metadata] {\"x\": 1}"}]}}]}
+        out, counts = jc.redact_trajectory(traj)
+        text = json.dumps(out).lower()
+        for marker in ("mergegrade", "mg_check", "fix prompt", "60.4"):
+            self.assertNotIn(marker, text)
+        self.assertEqual(out["steps"][1]["tool_calls"][0]["arguments"]["command"], "grep -n scope a.py")
+        self.assertEqual(out["steps"][1]["observation"]["results"][0]["content"].strip(), "12: scope = 1")
+        self.assertEqual(out["steps"][2]["tool_calls"][0]["arguments"]["command"],
+                         "cd /app; python -m pytest -q 2>&1|tail -1")
+        self.assertEqual(out["steps"][2]["observation"]["results"][0]["content"], '5 passed\n[metadata] {"x": 1}')
+        self.assertEqual((counts["commands_stripped"], counts["check_outputs"], counts["skill_texts"], counts["steps"]),
+                         (2, 1, 1, 0))
+
     def test_arm_a_is_untouched_apart_from_counts(self):
         plain = {"steps": [{"step_id": 1, "source": "user", "message": "Fix it."},
                            {"step_id": 2, "source": "agent", "message": "Fixed.",

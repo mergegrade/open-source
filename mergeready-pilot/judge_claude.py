@@ -84,9 +84,73 @@ def _text(value) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
 
-def _is_check_call(call: dict) -> bool:
-    """A tool call that runs the MergeGrade check or loads its skill."""
-    return bool(CHECK_MARKERS.search(_text(call.get("function_name", "")) + " " + _text(call.get("arguments", ""))))
+SHELL_SEPARATOR = re.compile(r"(&&|\|\||;|\n)")
+CHECK_OUTPUT = re.compile(r"^MergeGrade check(?: unavailable|:).*?(?=^\[(?:stdout|stderr|metadata)\]|\Z)",
+                          re.MULTILINE | re.DOTALL)
+SKILL_DIR = HERE / "skill" / "mergegrade-check"
+SKILL_TEXTS = sorted((path.read_text(encoding="utf-8").strip() for path in SKILL_DIR.glob("*.md")), key=len, reverse=True)
+
+
+def strip_command(command: str) -> str:
+    """A shell command without the parts that run mg_check or read the skill's files (split at ;, &&, || and
+    newlines; everything else is kept as written)."""
+    parts = SHELL_SEPARATOR.split(command)
+    kept: list[str] = []
+    for index in range(0, len(parts), 2):
+        segment = parts[index]
+        if CHECK_MARKERS.search(segment):
+            continue
+        if kept:
+            kept.append(parts[index - 1])
+        kept.append(segment)
+    return "".join(kept).strip() if any(CHECK_MARKERS.search(parts[i]) for i in range(0, len(parts), 2)) else command
+
+
+def strip_output(text: str, counts: dict) -> str:
+    """A tool result without mg_check's report blocks and without the skill's file texts."""
+    text, removed = CHECK_OUTPUT.subn("", text)
+    counts["check_outputs"] += removed
+    for skill_text in SKILL_TEXTS:
+        if skill_text and skill_text in text:
+            text = text.replace(skill_text, "")
+            counts["skill_texts"] += 1
+    return text
+
+
+def _map_strings(value, change):
+    if isinstance(value, str):
+        return change(value)
+    if isinstance(value, list):
+        return [_map_strings(item, change) for item in value]
+    if isinstance(value, dict):
+        return {key: _map_strings(item, change) for key, item in value.items()}
+    return value
+
+
+def _map_commands(value, counts: dict) -> None:
+    """Strip the mg_check part of every "command" string inside a tool call, wherever Harbor copied it."""
+    if isinstance(value, list):
+        for item in value:
+            _map_commands(item, counts)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if key == "command" and isinstance(item, str) and CHECK_MARKERS.search(item):
+                value[key] = strip_command(item)
+                counts["commands_stripped"] += 1
+            else:
+                _map_commands(item, counts)
+
+
+def _check_call_kind(call: dict) -> str | None:
+    """"drop" for a call that only runs the check or loads/reads the skill, "strip" for a shell command that also
+    does other work, None for a call with no trace of arm B."""
+    arguments = call.get("arguments")
+    if not CHECK_MARKERS.search(_text(call.get("function_name", "")) + " " + _text(arguments)):
+        return None
+    command = arguments.get("command") if isinstance(arguments, dict) else None
+    if isinstance(command, str) and strip_command(command):
+        return "strip"
+    return "drop"
 
 
 def _scrub(value, counts: dict):
@@ -107,18 +171,25 @@ def _scrub(value, counts: dict):
 def redact_trajectory(trajectory: dict) -> tuple[dict, dict]:
     """The trajectory with every trace of arm B removed, used for both arms, and what was removed.
 
-    Drops every tool call that runs mg_check or loads/mentions the mergegrade-check skill, with its
-    result; drops an agent step whose only tool calls were those (its message too), and any non-agent
-    step that carries the skill's text
-    (the skill being loaded); removes the appended system-prompt sentence(s) starting "MergeGrade
-    grades the code quality"; then replaces remaining "MergeGrade" (any case) with "a style checker".
+    A tool call that only runs mg_check or loads or reads the mergegrade-check skill is dropped with its
+    result; a shell command that runs mg_check alongside other work keeps the other work: the mg_check
+    part of the command and mg_check's report in the result are cut (Amendment 3). An agent step whose
+    only tool calls were dropped goes too (its message as well), and so does a non-agent step carrying
+    the skill's text. Every result loses the skill's file texts. The appended system-prompt sentence(s)
+    starting "MergeGrade grades the code quality" are removed, then any remaining "MergeGrade" (any
+    case) becomes "a style checker".
     """
     out = copy.deepcopy(trajectory)
-    counts = {"tool_calls": 0, "tool_results": 0, "steps": 0, "system_sentences": 0, "name_replacements": 0}
+    counts = {"tool_calls": 0, "tool_results": 0, "commands_stripped": 0, "check_outputs": 0, "skill_texts": 0,
+              "steps": 0, "system_sentences": 0, "name_replacements": 0}
     steps = []
     for step in out.get("steps") or []:
         calls = step.get("tool_calls") or []
-        dropped = {call.get("tool_call_id") for call in calls if _is_check_call(call)}
+        kinds = {call.get("tool_call_id"): _check_call_kind(call) for call in calls}
+        dropped = {cid for cid, kind in kinds.items() if kind == "drop"}
+        for call in calls:
+            if kinds.get(call.get("tool_call_id")) == "strip":  # arguments and their raw copy under "extra"
+                _map_commands(call, counts)
         if dropped:
             counts["tool_calls"] += len(dropped)
             step["tool_calls"] = [call for call in calls if call.get("tool_call_id") not in dropped]
@@ -132,14 +203,11 @@ def redact_trajectory(trajectory: dict) -> tuple[dict, dict]:
                 step.pop("tool_calls")
                 if not kept:
                     step.pop("observation", None)
-        elif step.get("source") != "agent" and step.get("source") != "system" and CHECK_MARKERS.search(_text(step.get("message", ""))):
+        elif step.get("source") not in ("agent", "system") and CHECK_MARKERS.search(_text(step.get("message", ""))):
             counts["steps"] += 1  # the skill's text arriving as a user turn: the skill being loaded
             continue
-        observation = step.get("observation") or {}
-        for result in observation.get("results") or []:  # a result of a kept call that loads the skill
-            if CHECK_MARKERS.search(_text(result.get("content", ""))) and "SKILL.md" in _text(result.get("content", "")):
-                result["content"] = "[removed]"
-                counts["tool_results"] += 1
+        if step.get("observation"):  # the result text and its raw copies under "extra"
+            step["observation"] = _map_strings(step["observation"], lambda text: strip_output(text, counts))
         if dropped and not step.get("tool_calls") and step.get("source") == "agent":
             counts["steps"] += 1  # a step that only ran the check or loaded its skill, with the words around it
             continue

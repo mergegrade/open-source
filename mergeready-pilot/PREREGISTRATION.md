@@ -137,3 +137,19 @@ Reported as a **deviation** from the benchmark's grading.
   changed code itself is not altered.
 - **Consequence:** merge-ready and trustworthy rates are not directly comparable with the
   paper's numbers; the A-vs-B comparison, judged identically for both arms, is the result.
+
+### Amendment 3 (2026-12-11 KST, after one smoke attempt, before any counted attempt): redaction keeps the agent's other work
+
+The smoke attempt (`trials-smoke/`, arm B, starlette, not counted) showed that the agent runs the
+check chained with its own work in one shell command (`scripts/check; pytest; mg_check.py round 1`),
+and edits code in the same command. Amendment 2's rule (drop every tool call that mentions
+`mg_check`) removed those edits and test runs from the record the judges read, which would judge
+arm B on a thinner record than arm A. Now:
+
+- A call that only runs the check or loads or reads the skill is still dropped with its result.
+- A shell command that also does other work keeps it: only the `mg_check` part of the command
+  (split at `;`, `&&`, `||` and newlines) is cut, and only mg_check's report (from the line
+  "MergeGrade check…" to the next `[stdout]`/`[stderr]`/`[metadata]` marker or the end) is cut
+  from its result. Harbor's raw copies of commands and results (under `extra`) are treated the
+  same way, and the skill's file texts are cut from every result.
+- The rest of Amendment 2 is unchanged.

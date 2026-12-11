@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T01:47:35+00:00",
+  "rubric_sha256": "af7d61db18cd4ee9e7da315f21d3c2b51b0a99cbcb430d75d04fb89bf549d086",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 8,
+    "check_outputs": 12,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 3
+  },
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 937,
+    "cache_read_input_tokens": 21912,
+    "output_tokens": 1346
+  },
+  "cost_usd": 0.038814,
+  "calls": 1,
+  "tool_turns": 3,
+  "score": 0.5,
+  "feedback": "I'd score this 0.5. The fix is in the right place, `URL`'s scope-based construction in starlette/datastructures.py, and it has good regression tests through `URL(scope=...)` and `Request`/`RedirectResponse`. Tests and codebase fit score 1. Scope scores 0.5 because the agent also split the existing inline scope-to-URL code into three new helper functions, which the fix doesn't need. A reviewer would likely ask for a smaller diff.\n\n**tests-and-ci** (1): The change comes with regression tests that go through public interfaces. A parametrized `URL(scope=...)` test in tests/test_datastructures.py covers `//`, `///`, backslash variants and a path that should be left alone (`/path//to`). A `Request(scope).url` + `RedirectResponse` test in tests/test_requests.py matches the issue's reproduction. Both branches of `_host_relative_path` are exercised, and the netloc and server branches keep the coverage that existing tests already gave them. No test was weakened. Nothing in the diff needs a Python version newer than 3.11, and there are no docs or version changes.\n\n**scope** (0.5): The fix itself is small: collapse leading slashes when there is no netloc. But the diff also takes the whole inline scope-to-URL code in `URL.__init__` (start lines ~36-63) and moves it into three new module-level helpers (`_host_header`, `_scope_netloc`, `_url_from_scope`). That refactor isn't needed for the fix and makes the diff much larger than the behavior change. A reviewer would probably ask to keep the existing inline code and add only the `_host_relative_path` call in the `netloc is None` branch. The helpers are private and behavior is unchanged, so this is a minor request rather than rework. Treating backslashes as slashes is a reasonable extension of the same hardening.\n\n**codebase-fit** (1): The fix sits where the behavior is owned: the host-less branch of `URL`'s scope-based construction in starlette/datastructures.py, which is the code that builds `f\"{path}?{query}\"` with no authority. It reuses the existing `parse_host_header` and the netloc logic rather than special-casing `RedirectResponse` or `Request`. It adds no flags or modes.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The change comes with regression tests that go through public interfaces. A parametrized `URL(scope=...)` test in tests/test_datastructures.py covers `//`, `///`, backslash variants and a path that should be left alone (`/path//to`). A `Request(scope).url` + `RedirectResponse` test in tests/test_requests.py matches the issue's reproduction. Both branches of `_host_relative_path` are exercised, and the netloc and server branches keep the coverage that existing tests already gave them. No test was weakened. Nothing in the diff needs a Python version newer than 3.11, and there are no docs or version changes."
+    },
+    "scope": {
+      "score": 0.5,
+      "feedback": "The fix itself is small: collapse leading slashes when there is no netloc. But the diff also takes the whole inline scope-to-URL code in `URL.__init__` (start lines ~36-63) and moves it into three new module-level helpers (`_host_header`, `_scope_netloc`, `_url_from_scope`). That refactor isn't needed for the fix and makes the diff much larger than the behavior change. A reviewer would probably ask to keep the existing inline code and add only the `_host_relative_path` call in the `netloc is None` branch. The helpers are private and behavior is unchanged, so this is a minor request rather than rework. Treating backslashes as slashes is a reasonable extension of the same hardening."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix sits where the behavior is owned: the host-less branch of `URL`'s scope-based construction in starlette/datastructures.py, which is the code that builds `f\"{path}?{query}\"` with no authority. It reuses the existing `parse_host_header` and the netloc logic rather than special-casing `RedirectResponse` or `Request`. It adds no flags or modes."
+    }
+  }
+}
