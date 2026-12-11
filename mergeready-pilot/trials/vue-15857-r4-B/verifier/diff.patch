@@ -1,0 +1,68 @@
+diff --git a/packages/server-renderer/__tests__/render.spec.ts b/packages/server-renderer/__tests__/render.spec.ts
+index 256d027ff..21dcd0c62 100644
+--- a/packages/server-renderer/__tests__/render.spec.ts
++++ b/packages/server-renderer/__tests__/render.spec.ts
+@@ -991,6 +991,27 @@ function testRender(type: string, render: typeof renderToString) {
+       expect(fn2).toBeCalledWith('async child error')
+     })
+ 
++    test('unhandled error in async setup rejects the render', async () => {
++      const Child = defineComponent({
++        async setup() {
++          throw new Error('async setup error')
++        },
++        render: () => h('div', 'child'),
++      })
++      const app = createApp({
++        render: () => h('div', [h(Child)]),
++      })
++
++      // the stream test helpers reject with the partial output, not the error
++      const rejection = expect(render(app)).rejects
++      await (type === 'renderToString'
++        ? rejection.toThrow('async setup error')
++        : rejection.toBeDefined())
++      expect(
++        '[Vue warn]: Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
+     // https://github.com/vuejs/core/issues/3322
+     test('effect onInvalidate does not error', async () => {
+       const noop = () => {}
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index cb45c8816..e879399e9 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -107,18 +107,24 @@ export function renderComponentVNode(
+   const hasAsyncSetup = isPromise(res)
+   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */
+   if (hasAsyncSetup || prefetches) {
+-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)
+-      .then(() => {
++    // Errors from async setup are not caught here: setupComponent has already
++    // routed them through handleError, and anything it rethrows must reject
++    // the render, just like a synchronous setup error would.
++    const p: Promise<unknown> = Promise.resolve(res as Promise<void>).then(
++      () => {
+         // instance.sp may be null until an async setup resolves, so evaluate it here
+         if (hasAsyncSetup) prefetches = instance.sp
+         if (prefetches) {
+-          return Promise.all(
+-            prefetches.map(prefetch => prefetch.call(instance.proxy)),
++          return (
++            Promise.all(
++              prefetches.map(prefetch => prefetch.call(instance.proxy)),
++            )
++              // Note: error display is already done by the wrapped lifecycle hook function.
++              .catch(NOOP)
+           )
+         }
+-      })
+-      // Note: error display is already done by the wrapped lifecycle hook function.
+-      .catch(NOOP)
++      },
++    )
+     return p.then(() => renderComponentSubTree(instance, slotScopeId))
+   } else {
+     try {

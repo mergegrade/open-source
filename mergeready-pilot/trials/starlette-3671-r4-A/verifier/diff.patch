@@ -1,0 +1,101 @@
+diff --git a/starlette/datastructures.py b/starlette/datastructures.py
+index 662370b..e2b9c93 100644
+--- a/starlette/datastructures.py
++++ b/starlette/datastructures.py
+@@ -23,6 +23,13 @@ _KeyType = TypeVar("_KeyType")
+ _CovariantValueType = TypeVar("_CovariantValueType", covariant=True)
+ 
+ 
++def _starts_with_double_slash(path: str) -> bool:
++    # Browsers strip ASCII tab and newline characters and treat "\\" like "/" in
++    # special-scheme URLs, so take both into account.
++    stripped = path.replace("\t", "").replace("\n", "").replace("\r", "")
++    return len(stripped) >= 2 and stripped[0] in "/\\" and stripped[1] in "/\\"
++
++
+ class URL:
+     def __init__(
+         self,
+@@ -60,6 +67,13 @@ class URL:
+             if netloc is not None:
+                 url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment="").geturl()
+             else:
++                # Without an authority the URL is relative. A path such as "//host/x"
++                # (or "/\\host/x", which browsers treat the same way) would otherwise be
++                # read as a network-path reference pointing at another host. A "/."
++                # prefix keeps it a same-origin absolute path; the dot segment is
++                # removed when the reference is resolved.
++                if _starts_with_double_slash(path):
++                    path = "/." + path
+                 url = f"{path}?{query}" if query else path
+         elif components:
+             assert not url, 'Cannot set both "url" and "**components".'
+diff --git a/tests/test_datastructures.py b/tests/test_datastructures.py
+index 7d12aee..e850af3 100644
+--- a/tests/test_datastructures.py
++++ b/tests/test_datastructures.py
+@@ -139,6 +139,31 @@ def test_url_from_scope() -> None:
+     assert u == "/path/to/somewhere"
+     assert repr(u) == "URL('/path/to/somewhere')"
+ 
++
++@pytest.mark.parametrize(
++    "path",
++    ["//evil.example/x", "///evil.example/x", "/\\evil.example/x", "\\/evil.example/x", "/\t/evil.example/x"],
++)
++def test_url_from_scope_without_host_does_not_become_network_path(path: str) -> None:
++    u = URL(scope={"scheme": "http", "path": path, "query_string": b"a=1", "headers": [], "server": None})
++    assert u == f"/.{path}?a=1"
++    assert u.netloc == ""
++    assert u.hostname is None
++    assert u.query == "a=1"
++
++
++def test_url_from_scope_with_host_keeps_double_slash_path() -> None:
++    u = URL(
++        scope={
++            "scheme": "http",
++            "path": "//evil.example/x",
++            "query_string": b"a=1",
++            "headers": [(b"host", b"victim.example")],
++        }
++    )
++    assert u == "http://victim.example//evil.example/x?a=1"
++    assert u.netloc == "victim.example"
++
+     u = URL(
+         scope={
+             "scheme": "https",
+diff --git a/tests/test_requests.py b/tests/test_requests.py
+index e672495..5bd8cd9 100644
+--- a/tests/test_requests.py
++++ b/tests/test_requests.py
+@@ -10,7 +10,7 @@ import pytest
+ 
+ from starlette.datastructures import URL, Address, State
+ from starlette.requests import ClientDisconnect, Request
+-from starlette.responses import JSONResponse, PlainTextResponse, Response
++from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+ from starlette.types import Message, Receive, Scope, Send
+ from tests.types import TestClientFactory
+ 
+@@ -711,3 +711,19 @@ def test_request_url_starlette_context(test_client_factory: TestClientFactory) -
+     client = test_client_factory(app)
+     client.get("/home")
+     assert url_for == URL("http://testserver/home")
++
++
++def test_request_url_without_host_redirect_stays_same_origin() -> None:
++    scope: Scope = {
++        "type": "http",
++        "scheme": "http",
++        "path": "//evil.example/x",
++        "query_string": b"a=1",
++        "headers": [],
++        "server": None,
++    }
++    url = Request(scope).url
++    assert url.netloc == ""
++    location = RedirectResponse(url).headers["location"]
++    assert location == "/.//evil.example/x?a=1"
++    assert not location.startswith("//")

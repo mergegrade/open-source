@@ -1,0 +1,88 @@
+diff --git a/starlette/datastructures.py b/starlette/datastructures.py
+index 662370b..47ad611 100644
+--- a/starlette/datastructures.py
++++ b/starlette/datastructures.py
+@@ -23,6 +23,10 @@ _KeyType = TypeVar("_KeyType")
+ _CovariantValueType = TypeVar("_CovariantValueType", covariant=True)
+ 
+ 
++def _strip_tab_newline(value: str) -> str:
++    return value.replace("\t", "").replace("\n", "").replace("\r", "")
++
++
+ class URL:
+     def __init__(
+         self,
+@@ -60,6 +64,14 @@ class URL:
+             if netloc is not None:
+                 url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment="").geturl()
+             else:
++                # Without an authority the URL is relative, so make sure the path can't
++                # be read as a scheme or as a scheme-relative authority (e.g. "//evil.com").
++                if path and not path.startswith("/"):
++                    path = "/" + path
++                # Browsers treat "\\" like "/" and ignore tabs/newlines, so check the path as they see it.
++                if _strip_tab_newline(path)[1:2] in ("/", "\\"):
++                    # "/." is removed by URL resolution, keeping the path on the same origin.
++                    path = "/." + path
+                 url = f"{path}?{query}" if query else path
+         elif components:
+             assert not url, 'Cannot set both "url" and "**components".'
+diff --git a/tests/test_datastructures.py b/tests/test_datastructures.py
+index 7d12aee..686e3e4 100644
+--- a/tests/test_datastructures.py
++++ b/tests/test_datastructures.py
+@@ -16,6 +16,9 @@ from starlette.datastructures import (
+     QueryParams,
+     UploadFile,
+ )
++from starlette.requests import Request
++from starlette.responses import RedirectResponse
++from starlette.types import Scope
+ 
+ 
+ def test_url() -> None:
+@@ -282,6 +285,43 @@ def test_url_from_scope_with_authority_in_path(path: str, expected_path: str, wi
+     assert u.query == "a=b"
+ 
+ 
++@pytest.mark.parametrize(
++    "path, expected_url, expected_path",
++    [
++        pytest.param("/x", "/x?a=b", "/x", id="normal"),
++        pytest.param("//evil.example/x", "/.//evil.example/x?a=b", "/.//evil.example/x", id="scheme-relative"),
++        pytest.param("///evil.example/x", "/.///evil.example/x?a=b", "/.///evil.example/x", id="triple-slash"),
++        pytest.param("/\\evil.example/x", "/./\\evil.example/x?a=b", "/./\\evil.example/x", id="backslash"),
++        pytest.param("/\t/evil.example/x", "/./\t/evil.example/x?a=b", "/.//evil.example/x", id="tab"),
++        pytest.param("http://evil.example/x", "/http://evil.example/x?a=b", "/http://evil.example/x", id="absolute"),
++        pytest.param("\\evil.example/x", "/./\\evil.example/x?a=b", "/./\\evil.example/x", id="leading-backslash"),
++        pytest.param("@evil.example", "/@evil.example?a=b", "/@evil.example", id="at-sign"),
++    ],
++)
++def test_url_from_scope_without_host_keeps_path_relative(path: str, expected_url: str, expected_path: str) -> None:
++    """Without a Host header or server, the path must not become a scheme or authority."""
++    u = URL(scope={"scheme": "http", "server": None, "path": path, "query_string": b"a=b", "headers": []})
++    assert u == expected_url
++    assert u.scheme == ""
++    assert u.netloc == ""
++    assert u.path == expected_path
++    assert u.query == "a=b"
++
++
++def test_request_url_without_host_redirects_same_origin() -> None:
++    scope: Scope = {
++        "type": "http",
++        "scheme": "http",
++        "path": "//evil.example/x",
++        "query_string": b"a=1",
++        "headers": [],
++        "server": None,
++    }
++    url = Request(scope).url
++    assert url.netloc == ""
++    assert RedirectResponse(url).headers["location"] == "/.//evil.example/x?a=1"
++
++
+ def test_headers() -> None:
+     h = Headers(raw=[(b"a", b"123"), (b"a", b"456"), (b"b", b"789")])
+     assert "a" in h

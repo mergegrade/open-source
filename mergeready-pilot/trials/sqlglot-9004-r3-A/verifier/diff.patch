@@ -1,0 +1,86 @@
+diff --git a/sqlglot/tokenizer_core.py b/sqlglot/tokenizer_core.py
+index 4adeada0a..7703bf37c 100644
+--- a/sqlglot/tokenizer_core.py
++++ b/sqlglot/tokenizer_core.py
+@@ -796,15 +796,34 @@ class TokenizerCore:
+         if text is None:
+             text = self.sql[self._start : self._current]
+ 
++        start = self._start
++        comments = self._comments
++
++        if self.tokens and (comments or self.tokens[-1].comments):
++            # Comments act as whitespace, so e.g. GROUP /* c */ BY is still a GROUP_BY token
++            prev = self.tokens[-1]
++            sql = self.sql
++            keyword = f"{prev.text.upper()} {text.upper()}"
++            if (
++                keyword in self.keywords
++                and sql[prev.start : prev.end + 1].upper() == prev.text.upper()
++                and sql[start : self._current].upper() == text.upper()
++            ):
++                self.tokens.pop()
++                token_type = self.keywords[keyword]
++                text = keyword
++                start = prev.start
++                comments = prev.comments + comments
++
+         self.tokens.append(
+             Token(
+                 token_type,
+                 text=text,
+                 line=self._line,
+                 col=self._col,
+-                start=self._start,
++                start=start,
+                 end=self._current - 1,
+-                comments=self._comments,
++                comments=comments,
+             )
+         )
+         self._comments = []
+diff --git a/tests/test_tokens.py b/tests/test_tokens.py
+index 989af9222..9cf6f36b5 100644
+--- a/tests/test_tokens.py
++++ b/tests/test_tokens.py
+@@ -19,6 +19,22 @@ class TestTokens(unittest.TestCase):
+             self.assertTrue("GROUP" in tokens[0].text.upper())
+             self.assertEqual(len(tokens), length)
+ 
++    def test_space_keywords_with_comments(self):
++        for sql, token_type, comments in (
++            ("GROUP /* c */ BY", TokenType.GROUP_BY, [" c "]),
++            ("order -- c\nby", TokenType.ORDER_BY, [" c"]),
++            ("PARTITION /* c */\n/* d */ BY", TokenType.PARTITION_BY, [" c ", " d "]),
++        ):
++            tokens = Tokenizer().tokenize(sql)
++            self.assertEqual(len(tokens), 1)
++            self.assertEqual(tokens[0].token_type, token_type)
++            self.assertEqual(tokens[0].comments, comments)
++            self.assertEqual(tokens[0].start, 0)
++            self.assertEqual(tokens[0].end, len(sql) - 1)
++
++        tokens = Tokenizer().tokenize('"GROUP" /* c */ BY')
++        self.assertEqual([t.token_type for t in tokens], [TokenType.IDENTIFIER, TokenType.VAR])
++
+     def test_comment_attachment(self):
+         tokenizer = Tokenizer()
+         sql_comment = [
+diff --git a/tests/test_transpile.py b/tests/test_transpile.py
+index bd934e0a3..ff0460dc5 100644
+--- a/tests/test_transpile.py
++++ b/tests/test_transpile.py
+@@ -116,6 +116,13 @@ class TestTranspile(unittest.TestCase):
+         self.validate("SELECT a\r\nFROM b", "SELECT a FROM b")
+ 
+     def test_comments(self):
++        self.validate("SELECT a FROM t GROUP /* c */ BY a", "SELECT a FROM t /* c */ GROUP BY a")
++        self.validate("SELECT a FROM t ORDER /* c */ BY a", "SELECT a FROM t /* c */ ORDER BY a")
++        self.validate("SELECT a FROM t GROUP -- c\nBY a", "SELECT a FROM t /* c */ GROUP BY a")
++        self.validate(
++            "SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t",
++            "SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t",
++        )
+         self.validate(
+             "select /* asfd /* asdf */ asdf */ 1",
+             "/* asfd / * asdf * / asdf */ SELECT 1",

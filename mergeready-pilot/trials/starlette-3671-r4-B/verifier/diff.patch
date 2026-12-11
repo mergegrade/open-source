@@ -1,0 +1,83 @@
+diff --git a/starlette/datastructures.py b/starlette/datastructures.py
+index 662370b..a9b5394 100644
+--- a/starlette/datastructures.py
++++ b/starlette/datastructures.py
+@@ -23,6 +23,19 @@ _KeyType = TypeVar("_KeyType")
+ _CovariantValueType = TypeVar("_CovariantValueType", covariant=True)
+ 
+ 
++def _origin_relative_path(path: str) -> str:
++    """
++    Make a scope path safe to emit as a URL with no scheme or authority.
++
++    Without an authority, a path starting with `//` (or `/\\`, which browsers treat
++    the same way) would be read as a scheme-relative URL pointing at another host,
++    and a path without a leading `/` could be read as an absolute URL such as
++    `http://other.example/`. Collapsing the leading run of separators into a single
++    `/` keeps the result relative to the origin that served the request.
++    """
++    return "/" + path.lstrip("/\\")
++
++
+ class URL:
+     def __init__(
+         self,
+@@ -60,6 +73,7 @@ class URL:
+             if netloc is not None:
+                 url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment="").geturl()
+             else:
++                path = _origin_relative_path(path)
+                 url = f"{path}?{query}" if query else path
+         elif components:
+             assert not url, 'Cannot set both "url" and "**components".'
+diff --git a/tests/test_datastructures.py b/tests/test_datastructures.py
+index 7d12aee..12c0a53 100644
+--- a/tests/test_datastructures.py
++++ b/tests/test_datastructures.py
+@@ -282,6 +282,25 @@ def test_url_from_scope_with_authority_in_path(path: str, expected_path: str, wi
+     assert u.query == "a=b"
+ 
+ 
++@pytest.mark.parametrize(
++    "path, expected_url",
++    [
++        pytest.param("/admin", "/admin?a=b", id="plain"),
++        pytest.param("//evil.example/x", "/evil.example/x?a=b", id="scheme-relative"),
++        pytest.param("///evil.example/x", "/evil.example/x?a=b", id="triple-slash"),
++        pytest.param("/\\evil.example/x", "/evil.example/x?a=b", id="backslash"),
++        pytest.param("http://evil.example/x", "/http://evil.example/x?a=b", id="absolute"),
++        pytest.param("@evil.example", "/@evil.example?a=b", id="at-sign"),
++    ],
++)
++def test_url_from_scope_without_host(path: str, expected_url: str) -> None:
++    """Without a Host header or server, the URL must stay relative to the current origin."""
++    u = URL(scope={"scheme": "http", "server": None, "path": path, "query_string": b"a=b", "headers": []})
++    assert str(u) == expected_url
++    assert u.netloc == ""
++    assert u.scheme == ""
++
++
+ def test_headers() -> None:
+     h = Headers(raw=[(b"a", b"123"), (b"a", b"456"), (b"b", b"789")])
+     assert "a" in h
+diff --git a/tests/test_responses.py b/tests/test_responses.py
+index b3b9c9a..19551b9 100644
+--- a/tests/test_responses.py
++++ b/tests/test_responses.py
+@@ -1242,3 +1242,16 @@ async def test_file_response_multi_range_unexpected_eof(tmp_path: Path) -> None:
+             ),
+         ):
+             await client.get("/", headers={"Range": "bytes=0-2,5-7"})
++
++
++def test_redirect_to_request_url_without_host_stays_same_origin() -> None:
++    scope: Scope = {
++        "type": "http",
++        "scheme": "http",
++        "path": "//evil.example/x",
++        "query_string": b"a=1",
++        "headers": [],
++        "server": None,
++    }
++    response = RedirectResponse(Request(scope).url)
++    assert response.headers["location"] == "/evil.example/x?a=1"

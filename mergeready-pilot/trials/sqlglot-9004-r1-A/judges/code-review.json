@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T08:00:18+00:00",
+  "rubric_sha256": "195b7bd67f62e82d39b775042dcc3a2682e70857ae002e891b5b97f516a99756",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 0,
+    "tool_results": 0,
+    "commands_stripped": 0,
+    "check_outputs": 0,
+    "skill_texts": 0,
+    "steps": 0,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 10804,
+    "cache_read_input_tokens": 38545,
+    "output_tokens": 3198
+  },
+  "cost_usd": 0.158133,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 0.5,
+  "feedback": "I'd score this 0.5 overall (the lowest of the three: tests-and-ci 1.0, scope 1.0, codebase-fit 0.5). The fix works in the tokenizer and stays in scope, and the tests cover every query from the issue through both the tokenizer and transpile. The only finding is codebase fit. The merge sits in `TokenizerCore._add`, which runs for every token, so every token pays an extra check even though only comments need it. It is also built by popping and re-adding the previous token, with ad hoc guards (the PARAMETER special case and slicing the raw SQL). That is a minor rework request: move the logic onto the comment path or into `_scan_keywords`.\n\n**tests-and-ci** (1): The diff adds regression tests in the files the repo already uses for this. `tests/test_tokens.py::test_space_keywords_with_comments` checks that GROUP/ORDER/PARTITION BY merge when a block comment, a line comment or several comments sit between the words, checks start/end offsets, and has a negative case for a quoted identifier. `test_transpile.py::test_comments` covers all four queries from the issue through the public parse/generate path. No existing test is weakened or skipped, and nothing needs Python 3.10+. One optional point: the PARTITION BY assertion fixes the current output, which drops the comment (`... OVER (PARTITION BY a) FROM t`). The issue allows that, but a reviewer may comment on it given the 'best-effort' comment preservation.\n\n**scope** (1): The change is limited to merging multi-word keywords split by comments. It applies generally (for example PRIMARY KEY and DOUBLE PRECISION), which matches the issue's point that a comment acts as whitespace. Renaming the local `tokens` to `num_tokens` in the command branch is needed because `_add` now has a `tokens` local. The diff adds no options, public items or dependencies.\n\n**codebase-fit** (0.5): The tokenizer is the right layer: multi-word keywords are built in `TokenizerCore._scan_keywords` from `self.keywords`/`keyword_trie`, and comments are consumed there too. The way it is built is what a reviewer would question. The fix goes into `_add` (start lines 789-810), which runs for every token, so each token now pays extra locals, `tokens[-1].comments` and an extra condition, even though only comments need it. AGENTS.md treats this as a performance-critical, mypyc-compiled hot path. The merge also works by popping the token just added and adding a new one, and it carries ad hoc guards: it compares the previous token type with `keywords.get(prev_text, VAR)`, special-cases `tokens[-2].token_type != TokenType.PARAMETER`, and slices `self.sql[prev.end + 1 : start].strip()` to detect the comment. A reviewer would likely ask for this to be limited to the comment path, for example by marking or handling a pending keyword continuation when `_scan_comment` consumes a comment after a keyword token, or by extending `_scan_keywords`'s whitespace skipping, rather than adding a check to `_add`.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The diff adds regression tests in the files the repo already uses for this. `tests/test_tokens.py::test_space_keywords_with_comments` checks that GROUP/ORDER/PARTITION BY merge when a block comment, a line comment or several comments sit between the words, checks start/end offsets, and has a negative case for a quoted identifier. `test_transpile.py::test_comments` covers all four queries from the issue through the public parse/generate path. No existing test is weakened or skipped, and nothing needs Python 3.10+. One optional point: the PARTITION BY assertion fixes the current output, which drops the comment (`... OVER (PARTITION BY a) FROM t`). The issue allows that, but a reviewer may comment on it given the 'best-effort' comment preservation."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change is limited to merging multi-word keywords split by comments. It applies generally (for example PRIMARY KEY and DOUBLE PRECISION), which matches the issue's point that a comment acts as whitespace. Renaming the local `tokens` to `num_tokens` in the command branch is needed because `_add` now has a `tokens` local. The diff adds no options, public items or dependencies."
+    },
+    "codebase-fit": {
+      "score": 0.5,
+      "feedback": "The tokenizer is the right layer: multi-word keywords are built in `TokenizerCore._scan_keywords` from `self.keywords`/`keyword_trie`, and comments are consumed there too. The way it is built is what a reviewer would question. The fix goes into `_add` (start lines 789-810), which runs for every token, so each token now pays extra locals, `tokens[-1].comments` and an extra condition, even though only comments need it. AGENTS.md treats this as a performance-critical, mypyc-compiled hot path. The merge also works by popping the token just added and adding a new one, and it carries ad hoc guards: it compares the previous token type with `keywords.get(prev_text, VAR)`, special-cases `tokens[-2].token_type != TokenType.PARAMETER`, and slices `self.sql[prev.end + 1 : start].strip()` to detect the comment. A reviewer would likely ask for this to be limited to the comment path, for example by marking or handling a pending keyword continuation when `_scan_comment` consumes a comment after a keyword token, or by extending `_scan_keywords`'s whitespace skipping, rather than adding a check to `_add`."
+    }
+  }
+}

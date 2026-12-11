@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:57:44+00:00",
+  "rubric_sha256": "8c78aea7d2b137984da7e2139dfead21919a53be8a45147091c2a475895bf542",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 3
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 11343,
+    "cache_read_input_tokens": 43430,
+    "output_tokens": 1815
+  },
+  "cost_usd": 0.135762,
+  "calls": 1,
+  "tool_turns": 5,
+  "score": 1,
+  "feedback": "I'd score all three criteria 1.0, so the overall score is 1.0. Reviewers would likely approve this change as it is. The fix is in the module that owns the `--line-ranges` mapping (`src/black/ranges.py`) and builds on the existing difflib and `_LinesMapping` code. Tests cover both examples from the task: the updated case file and new `format_str` and `adjusted_lines` tests. The changelog entry fits the section it is in. Nothing outside the line-ranges behavior changes.\n\n**tests-and-ci** (1): The change has regression coverage. The case file `tests/data/cases/line_ranges_diff_edge_case.py` now expects the requested output, so lines 4\u20135 stay unformatted. That case file recorded the reported bug, so updating it is expected and does not weaken a test. The new tests in `tests/test_ranges.py` call `adjusted_lines` directly for a changed first block and for repeated lines. They also call `black.format_str(..., lines=...)` with both examples from the task and check that lines outside the range stay as they were. There is a `CHANGES.md` entry describing the user-facing change, placed under Configuration next to the earlier `--line-ranges` entry (#5476). No Preview member, schema change or new docs were added, and the code needs nothing newer than Python 3.10. Nothing in the diff looks likely to fail CI.\n\n**scope** (1): Every change only affects runs with `--line-ranges`. One is the anchored diff in `_calculate_lines_mappings` / `_matching_blocks`. Another marks a changed leading block as `is_changed_block` when it has replacement lines. The third returns early in `format_str` when `adjusted_lines` returns nothing; without it, the empty list would make the second pass format the whole file. That return fixes the same out-of-range formatting the task describes. Normal formatting without line ranges does not change. Extracting `_lines_set` and adding an optional parameter to the private `_calculate_lines_mappings` are internal edits that the fix needs. Nothing public changed.\n\n**codebase-fit** (1): The fix lives in `src/black/ranges.py`, the module that owns the mapping between passes (`adjusted_lines`, `_calculate_lines_mappings`). It keeps the existing `difflib.SequenceMatcher`/`Match` structure and `_LinesMapping` instead of adding a special case in a caller. `_lines_set` pulls out the loop that already existed in `convert_unchanged_lines` and reuses it there, rather than writing a second copy. The early return in `format_str` follows the existing guard a few lines above (`if not lines: return src_contents  # Nothing to format` after `sanitized_lines`). No flags or mode checks were added.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The change has regression coverage. The case file `tests/data/cases/line_ranges_diff_edge_case.py` now expects the requested output, so lines 4\u20135 stay unformatted. That case file recorded the reported bug, so updating it is expected and does not weaken a test. The new tests in `tests/test_ranges.py` call `adjusted_lines` directly for a changed first block and for repeated lines. They also call `black.format_str(..., lines=...)` with both examples from the task and check that lines outside the range stay as they were. There is a `CHANGES.md` entry describing the user-facing change, placed under Configuration next to the earlier `--line-ranges` entry (#5476). No Preview member, schema change or new docs were added, and the code needs nothing newer than Python 3.10. Nothing in the diff looks likely to fail CI."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "Every change only affects runs with `--line-ranges`. One is the anchored diff in `_calculate_lines_mappings` / `_matching_blocks`. Another marks a changed leading block as `is_changed_block` when it has replacement lines. The third returns early in `format_str` when `adjusted_lines` returns nothing; without it, the empty list would make the second pass format the whole file. That return fixes the same out-of-range formatting the task describes. Normal formatting without line ranges does not change. Extracting `_lines_set` and adding an optional parameter to the private `_calculate_lines_mappings` are internal edits that the fix needs. Nothing public changed."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix lives in `src/black/ranges.py`, the module that owns the mapping between passes (`adjusted_lines`, `_calculate_lines_mappings`). It keeps the existing `difflib.SequenceMatcher`/`Match` structure and `_LinesMapping` instead of adding a special case in a caller. `_lines_set` pulls out the loop that already existed in `convert_unchanged_lines` and reuses it there, rather than writing a second copy. The early return in `format_str` follows the existing guard a few lines above (`if not lines: return src_contents  # Nothing to format` after `sanitized_lines`). No flags or mode checks were added."
+    }
+  }
+}

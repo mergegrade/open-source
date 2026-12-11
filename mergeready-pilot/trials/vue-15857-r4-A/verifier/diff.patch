@@ -1,0 +1,90 @@
+diff --git a/packages/server-renderer/__tests__/render.spec.ts b/packages/server-renderer/__tests__/render.spec.ts
+index 256d027ff..a434294a7 100644
+--- a/packages/server-renderer/__tests__/render.spec.ts
++++ b/packages/server-renderer/__tests__/render.spec.ts
+@@ -1238,6 +1238,60 @@ function testRender(type: string, render: typeof renderToString) {
+       expect((capturedError as unknown as Error).message).toBe('An error')
+     })
+ 
++    test('unhandled error in async setup should propagate', async () => {
++      const Child = {
++        async setup() {
++          throw new Error('async setup error')
++        },
++        render() {
++          return h('span', 'child')
++        },
++      }
++      const app = createApp({
++        render: () => h('div', [h(Child)]),
++      })
++
++      let rejected = false
++      let error: unknown
++      await render(app).catch(e => {
++        rejected = true
++        error = e
++      })
++      expect(rejected).toBe(true)
++      // stream helpers reject with the partial output instead of the error
++      if (render === renderToString) {
++        expect((error as Error).message).toBe('async setup error')
++      }
++      expect(
++        'Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++    })
++
++    test('unhandled error in async setup of root should propagate', async () => {
++      const app = createApp({
++        async setup() {
++          await nextTick()
++          throw new Error('root async setup error')
++        },
++      })
++
++      let rejected = false
++      let error: unknown
++      await render(app).catch(e => {
++        rejected = true
++        error = e
++      })
++      expect(rejected).toBe(true)
++      // stream helpers reject with the partial output instead of the error
++      if (render === renderToString) {
++        expect((error as Error).message).toBe('root async setup error')
++      }
++      expect(
++        'Unhandled error during execution of setup function',
++      ).toHaveBeenWarned()
++      expect('missing template or render function').not.toHaveBeenWarned()
++    })
++
+     test('async setup throwing error', async () => {
+       const capturedError: string[] = []
+ 
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index cb45c8816..389b0a7c5 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -112,13 +112,16 @@ export function renderComponentVNode(
+         // instance.sp may be null until an async setup resolves, so evaluate it here
+         if (hasAsyncSetup) prefetches = instance.sp
+         if (prefetches) {
+-          return Promise.all(
+-            prefetches.map(prefetch => prefetch.call(instance.proxy)),
++          return (
++            Promise.all(
++              prefetches.map(prefetch => prefetch.call(instance.proxy)),
++            )
++              // Note: error display is already done by the wrapped lifecycle
++              // hook function.
++              .catch(NOOP)
+           )
+         }
+       })
+-      // Note: error display is already done by the wrapped lifecycle hook function.
+-      .catch(NOOP)
+     return p.then(() => renderComponentSubTree(instance, slotScopeId))
+   } else {
+     try {

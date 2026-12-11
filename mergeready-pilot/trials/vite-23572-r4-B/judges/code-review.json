@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T08:10:24+00:00",
+  "rubric_sha256": "fb2fe6fdeb4887cab259af58c52991e782fee5c36e24f2dbe26fa425680f2257",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 3
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 7783,
+    "cache_read_input_tokens": 33884,
+    "output_tokens": 2164
+  },
+  "cost_usd": 0.112353,
+  "calls": 1,
+  "tool_turns": 7,
+  "score": 0,
+  "feedback": "I'd score this change 0 overall, because the lowest criterion score is 0. Placement and scope are good: it reuses the container's existing `_closed` state to skip adding files to the watcher after close, in `addWatchFile` and in `loadAndTransform`. The regression test in watcher.spec.ts, though, uses `Promise.withResolvers`, which Node.js 20 doesn't have. Vite supports Node 20 and runs its unit tests on it in CI, so that job would fail. Replacing it with a plain `new Promise` would fix it.\n\n**tests-and-ci** (0): The fix comes with a regression test added to the existing `server/__tests__/watcher.spec.ts`, as the contributing guide asks, and no existing test is weakened. The problem is that the new test calls `Promise.withResolvers<void>()` (`const transformPaused = Promise.withResolvers<void>()`). That API only exists from Node.js 22. Vite supports `^20.19.0` and its CI runs the unit tests on Node 20: the ci.yml matrix lists `node_version: [20, 22, 24, 26]` and switches to Node 20 for the test steps after building on Node 24. On that job the test would throw a TypeError and CI would go red. Nothing in the start tree uses or polyfills `withResolvers`. To fix it, build the paused promise with `new Promise` the same way the test already builds `transformResumed`.\n\n**scope** (1): The change is limited to the request. It skips `ensureWatchedFile` once the plugin container is closed in two places: `PluginContext.addWatchFile` and the loaded-file watch in `loadAndTransform`. Both follow the same path, a transform finishing after close. The only new member is an `@internal` `closed` getter on the internal `EnvironmentPluginContainer`. It adds no public option, signature change or dependency.\n\n**codebase-fit** (1): The guard sits where the watcher is added after a close: in the plugin container that owns watching for plugins, and at the transform-pipeline call site. It reuses the container's existing `_closed` state, which the start commit already checks elsewhere in pluginContainer.ts (lines 275, 392, 637), instead of special-casing vite:css or adding a new mechanism.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 0,
+      "feedback": "The fix comes with a regression test added to the existing `server/__tests__/watcher.spec.ts`, as the contributing guide asks, and no existing test is weakened. The problem is that the new test calls `Promise.withResolvers<void>()` (`const transformPaused = Promise.withResolvers<void>()`). That API only exists from Node.js 22. Vite supports `^20.19.0` and its CI runs the unit tests on Node 20: the ci.yml matrix lists `node_version: [20, 22, 24, 26]` and switches to Node 20 for the test steps after building on Node 24. On that job the test would throw a TypeError and CI would go red. Nothing in the start tree uses or polyfills `withResolvers`. To fix it, build the paused promise with `new Promise` the same way the test already builds `transformResumed`."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change is limited to the request. It skips `ensureWatchedFile` once the plugin container is closed in two places: `PluginContext.addWatchFile` and the loaded-file watch in `loadAndTransform`. Both follow the same path, a transform finishing after close. The only new member is an `@internal` `closed` getter on the internal `EnvironmentPluginContainer`. It adds no public option, signature change or dependency."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The guard sits where the watcher is added after a close: in the plugin container that owns watching for plugins, and at the transform-pipeline call site. It reuses the container's existing `_closed` state, which the start commit already checks elsewhere in pluginContainer.ts (lines 275, 392, 637), instead of special-casing vite:css or adding a new mechanism."
+    }
+  }
+}

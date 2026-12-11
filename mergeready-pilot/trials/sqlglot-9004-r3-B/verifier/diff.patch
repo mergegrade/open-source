@@ -1,0 +1,117 @@
+diff --git a/sqlglot/tokenizer_core.py b/sqlglot/tokenizer_core.py
+index 4adeada0a..2556c683d 100644
+--- a/sqlglot/tokenizer_core.py
++++ b/sqlglot/tokenizer_core.py
+@@ -876,7 +876,8 @@ class TokenizerCore:
+                 word = word.upper()
+                 if word in self.keywords:
+                     self._advance(size - 1)
+-                    self._add(self.keywords[word], text=word)
++                    if not self._merge_commented_keyword(word):
++                        self._add(self.keywords[word], text=word)
+                     return
+ 
+         if self._char in single_tokens:
+@@ -885,6 +886,45 @@ class TokenizerCore:
+ 
+         self._scan_var()
+ 
++    def _merge_commented_keyword(self, text: str) -> bool:
++        """
++        Merges `text` into the previous token when the two are separated only by comments and
++        together form a multi-word keyword, e.g. GROUP /* c */ BY. Comments behave like whitespace,
++        but the keyword trie only matches words separated by whitespace, hence this fallback.
++        """
++        if not self.tokens:
++            return False
++
++        prev = self.tokens[-1]
++        sql = self.sql
++
++        # Plain whitespace separation is already handled by the keyword trie
++        if not sql[prev.end + 1 : self._start].strip():
++            return False
++
++        # Quoted identifiers and strings must not be merged, so the previous token's text has to
++        # appear verbatim in the input
++        if sql[prev.start : prev.end + 1].upper() != prev.text.upper():
++            return False
++
++        word = f"{prev.text.upper()} {text.upper()}"
++        token_type = self.keywords.get(word)
++        if token_type is None:
++            return False
++
++        self.tokens[-1] = Token(
++            token_type,
++            text=word,
++            line=self._line,
++            col=self._col,
++            start=prev.start,
++            end=self._current - 1,
++            comments=prev.comments + self._comments,
++        )
++        self._comments = []
++        self._prev_token_line = self._line
++        return True
++
+     def _scan_comment(self, comment_start: str) -> bool:
+         if comment_start not in self.comments:
+             return False
+@@ -1169,6 +1209,9 @@ class TokenizerCore:
+                 break
+             self._advance(alnum=True)
+ 
++        if self._merge_commented_keyword(self.sql[self._start : self._current]):
++            return
++
+         self._add(
+             TokenType.VAR
+             if self.tokens and self.tokens[-1].token_type == TokenType.PARAMETER
+diff --git a/tests/test_tokens.py b/tests/test_tokens.py
+index 989af9222..de0db6a5a 100644
+--- a/tests/test_tokens.py
++++ b/tests/test_tokens.py
+@@ -19,6 +19,24 @@ class TestTokens(unittest.TestCase):
+             self.assertTrue("GROUP" in tokens[0].text.upper())
+             self.assertEqual(len(tokens), length)
+ 
++    def test_space_keywords_with_comments(self):
++        for sql, token_type, comments in (
++            ("GROUP /* c */ BY", TokenType.GROUP_BY, [" c "]),
++            ("order -- c\nby", TokenType.ORDER_BY, [" c"]),
++            ("PARTITION /* a */ /* b */ BY", TokenType.PARTITION_BY, [" a ", " b "]),
++            ("GROUP\n/* c */\nBY", TokenType.GROUP_BY, [" c "]),
++            ("SIMILAR /* c */ TO", TokenType.SIMILAR_TO, [" c "]),
++        ):
++            with self.subTest(sql):
++                tokens = Tokenizer().tokenize(sql)
++                self.assertEqual(len(tokens), 1)
++                self.assertEqual(tokens[0].token_type, token_type)
++                self.assertEqual(tokens[0].comments, comments)
++
++        for sql in ('"GROUP" /* c */ BY', "'GROUP' /* c */ BY"):
++            with self.subTest(sql):
++                self.assertEqual(len(Tokenizer().tokenize(sql)), 2)
++
+     def test_comment_attachment(self):
+         tokenizer = Tokenizer()
+         sql_comment = [
+diff --git a/tests/test_transpile.py b/tests/test_transpile.py
+index bd934e0a3..ff0460dc5 100644
+--- a/tests/test_transpile.py
++++ b/tests/test_transpile.py
+@@ -116,6 +116,13 @@ class TestTranspile(unittest.TestCase):
+         self.validate("SELECT a\r\nFROM b", "SELECT a FROM b")
+ 
+     def test_comments(self):
++        self.validate("SELECT a FROM t GROUP /* c */ BY a", "SELECT a FROM t /* c */ GROUP BY a")
++        self.validate("SELECT a FROM t ORDER /* c */ BY a", "SELECT a FROM t /* c */ ORDER BY a")
++        self.validate("SELECT a FROM t GROUP -- c\nBY a", "SELECT a FROM t /* c */ GROUP BY a")
++        self.validate(
++            "SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t",
++            "SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t",
++        )
+         self.validate(
+             "select /* asfd /* asdf */ asdf */ 1",
+             "/* asfd / * asdf * / asdf */ SELECT 1",

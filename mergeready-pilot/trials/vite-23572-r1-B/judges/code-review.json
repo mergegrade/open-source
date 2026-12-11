@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:36:54+00:00",
+  "rubric_sha256": "fb2fe6fdeb4887cab259af58c52991e782fee5c36e24f2dbe26fa425680f2257",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 2
+  },
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 13388,
+    "cache_read_input_tokens": 87573,
+    "output_tokens": 3034
+  },
+  "cost_usd": 0.185355,
+  "calls": 1,
+  "tool_turns": 11,
+  "score": 1,
+  "feedback": "I'd approve this change as it is; all three criteria score 1. The fix guards the two dev-server calls to `ensureWatchedFile` with the plugin container's existing `_closed` flag, which `close()` sets synchronously. A small `@internal` getter exposes that flag. A focused regression test is added to the existing watcher spec and reuses an existing fixture. Nothing outside the request changes, and no tests are weakened.\n\n**tests-and-ci** (1): The diff adds a regression test to the existing `server/__tests__/watcher.spec.ts` spec. It reuses the existing `fixtures/watcher/config-deps/foo.js` fixture, which lies outside the `nested-root` root, so `ensureWatchedFile` would really call `watcher.add`. A plugin's transform is paused, `close()` is called, and then `addWatchFile` is triggered. The test checks that `watcher.add` is never called. `pluginContainer._closed` is set synchronously inside `close()` \u2192 `environment.close()` \u2192 `pluginContainer.close()`, so the ordering in the test holds. The test closes its own local server. No existing test is skipped or weakened, and no suppressions are added. Nothing in the diff suggests a typecheck or Node.js version problem: it adds a plain getter and boolean checks.\n\n**scope** (1): The change only stops `ensureWatchedFile` from being called after the plugin container has closed. It does this at the two places in the dev server that call it on plugin and transform results: `PluginContext.addWatchFile` and `loadAndTransform`. `addWatchFile` still adds to `watchFiles`. The only new item is a read-only `closed` getter on the internal `EnvironmentPluginContainer`, marked `@internal`. It adds no config option, public API or dependency.\n\n**codebase-fit** (1): The fix sits where the behavior is owned. At start, `EnvironmentPluginContainer` already tracks `_closed` (pluginContainer.ts:188, set in `close()` at 637\u2013638). It already uses that flag to stop work after close, at lines 275, 392, 482 and 550. The new guard in `addWatchFile` follows the same pattern. The shared `ensureWatchedFile` helper in utils.ts is left alone, which is right because the other callers (indexHtml, oxc, esbuild) are not the problem. Optional, not a passing condition: transformRequest.ts already uses `environment._closing` (lines 83, 350, 420), and a reviewer might suggest using it there instead of the new getter. Using the container's flag is still consistent with the `addWatchFile` guard and is a valid choice.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The diff adds a regression test to the existing `server/__tests__/watcher.spec.ts` spec. It reuses the existing `fixtures/watcher/config-deps/foo.js` fixture, which lies outside the `nested-root` root, so `ensureWatchedFile` would really call `watcher.add`. A plugin's transform is paused, `close()` is called, and then `addWatchFile` is triggered. The test checks that `watcher.add` is never called. `pluginContainer._closed` is set synchronously inside `close()` \u2192 `environment.close()` \u2192 `pluginContainer.close()`, so the ordering in the test holds. The test closes its own local server. No existing test is skipped or weakened, and no suppressions are added. Nothing in the diff suggests a typecheck or Node.js version problem: it adds a plain getter and boolean checks."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change only stops `ensureWatchedFile` from being called after the plugin container has closed. It does this at the two places in the dev server that call it on plugin and transform results: `PluginContext.addWatchFile` and `loadAndTransform`. `addWatchFile` still adds to `watchFiles`. The only new item is a read-only `closed` getter on the internal `EnvironmentPluginContainer`, marked `@internal`. It adds no config option, public API or dependency."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix sits where the behavior is owned. At start, `EnvironmentPluginContainer` already tracks `_closed` (pluginContainer.ts:188, set in `close()` at 637\u2013638). It already uses that flag to stop work after close, at lines 275, 392, 482 and 550. The new guard in `addWatchFile` follows the same pattern. The shared `ensureWatchedFile` helper in utils.ts is left alone, which is right because the other callers (indexHtml, oxc, esbuild) are not the problem. Optional, not a passing condition: transformRequest.ts already uses `environment._closing` (lines 83, 350, 420), and a reviewer might suggest using it there instead of the new getter. Using the container's flag is still consistent with the `addWatchFile` guard and is a valid choice."
+    }
+  }
+}

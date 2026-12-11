@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:22:05+00:00",
+  "rubric_sha256": "fee4e37cb29b02eec9c675317ea10225f153c0b25ee862b58862cd70fd25f173",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 2
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 12535,
+    "cache_read_input_tokens": 28211,
+    "output_tokens": 1898
+  },
+  "cost_usd": 0.143906,
+  "calls": 1,
+  "tool_turns": 4,
+  "score": 1,
+  "feedback": "Reviewers would likely approve this change as it is: all three criteria score 1.0. The fix stops `ConfigWrapper` from writing the derived alias settings into `model_config` and into user-owned config dicts. Instead it computes them when needed, through one helper used by both `core_config` and `__getattr__`. `test_dynamic_default` was updated as the request asked. New tests in `tests/test_config.py` cover the inheritance bug and check that the `TypeAdapter` and `validate_call` config dicts are no longer changed. Nothing outside private config code changed.\n\n**tests-and-ci** (1): The request asked for `test_dynamic_default` to check that the derived default is applied rather than stored, and the rewrite does exactly that. It now asserts `model_config == {'validate_by_alias': False}` and that validation by name works (`Model(x=1).x == 1`). Two new regression tests in the existing `tests/test_config.py` use public interfaces only. One covers the issue's Parent/Child inheritance case: the child's `model_config` holds only what it declared, the alias is required and name input is rejected. The other checks that `TypeAdapter(config=...)` and `validate_call(config=...)` leave the user's dict unchanged. No test was skipped or weakened. The tests need nothing newer than Python 3.10. The new code type-checks cleanly: `cast(ConfigDict, {...})` is fine, and `__getattr__` stays inside the `if not TYPE_CHECKING` block. I found no spelling problems.\n\n**scope** (1): Only the private `pydantic/_internal/_config.py` changed, plus tests. The effective behavior is the same: `populate_by_name` still implies `validate_by_alias=True` and `validate_by_name=populate_by_name`, and `validate_by_alias=False` still implies `validate_by_name=True`. The only change is that these derived values are no longer written into `config_dict`, which is what the issue asks for. Public API, defaults and docs are untouched, and the `ConfigDict.validate_by_alias` note that Pydantic \"dynamically sets\" `validate_by_name` is still accurate in effect. Nothing beyond what the request needs was added: no new options, flags or public items.\n\n**codebase-fit** (1): The fix is in `ConfigWrapper`, the private class that owns config handling. The start commit wrote the derived values into the dict inside `ConfigWrapper.core_config`; the fix removes those writes and puts the same logic in one helper, `_derived_alias_validation_settings`. Both places that consume the values use that helper: `core_config`, which merges the derived values into a copy, and `ConfigWrapper.__getattr__`. That covers the callers that read `config_wrapper.validate_by_name` and `validate_by_alias` directly (`_model_construction`, `_dataclasses`, `json_schema`), so they agree with the core config. No caller-specific workaround or special mode was added. A small nit, not a required change: every attribute lookup now does an extra set-membership check, which costs almost nothing.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The request asked for `test_dynamic_default` to check that the derived default is applied rather than stored, and the rewrite does exactly that. It now asserts `model_config == {'validate_by_alias': False}` and that validation by name works (`Model(x=1).x == 1`). Two new regression tests in the existing `tests/test_config.py` use public interfaces only. One covers the issue's Parent/Child inheritance case: the child's `model_config` holds only what it declared, the alias is required and name input is rejected. The other checks that `TypeAdapter(config=...)` and `validate_call(config=...)` leave the user's dict unchanged. No test was skipped or weakened. The tests need nothing newer than Python 3.10. The new code type-checks cleanly: `cast(ConfigDict, {...})` is fine, and `__getattr__` stays inside the `if not TYPE_CHECKING` block. I found no spelling problems."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "Only the private `pydantic/_internal/_config.py` changed, plus tests. The effective behavior is the same: `populate_by_name` still implies `validate_by_alias=True` and `validate_by_name=populate_by_name`, and `validate_by_alias=False` still implies `validate_by_name=True`. The only change is that these derived values are no longer written into `config_dict`, which is what the issue asks for. Public API, defaults and docs are untouched, and the `ConfigDict.validate_by_alias` note that Pydantic \"dynamically sets\" `validate_by_name` is still accurate in effect. Nothing beyond what the request needs was added: no new options, flags or public items."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is in `ConfigWrapper`, the private class that owns config handling. The start commit wrote the derived values into the dict inside `ConfigWrapper.core_config`; the fix removes those writes and puts the same logic in one helper, `_derived_alias_validation_settings`. Both places that consume the values use that helper: `core_config`, which merges the derived values into a copy, and `ConfigWrapper.__getattr__`. That covers the callers that read `config_wrapper.validate_by_name` and `validate_by_alias` directly (`_model_construction`, `_dataclasses`, `json_schema`), so they agree with the core config. No caller-specific workaround or special mode was added. A small nit, not a required change: every attribute lookup now does an extra set-membership check, which costs almost nothing."
+    }
+  }
+}

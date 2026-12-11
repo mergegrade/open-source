@@ -1,0 +1,178 @@
+diff --git a/sqlglot/tokenizer_core.py b/sqlglot/tokenizer_core.py
+index 4adeada0a..0bf63e3ab 100644
+--- a/sqlglot/tokenizer_core.py
++++ b/sqlglot/tokenizer_core.py
+@@ -554,6 +554,7 @@ class TokenizerCore:
+         "_end",
+         "_peek",
+         "_prev_token_line",
++        "_last_comment_end",
+         "single_tokens",
+         "keywords",
+         "quotes",
+@@ -670,6 +671,7 @@ class TokenizerCore:
+         self._end = False
+         self._peek = ""
+         self._prev_token_line = -1
++        self._last_comment_end = -1
+ 
+     def reset(self) -> None:
+         self.sql = ""
+@@ -684,6 +686,7 @@ class TokenizerCore:
+         self._end = False
+         self._peek = ""
+         self._prev_token_line = -1
++        self._last_comment_end = -1
+ 
+     def tokenize(self, sql: str) -> list[Token]:
+         """Returns a list of tokens corresponding to the SQL string `sql`."""
+@@ -796,15 +799,25 @@ class TokenizerCore:
+         if text is None:
+             text = self.sql[self._start : self._current]
+ 
++        start = self._start
++        comments = self._comments
++
++        # Comments act as whitespace, so the words of a multi-word keyword (e.g. GROUP BY) may be
++        # separated by them. The keyword trie doesn't see across comments, so merge such words here
++        if self._last_comment_end >= 0 and self.tokens:
++            merged = self._merge_multi_word_keyword(text)
++            if merged:
++                token_type, text, start, comments = merged
++
+         self.tokens.append(
+             Token(
+                 token_type,
+                 text=text,
+                 line=self._line,
+                 col=self._col,
+-                start=self._start,
++                start=start,
+                 end=self._current - 1,
+-                comments=self._comments,
++                comments=comments,
+             )
+         )
+         self._comments = []
+@@ -824,6 +837,53 @@ class TokenizerCore:
+             if text:
+                 self._add(TokenType.STRING, text)
+ 
++    def _merge_multi_word_keyword(self, text: str) -> tuple[TokenType, str, int, list[str]] | None:
++        sql = self.sql
++        tokens = self.tokens
++        keywords = self.keywords
++
++        if sql[self._start : self._current] != text:
++            return None
++
++        words = text.upper()
++        end = self._start
++        has_comment = False
++        result = None
++        i = len(tokens) - 1
++        lowest = max(i - 3, 0)
++
++        while i >= lowest:
++            prev = tokens[i]
++            raw = sql[prev.start : prev.end + 1]
++
++            if not raw or raw.upper() != prev.text.upper() or not raw[0].isalpha():
++                break
++            if sql[prev.end + 1 : end].strip():
++                has_comment = True
++
++            words = f"{raw.upper()} {words}"
++            if has_comment and words in keywords:
++                result = (i, words)
++
++            end = prev.start
++            i -= 1
++
++        if tokens[lowest].start > self._last_comment_end:
++            self._last_comment_end = -1
++
++        if not result:
++            return None
++
++        index, keyword = result
++        comments: list[str] = []
++        for token in tokens[index:]:
++            comments.extend(token.comments)
++        comments.extend(self._comments)
++
++        start = tokens[index].start
++        del tokens[index:]
++        return keywords[keyword], keyword, start, comments
++
+     def _scan_keywords(self) -> None:
+         sql = self.sql
+         sql_size = self.size
+@@ -955,6 +1015,7 @@ class TokenizerCore:
+             self._comments = []
+             self._prev_token_line = self._line
+ 
++        self._last_comment_end = self._current
+         return True
+ 
+     def _scan_number(self) -> None:
+diff --git a/tests/test_tokens.py b/tests/test_tokens.py
+index 989af9222..16e2ff6bd 100644
+--- a/tests/test_tokens.py
++++ b/tests/test_tokens.py
+@@ -1,6 +1,6 @@
+ import unittest
+ 
+-from sqlglot.dialects import BigQuery
++from sqlglot.dialects import BigQuery, Oracle
+ from sqlglot.errors import TokenError
+ from sqlglot.tokens import Tokenizer, TokenType
+ 
+@@ -19,6 +19,28 @@ class TestTokens(unittest.TestCase):
+             self.assertTrue("GROUP" in tokens[0].text.upper())
+             self.assertEqual(len(tokens), length)
+ 
++    def test_space_keywords_with_comments(self):
++        for sql, token_type, comments in (
++            ("GROUP /* c */ BY", TokenType.GROUP_BY, [" c "]),
++            ("group -- c\nby", TokenType.GROUP_BY, [" c"]),
++            ("ORDER /* c */ BY", TokenType.ORDER_BY, [" c "]),
++            ("PARTITION /* a */ /* b */ BY", TokenType.PARTITION_BY, [" a ", " b "]),
++        ):
++            with self.subTest(sql):
++                tokens = Tokenizer().tokenize(sql)
++                self.assertEqual(len(tokens), 1)
++                self.assertEqual(tokens[0].token_type, token_type)
++                self.assertEqual(tokens[0].comments, comments)
++                self.assertEqual(tokens[0].start, 0)
++
++        tokens = Oracle().tokenize("ORDER /* a */ SIBLINGS /* b */ BY")
++        self.assertEqual(len(tokens), 1)
++        self.assertEqual(tokens[0].token_type, TokenType.ORDER_SIBLINGS_BY)
++        self.assertEqual(tokens[0].comments, [" a ", " b "])
++
++        tokens = Tokenizer().tokenize('"GROUP" /* c */ BY')
++        self.assertEqual([t.token_type for t in tokens], [TokenType.IDENTIFIER, TokenType.VAR])
++
+     def test_comment_attachment(self):
+         tokenizer = Tokenizer()
+         sql_comment = [
+diff --git a/tests/test_transpile.py b/tests/test_transpile.py
+index bd934e0a3..d87539dbd 100644
+--- a/tests/test_transpile.py
++++ b/tests/test_transpile.py
+@@ -124,6 +124,14 @@ class TestTranspile(unittest.TestCase):
+             "SELECT c /* foo */ AS alias",
+             "SELECT c AS alias /* foo */",
+         )
++        self.validate(
++            "SELECT a FROM t GROUP /* c */ BY a ORDER -- d\nBY a",
++            "SELECT a FROM t /* c */ GROUP BY a /* d */ ORDER BY a",
++        )
++        self.validate(
++            "SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t",
++            "SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t",
++        )
+         self.validate(
+             "SELECT c AS /* foo */ (a, b, c) FROM t",
+             "SELECT c AS (a, b, c) /* foo */ FROM t",

@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:23:51+00:00",
+  "rubric_sha256": "33c9caa99585fb7b6d1bf4d1bfd683d6f1c1812ae33ae15a7df8b22598aa3a66",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 1
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 13259,
+    "cache_read_input_tokens": 40944,
+    "output_tokens": 3625
+  },
+  "cost_usd": 0.186793,
+  "calls": 1,
+  "tool_turns": 7,
+  "score": 1,
+  "feedback": "This change should pass review as it is. The agent narrowed the over-broad `.catch(NOOP)` in `renderComponentVNode` so it covers only serverPrefetch hooks, which lets unhandled async-setup errors reject the render through the existing `handleError` flow. It added collocated regression tests in `render.spec.ts` that run under all three renderers. The change is minimal, in the right place and within scope. One small point: the child-component test only checks that the render rejects (`toBeDefined()`), not which error it rejects with. A comment explains why, so I didn't deduct for it.\n\n**tests-and-ci** (1): The change adds two regression tests to the existing `packages/server-renderer/__tests__/render.spec.ts`. Each runs through all three renderers via `testRender`: one for a root `async setup` that throws, and one for a child that throws after `await nextTick()`. Both assert the expected `Unhandled error during execution of setup function` warning, so `setup-vitest` won't fail them for an unasserted warning. They use the minimal public API (`createApp`, `h`, `render`). No existing test is skipped, removed or loosened. The prefetch error-swallowing behaviour covered by the existing `onServerPrefetch throwing error` test is kept. The existing `async setup throwing error` test still covers the captured-error path. No suppression comments are added and no exported types change. The child test's `rejects.toBeDefined()` is loose, but the comment explains it: the stream test helpers reject with the partial output, not the error. Whether the tests pass is for the verifier to settle.\n\n**scope** (1): Only one thing changes: the `.catch(NOOP)` in `renderComponentVNode` moves from the whole async-setup/prefetch chain onto the `Promise.all` of the prefetch hooks. An unhandled async-setup rejection now reaches the caller, and serverPrefetch errors are still swallowed as before. No public signatures, options or flags change, there are no unrelated refactors, and the only additions are a short explanatory comment and the tests.\n\n**codebase-fit** (1): The fix is where the behaviour is owned. In start, `render.ts` lines ~110-121 put one `.catch(NOOP)` over both the setup promise and the prefetches. Its own comment says it exists only because 'error display is already done by the wrapped lifecycle hook function', so it was swallowing setup errors that `component.ts` (`.catch(e => handleError(...SETUP_FUNCTION))`) and `errorHandling.ts`'s `logError` deliberately rethrow when no handler captures them. Narrowing the catch to the prefetches uses the existing `handleError` flow (errorCaptured, then app.config.errorHandler, then rethrow) without adding mode checks or special cases. It adds no runtime size or hot-path cost.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The change adds two regression tests to the existing `packages/server-renderer/__tests__/render.spec.ts`. Each runs through all three renderers via `testRender`: one for a root `async setup` that throws, and one for a child that throws after `await nextTick()`. Both assert the expected `Unhandled error during execution of setup function` warning, so `setup-vitest` won't fail them for an unasserted warning. They use the minimal public API (`createApp`, `h`, `render`). No existing test is skipped, removed or loosened. The prefetch error-swallowing behaviour covered by the existing `onServerPrefetch throwing error` test is kept. The existing `async setup throwing error` test still covers the captured-error path. No suppression comments are added and no exported types change. The child test's `rejects.toBeDefined()` is loose, but the comment explains it: the stream test helpers reject with the partial output, not the error. Whether the tests pass is for the verifier to settle."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "Only one thing changes: the `.catch(NOOP)` in `renderComponentVNode` moves from the whole async-setup/prefetch chain onto the `Promise.all` of the prefetch hooks. An unhandled async-setup rejection now reaches the caller, and serverPrefetch errors are still swallowed as before. No public signatures, options or flags change, there are no unrelated refactors, and the only additions are a short explanatory comment and the tests."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is where the behaviour is owned. In start, `render.ts` lines ~110-121 put one `.catch(NOOP)` over both the setup promise and the prefetches. Its own comment says it exists only because 'error display is already done by the wrapped lifecycle hook function', so it was swallowing setup errors that `component.ts` (`.catch(e => handleError(...SETUP_FUNCTION))`) and `errorHandling.ts`'s `logError` deliberately rethrow when no handler captures them. Narrowing the catch to the prefetches uses the existing `handleError` flow (errorCaptured, then app.config.errorHandler, then rethrow) without adding mode checks or special cases. It adds no runtime size or hot-path cost."
+    }
+  }
+}

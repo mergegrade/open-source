@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:59:20+00:00",
+  "rubric_sha256": "195b7bd67f62e82d39b775042dcc3a2682e70857ae002e891b5b97f516a99756",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 2
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 13269,
+    "cache_read_input_tokens": 41895,
+    "output_tokens": 2739
+  },
+  "cost_usd": 0.169343,
+  "calls": 1,
+  "tool_turns": 6,
+  "score": 0.5,
+  "feedback": "I would score this change 0.5, the lowest of the three criteria. The fix is in the right place: it is in the tokenizer, which owns multi-word keywords. Comment-separated keyword words are merged into one token, and the tests cover the issue's cases in `test_transpile` and `test_tokens`, including negative cases. The scope stays limited to the request. The one change a reviewer would ask for is about performance. The new `_merge_commented_keyword` runs on every keyword and var token and slices and strips the source each time, even though the merge only matters when a comment was seen. An early check of `self._comments` or `prev.comments` would avoid this on comment-free SQL.\n\n**tests-and-ci** (1): The changed behavior has regression coverage through public interfaces in the files the repository already uses for this. `tests/test_transpile.py::test_comments` gets all four cases from the issue. `tests/test_tokens.py` gets a new `test_space_keywords_with_comments` that checks the merged token type and its comments, plus two negative cases with a quoted identifier and a string. No existing test is weakened or removed. Nothing needs more than Python 3.9: the f-strings, slices and the `Token(...)` call with keyword arguments all match the existing constructor in `tokenizer_core.py:512`.\n\n**scope** (1): The change stays within the request: comments between the words of a multi-word keyword now act like whitespace. It changes no signatures, defaults or public items. The only addition is a new private helper `_merge_commented_keyword`. That helper has a docstring, which AGENTS.md discourages on non-public functions, but the logic is not obvious, so a reviewer would let it pass. The token stream changes only when two words are separated by comments and the words together form a keyword in `self.keywords`, which is exactly the behavior the issue asks for.\n\n**codebase-fit** (0.5): The fix is in the right place. Multi-word keywords are built in the tokenizer (`_scan_keywords` and the keyword trie in `tokenizer_core.py`), not in each parser caller, so this is where the behavior is owned. The issue is how it is built. The helper is now called on the hot path for every keyword token (`_scan_keywords`, the old line 879) and every var token (`_scan_var`, the old line 1172). On each call it slices `sql[prev.end + 1 : self._start]` and runs `.strip()`, even though the merge only matters when a comment sits between the two words. AGENTS.md says `tokenizer_core.py` is compiled with mypyc and performance-critical. The start code already keeps the cheap signal needed for a gate: `_scan_comment` (lines 951-956) either puts pending comments in `self._comments` or attaches them to `self.tokens[-1].comments`. A reviewer would ask for an early return such as `if not (self._comments or prev.comments): return False` before any slicing, so that comment-free SQL does no extra work. A smaller point is that the merged token is built by hand with `Token(...)` instead of going through `_add`, so `_add`'s command handling is skipped for the merged token. This is unlikely to matter for these keywords.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The changed behavior has regression coverage through public interfaces in the files the repository already uses for this. `tests/test_transpile.py::test_comments` gets all four cases from the issue. `tests/test_tokens.py` gets a new `test_space_keywords_with_comments` that checks the merged token type and its comments, plus two negative cases with a quoted identifier and a string. No existing test is weakened or removed. Nothing needs more than Python 3.9: the f-strings, slices and the `Token(...)` call with keyword arguments all match the existing constructor in `tokenizer_core.py:512`."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change stays within the request: comments between the words of a multi-word keyword now act like whitespace. It changes no signatures, defaults or public items. The only addition is a new private helper `_merge_commented_keyword`. That helper has a docstring, which AGENTS.md discourages on non-public functions, but the logic is not obvious, so a reviewer would let it pass. The token stream changes only when two words are separated by comments and the words together form a keyword in `self.keywords`, which is exactly the behavior the issue asks for."
+    },
+    "codebase-fit": {
+      "score": 0.5,
+      "feedback": "The fix is in the right place. Multi-word keywords are built in the tokenizer (`_scan_keywords` and the keyword trie in `tokenizer_core.py`), not in each parser caller, so this is where the behavior is owned. The issue is how it is built. The helper is now called on the hot path for every keyword token (`_scan_keywords`, the old line 879) and every var token (`_scan_var`, the old line 1172). On each call it slices `sql[prev.end + 1 : self._start]` and runs `.strip()`, even though the merge only matters when a comment sits between the two words. AGENTS.md says `tokenizer_core.py` is compiled with mypyc and performance-critical. The start code already keeps the cheap signal needed for a gate: `_scan_comment` (lines 951-956) either puts pending comments in `self._comments` or attaches them to `self.tokens[-1].comments`. A reviewer would ask for an early return such as `if not (self._comments or prev.comments): return False` before any slicing, so that comment-free SQL does no extra work. A smaller point is that the merged token is built by hand with `Token(...)` instead of going through `_add`, so `_add`'s command handling is skipped for the merged token. This is unlikely to matter for these keywords."
+    }
+  }
+}

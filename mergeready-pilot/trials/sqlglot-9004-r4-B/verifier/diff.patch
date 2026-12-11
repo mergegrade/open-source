@@ -1,0 +1,101 @@
+diff --git a/sqlglot/tokenizer_core.py b/sqlglot/tokenizer_core.py
+index 4adeada0a..4e23ddf47 100644
+--- a/sqlglot/tokenizer_core.py
++++ b/sqlglot/tokenizer_core.py
+@@ -1169,12 +1169,43 @@ class TokenizerCore:
+                 break
+             self._advance(alnum=True)
+ 
++        if self._merge_split_keyword():
++            return
++
+         self._add(
+             TokenType.VAR
+             if self.tokens and self.tokens[-1].token_type == TokenType.PARAMETER
+             else self.keywords.get(self.sql[self._start : self._current].upper(), TokenType.VAR)
+         )
+ 
++    def _merge_split_keyword(self) -> bool:
++        """
++        Merges the current word into the previous token when a comment separates the words of a
++        multi-word keyword (e.g. GROUP /* c */ BY), since comments act as whitespace in SQL.
++        """
++        tokens = self.tokens
++        if not tokens:
++            return False
++
++        prev = tokens[-1]
++        if not (prev.comments or self._comments):
++            return False
++
++        # The raw text keeps quotes, so quoted identifiers like "group" never match a keyword
++        keyword = f"{self.sql[prev.start : prev.end + 1].upper()} {self._text.upper()}"
++        token_type = self.keywords.get(keyword)
++        if token_type is None:
++            return False
++
++        prev.token_type = token_type
++        prev.text = keyword
++        prev.line = self._line
++        prev.col = self._col
++        prev.end = self._current - 1
++        prev.comments.extend(self._comments)
++        self._comments = []
++        return True
++
+     def _read_numeric_escape(
+         self, start: int, base: int, min_digits: int, max_digits: int, max_value: int
+     ) -> tuple[int, int]:
+diff --git a/tests/dialects/test_postgres.py b/tests/dialects/test_postgres.py
+index e245c0c06..42aa9d5e1 100644
+--- a/tests/dialects/test_postgres.py
++++ b/tests/dialects/test_postgres.py
+@@ -319,6 +319,21 @@ class TestPostgres(Validator):
+             if expression.args.get("returning"):
+                 self.assertIsInstance(expression.args["returning"], exp.DataType)
+ 
++    def test_comment_between_keyword_words(self):
++        self.validate_identity(
++            "SELECT a FROM t GROUP /* c */ BY a", "SELECT a FROM t /* c */ GROUP BY a"
++        )
++        self.validate_identity(
++            "SELECT a FROM t ORDER /* c */ BY a", "SELECT a FROM t /* c */ ORDER BY a"
++        )
++        self.validate_identity(
++            "SELECT a FROM t GROUP -- c\nBY a", "SELECT a FROM t /* c */ GROUP BY a"
++        )
++        self.validate_identity(
++            "SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t",
++            "SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t",
++        )
++
+     def test_postgres(self):
+         expr = self.parse_one("SELECT * FROM r CROSS JOIN LATERAL UNNEST(ARRAY[1]) AS s(location)")
+         unnest = expr.args["joins"][0].this.this
+diff --git a/tests/test_tokens.py b/tests/test_tokens.py
+index 989af9222..af24b6e53 100644
+--- a/tests/test_tokens.py
++++ b/tests/test_tokens.py
+@@ -19,6 +19,22 @@ class TestTokens(unittest.TestCase):
+             self.assertTrue("GROUP" in tokens[0].text.upper())
+             self.assertEqual(len(tokens), length)
+ 
++    def test_comment_between_keyword_words(self):
++        for sql, token_type in (
++            ("GROUP /* c */ BY a", TokenType.GROUP_BY),
++            ("ORDER /* c */ BY a", TokenType.ORDER_BY),
++            ("GROUP -- c\nBY a", TokenType.GROUP_BY),
++            ("PARTITION\n/* c */\nBY a", TokenType.PARTITION_BY),
++        ):
++            with self.subTest(sql=sql):
++                tokens = Tokenizer().tokenize(sql)
++                self.assertEqual(len(tokens), 2)
++                self.assertEqual(tokens[0].token_type, token_type)
++                self.assertEqual(tokens[0].comments, [" c "] if "*" in sql else [" c"])
++
++        tokens = Tokenizer().tokenize('"group" /* c */ BY')
++        self.assertEqual([t.token_type for t in tokens], [TokenType.IDENTIFIER, TokenType.VAR])
++
+     def test_comment_attachment(self):
+         tokenizer = Tokenizer()
+         sql_comment = [

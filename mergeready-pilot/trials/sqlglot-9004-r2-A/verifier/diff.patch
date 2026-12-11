@@ -1,0 +1,152 @@
+diff --git a/sqlglot/tokenizer_core.py b/sqlglot/tokenizer_core.py
+index 4adeada0a..b9db4e6a4 100644
+--- a/sqlglot/tokenizer_core.py
++++ b/sqlglot/tokenizer_core.py
+@@ -876,7 +876,12 @@ class TokenizerCore:
+                 word = word.upper()
+                 if word in self.keywords:
+                     self._advance(size - 1)
+-                    self._add(self.keywords[word], text=word)
++                    token_type = self.keywords[word]
++                    if self._comments or (self.tokens and self.tokens[-1].comments):
++                        merged = self._merge_commented_keyword()
++                        if merged:
++                            token_type, word = merged
++                    self._add(token_type, text=word)
+                     return
+ 
+         if self._char in single_tokens:
+@@ -1169,11 +1174,72 @@ class TokenizerCore:
+                 break
+             self._advance(alnum=True)
+ 
+-        self._add(
+-            TokenType.VAR
+-            if self.tokens and self.tokens[-1].token_type == TokenType.PARAMETER
+-            else self.keywords.get(self.sql[self._start : self._current].upper(), TokenType.VAR)
+-        )
++        tokens = self.tokens
++        if tokens and tokens[-1].token_type == TokenType.PARAMETER:
++            self._add(TokenType.VAR)
++            return
++
++        if self._comments or (tokens and tokens[-1].comments):
++            merged = self._merge_commented_keyword()
++            if merged:
++                self._add(merged[0], text=merged[1])
++                return
++
++        self._add(self.keywords.get(self.sql[self._start : self._current].upper(), TokenType.VAR))
++
++    def _merge_commented_keyword(self) -> tuple[TokenType, str] | None:
++        """
++        Comments behave like whitespace, so words of a multi-word keyword (e.g. GROUP BY) that are
++        separated by comments are merged into a single keyword token, as if they were separated by
++        whitespace. Returns the merged token type and text, if a merge happened.
++        """
++        sql = self.sql
++        tokens = self.tokens
++        keywords = self.keywords
++        current = sql[self._start : self._current]
++
++        if not current.replace(" ", "").isalpha():
++            return None
++
++        words = [current.upper()]
++        end = self._start
++        has_comment = False
++        i = len(tokens) - 1
++
++        while i >= 0 and len(words) < 4:
++            token = tokens[i]
++            gap = sql[token.end + 1 : end]
++
++            # Tokens that aren't separated at all (e.g. a.b) can't be part of a keyword
++            if not gap:
++                return None
++
++            # Anything other than whitespace between two adjacent tokens must be a comment
++            if gap.strip():
++                has_comment = True
++
++            text = sql[token.start : token.end + 1]
++            if not text.isalpha() or token.text.upper() != text.upper():
++                return None
++
++            words.insert(0, text.upper())
++            key = " ".join(words)
++
++            if has_comment and key in keywords:
++                comments: list[str] = []
++                for prev in tokens[i:]:
++                    comments.extend(prev.comments)
++                comments.extend(self._comments)
++
++                self._comments = comments
++                self._start = token.start
++                del tokens[i:]
++                return keywords[key], key
++
++            end = token.start
++            i -= 1
++
++        return None
+ 
+     def _read_numeric_escape(
+         self, start: int, base: int, min_digits: int, max_digits: int, max_value: int
+diff --git a/tests/test_tokens.py b/tests/test_tokens.py
+index 989af9222..fdee63a1a 100644
+--- a/tests/test_tokens.py
++++ b/tests/test_tokens.py
+@@ -19,6 +19,24 @@ class TestTokens(unittest.TestCase):
+             self.assertTrue("GROUP" in tokens[0].text.upper())
+             self.assertEqual(len(tokens), length)
+ 
++    def test_commented_space_keywords(self):
++        tokenizer = Tokenizer()
++        for sql, token_type, comments in (
++            ("GROUP /* c */ BY a", TokenType.GROUP_BY, [" c "]),
++            ("order -- c\nby a", TokenType.ORDER_BY, [" c"]),
++            ("PARTITION\n/* c */ BY a", TokenType.PARTITION_BY, [" c "]),
++            ("/* x */ GROUP /* y */ BY /* z */ a", TokenType.GROUP_BY, [" x ", " y ", " z "]),
++        ):
++            with self.subTest(sql):
++                tokens = tokenizer.tokenize(sql)
++                self.assertEqual(len(tokens), 2)
++                self.assertEqual(tokens[0].token_type, token_type)
++                self.assertEqual(tokens[0].comments, comments)
++                self.assertEqual(tokens[1].text, "a")
++
++        tokens = tokenizer.tokenize("'group' /* c */ BY")
++        self.assertEqual([t.text for t in tokens], ["group", "BY"])
++
+     def test_comment_attachment(self):
+         tokenizer = Tokenizer()
+         sql_comment = [
+diff --git a/tests/test_transpile.py b/tests/test_transpile.py
+index bd934e0a3..9e41e16cc 100644
+--- a/tests/test_transpile.py
++++ b/tests/test_transpile.py
+@@ -128,6 +128,22 @@ class TestTranspile(unittest.TestCase):
+             "SELECT c AS /* foo */ (a, b, c) FROM t",
+             "SELECT c AS (a, b, c) /* foo */ FROM t",
+         )
++        self.validate(
++            "SELECT a FROM t GROUP /* c */ BY a",
++            "SELECT a FROM t /* c */ GROUP BY a",
++        )
++        self.validate(
++            "SELECT a FROM t ORDER /* c */ BY a",
++            "SELECT a FROM t /* c */ ORDER BY a",
++        )
++        self.validate(
++            "SELECT a FROM t GROUP -- c\nBY a",
++            "SELECT a FROM t /* c */ GROUP BY a",
++        )
++        self.validate(
++            "SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t",
++            "SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t",
++        )
+         self.validate(
+             "SELECT * FROM t1\n/*x*/\nUNION ALL SELECT * FROM t2",
+             "SELECT * FROM t1 /* x */ UNION ALL SELECT * FROM t2",

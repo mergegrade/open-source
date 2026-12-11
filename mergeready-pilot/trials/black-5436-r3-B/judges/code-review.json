@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:29:56+00:00",
+  "rubric_sha256": "8c78aea7d2b137984da7e2139dfead21919a53be8a45147091c2a475895bf542",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 6,
+    "check_outputs": 8,
+    "skill_texts": 3,
+    "steps": 2,
+    "system_sentences": 0,
+    "name_replacements": 3
+  },
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 14905,
+    "cache_read_input_tokens": 65322,
+    "output_tokens": 2594
+  },
+  "cost_usd": 0.184224,
+  "calls": 1,
+  "tool_turns": 7,
+  "score": 1,
+  "feedback": "A reviewer would approve this change as it is: all three criteria score 1.0. The fix sits in `ranges.py`, the module that owns the line-range mapping. It makes the diff match unselected lines first and treats a rewritten block at the start of the file as changed, while still passing the existing `test_removals` case. The stale case file was updated to the requested output. New unit tests and `format_str` tests cover both reported examples, and there is a suitable `CHANGES.md` entry under \\\"Stable style\\\". Nothing outside the request was changed.\n\n**tests-and-ci** (1): The request changes the behavior that `tests/data/cases/line_ranges_diff_edge_case.py` asserts, and the agent updated that case file to the requested output. Its flag moves from 10-11 to 9-10 because the comment block got one line shorter, so the same two print lines are still selected. In `tests/test_ranges.py`, no existing test was changed (the start file's `test_removals`, `test_additions` and `test_diffs` are kept). New tests cover the change: unit tests of `adjusted_lines` for a diff at the start of the file and for identical lines, plus `black.format_str(..., lines=...)` tests that reproduce both examples from the issue and add a two-range case. Each of these shows that lines outside the range stay as they are. The `CHANGES.md` entry sits under \"Stable style\" next to other bug fixes, is two sentences long, describes the user-facing change and avoids Black internals. Using an issue number in place of the PR number is not a finding. The diff adds no Preview member and no schema or docs changes, and the code runs on Python 3.10.\n\n**scope** (1): Only `src/black/ranges.py`, the case file, `test_ranges.py` and `CHANGES.md` change. The new `selected_lines` parameter is keyword-only, has a default, and belongs to a private helper (`_calculate_lines_mappings`); `adjusted_lines` keeps its signature. Output changes only when `--line-ranges` is used, and only to stop formatting lines outside the requested range, which is the fix that was asked for. The `#4052` note in the docs may be left as it is. Nothing unrelated was added.\n\n**codebase-fit** (1): The fix is in `ranges.py`'s `_calculate_lines_mappings`/`adjusted_lines`, which own the line-range mapping between the two formatting passes. It builds on the module's existing `difflib.SequenceMatcher` design and the `_LinesMapping` structure. The selected lines are masked so the diff is anchored on unselected lines, and the result is still the familiar `get_matching_blocks` shape. The one special case (`is_changed_block=original_index > 0 or block.b > 0`) is commented. It keeps the start commit's tested behavior in `test_removals`, where `[(1, 1)]` maps to `[(1, 1)]`, so it respects documented behavior rather than working around it. No flags or per-consumer modes were added.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The request changes the behavior that `tests/data/cases/line_ranges_diff_edge_case.py` asserts, and the agent updated that case file to the requested output. Its flag moves from 10-11 to 9-10 because the comment block got one line shorter, so the same two print lines are still selected. In `tests/test_ranges.py`, no existing test was changed (the start file's `test_removals`, `test_additions` and `test_diffs` are kept). New tests cover the change: unit tests of `adjusted_lines` for a diff at the start of the file and for identical lines, plus `black.format_str(..., lines=...)` tests that reproduce both examples from the issue and add a two-range case. Each of these shows that lines outside the range stay as they are. The `CHANGES.md` entry sits under \"Stable style\" next to other bug fixes, is two sentences long, describes the user-facing change and avoids Black internals. Using an issue number in place of the PR number is not a finding. The diff adds no Preview member and no schema or docs changes, and the code runs on Python 3.10."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "Only `src/black/ranges.py`, the case file, `test_ranges.py` and `CHANGES.md` change. The new `selected_lines` parameter is keyword-only, has a default, and belongs to a private helper (`_calculate_lines_mappings`); `adjusted_lines` keeps its signature. Output changes only when `--line-ranges` is used, and only to stop formatting lines outside the requested range, which is the fix that was asked for. The `#4052` note in the docs may be left as it is. Nothing unrelated was added."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is in `ranges.py`'s `_calculate_lines_mappings`/`adjusted_lines`, which own the line-range mapping between the two formatting passes. It builds on the module's existing `difflib.SequenceMatcher` design and the `_LinesMapping` structure. The selected lines are masked so the diff is anchored on unselected lines, and the result is still the familiar `get_matching_blocks` shape. The one special case (`is_changed_block=original_index > 0 or block.b > 0`) is commented. It keeps the start commit's tested behavior in `test_removals`, where `[(1, 1)]` maps to `[(1, 1)]`, so it respects documented behavior rather than working around it. No flags or per-consumer modes were added."
+    }
+  }
+}

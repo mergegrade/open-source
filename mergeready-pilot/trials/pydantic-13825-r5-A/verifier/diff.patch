@@ -1,0 +1,137 @@
+diff --git a/pydantic/_internal/_config.py b/pydantic/_internal/_config.py
+index 5fcfe38a..0aa5fe21 100644
+--- a/pydantic/_internal/_config.py
++++ b/pydantic/_internal/_config.py
+@@ -177,6 +177,10 @@ class ConfigWrapper:
+     if not TYPE_CHECKING:  # pragma: no branch
+ 
+         def __getattr__(self, name: str) -> Any:
++            if name == 'validate_by_alias':
++                return _resolve_validate_by(self.config_dict)[0]
++            if name == 'validate_by_name':
++                return _resolve_validate_by(self.config_dict)[1]
+             try:
+                 return self.config_dict[name]
+             except KeyError:
+@@ -209,19 +213,8 @@ class ConfigWrapper:
+                 stacklevel=2,
+             )
+ 
+-        if (populate_by_name := config.get('populate_by_name')) is not None:
+-            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated in v3.0, and likely removed in v4.0.
+-            # Thus, the above warning and this patch can be removed then as well.
+-            if config.get('validate_by_name') is None:
+-                config['validate_by_alias'] = True
+-                config['validate_by_name'] = populate_by_name
+-
+-        # We dynamically patch validate_by_name to be True if validate_by_alias is set to False
+-        # and validate_by_name is not explicitly set.
+-        if config.get('validate_by_alias') is False and config.get('validate_by_name') is None:
+-            config['validate_by_name'] = True
+-
+-        if (not config.get('validate_by_alias', True)) and (not config.get('validate_by_name', False)):
++        validate_by_alias, validate_by_name = _resolve_validate_by(config)
++        if (not validate_by_alias) and (not validate_by_name):
+             raise PydanticUserError(
+                 'At least one of `validate_by_alias` or `validate_by_name` must be set to True.',
+                 code='validate-by-alias-and-name-false',
+@@ -231,6 +224,15 @@ class ConfigWrapper:
+         for k, v in config.items():
+             if v is not None and (core_config_key := _config_dict_to_core_config_key.get(k)) is not None:
+                 core_config_values[core_config_key] = v
++        # Derived values are only applied to the core config, never written back to the
++        # user-provided config dict (which would leak into `model_config` and be inherited):
++        if (
++            config.get('validate_by_alias') is not None
++            or config.get('validate_by_name') is not None
++            or (config.get('populate_by_name') is not None)
++        ):
++            core_config_values['validate_by_alias'] = validate_by_alias
++            core_config_values['validate_by_name'] = validate_by_name
+         title = config.get('title') or title
+         if title:
+             core_config_values['title'] = title
+@@ -242,6 +244,31 @@ class ConfigWrapper:
+         return f'ConfigWrapper({c})'
+ 
+ 
++def _resolve_validate_by(config: ConfigDict) -> tuple[bool, bool]:
++    """Compute the effective `(validate_by_alias, validate_by_name)` values for a config.
++
++    This takes into account the (deprecated) `populate_by_name` setting and the dynamic
++    default of `validate_by_name` when `validate_by_alias` is `False`. The config is not mutated.
++    """
++    validate_by_alias = config.get('validate_by_alias')
++    validate_by_name = config.get('validate_by_name')
++
++    if validate_by_name is None:
++        if (populate_by_name := config.get('populate_by_name')) is not None:
++            # We include this patch for backwards compatibility purposes, but this config setting will be deprecated
++            # in v3.0, and likely removed in v4.0.
++            validate_by_alias = True
++            validate_by_name = populate_by_name
++        elif validate_by_alias is False:
++            # `validate_by_name` dynamically defaults to `True` if `validate_by_alias` is set to `False`:
++            validate_by_name = True
++
++    return (
++        config_defaults['validate_by_alias'] if validate_by_alias is None else validate_by_alias,
++        config_defaults['validate_by_name'] if validate_by_name is None else validate_by_name,
++    )
++
++
+ class ConfigWrapperStack:
+     """A stack of `ConfigWrapper` instances."""
+ 
+diff --git a/tests/test_config.py b/tests/test_config.py
+index 9da5aa41..69bca157 100644
+--- a/tests/test_config.py
++++ b/tests/test_config.py
+@@ -1000,4 +1000,46 @@ def test_dynamic_default() -> None:
+     class Model(BaseModel):
+         model_config = ConfigDict(validate_by_alias=False)
+ 
+-    assert Model.model_config == {'validate_by_alias': False, 'validate_by_name': True}
++        x: int = Field(alias='X')
++
++    # The derived `validate_by_name=True` default is applied...
++    assert Model(x=1).x == 1
++    # ...but not stored in the user config:
++    assert Model.model_config == {'validate_by_alias': False}
++
++
++def test_derived_alias_config_not_inherited() -> None:
++    class Parent(BaseModel):
++        model_config = ConfigDict(populate_by_name=True)
++
++        p: int = 0
++
++    class Child(Parent):
++        model_config = ConfigDict(populate_by_name=False)
++
++        x: int = Field(alias='X')
++
++    class Standalone(BaseModel):
++        model_config = ConfigDict(populate_by_name=False)
++
++        x: int = Field(alias='X')
++
++    assert Parent.model_config == {'populate_by_name': True}
++    assert Child.model_config == {'populate_by_name': False}
++    assert Standalone.model_config == {'populate_by_name': False}
++
++    for cls in (Child, Standalone):
++        assert cls(X=1).x == 1
++        with pytest.raises(ValidationError) as exc_info:
++            cls(x=1)
++        assert exc_info.value.errors()[0]['loc'] == ('X',)
++
++
++def test_derived_alias_config_does_not_mutate_user_config() -> None:
++    ta_config = ConfigDict(populate_by_name=True)
++    TypeAdapter(int, config=ta_config)
++    assert ta_config == {'populate_by_name': True}
++
++    vc_config = ConfigDict(validate_by_alias=False)
++    validate_call(config=vc_config)(lambda a: a)(1)
++    assert vc_config == {'validate_by_alias': False}

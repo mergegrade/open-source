@@ -1,0 +1,103 @@
+diff --git a/starlette/datastructures.py b/starlette/datastructures.py
+index 662370b..d160426 100644
+--- a/starlette/datastructures.py
++++ b/starlette/datastructures.py
+@@ -1,6 +1,7 @@
+ from __future__ import annotations
+ 
+ import ipaddress
++import re
+ from collections.abc import ItemsView, Iterable, Iterator, KeysView, Mapping, MutableMapping, Sequence, ValuesView
+ from shlex import shlex
+ from typing import Any, BinaryIO, Literal, NamedTuple, TypeVar, cast
+@@ -10,6 +11,12 @@ from starlette._utils import parse_host_header
+ from starlette.concurrency import run_in_threadpool
+ from starlette.types import Scope
+ 
++# A relative reference whose path begins with two slashes (browsers also treat
++# backslashes as slashes and drop tab/CR/LF) is parsed as a network-path
++# reference, i.e. "//host/path", which would make the path's first segment the
++# authority. Used to collapse such leading separators into a single "/".
++_LEADING_SLASHES_RE = re.compile(r"^[/\\][\t\r\n]*[/\\][/\\\t\r\n]*")
++
+ 
+ class Address(NamedTuple):
+     host: str
+@@ -60,6 +67,9 @@ class URL:
+             if netloc is not None:
+                 url = SplitResult(scheme=scheme, netloc=netloc, path=path, query=query, fragment="").geturl()
+             else:
++                # Without an authority, a path starting with "//" would be
++                # interpreted as a host, so collapse the leading slashes.
++                path = _LEADING_SLASHES_RE.sub("/", path)
+                 url = f"{path}?{query}" if query else path
+         elif components:
+             assert not url, 'Cannot set both "url" and "**components".'
+diff --git a/tests/test_datastructures.py b/tests/test_datastructures.py
+index 7d12aee..bcaf1c5 100644
+--- a/tests/test_datastructures.py
++++ b/tests/test_datastructures.py
+@@ -190,6 +190,31 @@ def test_url_from_scope() -> None:
+     assert u.port == 80
+ 
+ 
++@pytest.mark.parametrize(
++    ("path", "expected"),
++    [
++        pytest.param("//evil.example/x", "/evil.example/x?a=1", id="double-slash"),
++        pytest.param("///evil.example/x", "/evil.example/x?a=1", id="triple-slash"),
++        pytest.param("/\\evil.example/x", "/evil.example/x?a=1", id="backslash"),
++        pytest.param("/\t/evil.example/x", "/evil.example/x?a=1", id="tab"),
++        pytest.param("/a//b", "/a//b?a=1", id="inner-double-slash"),
++    ],
++)
++def test_url_from_scope_without_host_does_not_create_authority(path: str, expected: str) -> None:
++    """Without a Host header or server, a leading "//" in the path must not become the authority."""
++    u = URL(scope={"scheme": "http", "server": None, "path": path, "query_string": b"a=1", "headers": []})
++    assert u == expected
++    assert u.netloc == ""
++    assert u.hostname is None
++
++
++def test_url_from_scope_with_host_keeps_double_slash_path() -> None:
++    u = URL(scope={"scheme": "http", "path": "//evil.example/x", "query_string": b"", "headers": [(b"host", b"a.b")]})
++    assert u == "http://a.b//evil.example/x"
++    assert u.netloc == "a.b"
++    assert u.path == "//evil.example/x"
++
++
+ @pytest.mark.parametrize(
+     "host",
+     [
+diff --git a/tests/test_requests.py b/tests/test_requests.py
+index e672495..013392e 100644
+--- a/tests/test_requests.py
++++ b/tests/test_requests.py
+@@ -10,7 +10,7 @@ import pytest
+ 
+ from starlette.datastructures import URL, Address, State
+ from starlette.requests import ClientDisconnect, Request
+-from starlette.responses import JSONResponse, PlainTextResponse, Response
++from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+ from starlette.types import Message, Receive, Scope, Send
+ from tests.types import TestClientFactory
+ 
+@@ -711,3 +711,18 @@ def test_request_url_starlette_context(test_client_factory: TestClientFactory) -
+     client = test_client_factory(app)
+     client.get("/home")
+     assert url_for == URL("http://testserver/home")
++
++
++def test_request_url_without_host_does_not_redirect_off_origin() -> None:
++    scope: Scope = {
++        "type": "http",
++        "scheme": "http",
++        "path": "//evil.example/x",
++        "query_string": b"a=1",
++        "headers": [],
++        "server": None,
++    }
++    url = Request(scope).url
++    assert str(url) == "/evil.example/x?a=1"
++    assert url.netloc == ""
++    assert RedirectResponse(url).headers["location"] == "/evil.example/x?a=1"

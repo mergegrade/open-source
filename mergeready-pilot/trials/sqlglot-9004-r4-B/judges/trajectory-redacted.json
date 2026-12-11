@@ -1,0 +1,1288 @@
+{
+ "schema_version": "ATIF-v1.7",
+ "session_id": "979c0040-1255-4bf8-8454-d719b4f7df2d",
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.345",
+  "model_name": "claude-opus-5-5",
+  "extra": {
+   "cwds": [
+    "/app"
+   ],
+   "git_branches": [
+    "main"
+   ]
+  }
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-12-11T05:32:16.140Z",
+   "source": "user",
+   "message": "# A comment between the words of GROUP BY, ORDER BY or PARTITION BY breaks parsing\n\n**Before you file an issue**\n- Read dialect: `postgres` (the same happens in the default dialect)\n- Write dialect: `postgres`\n- The issue still exists on main (466a644)\n\n**Fully reproducible code snippet**\n\n```python\nimport sqlglot\n\nfor sql in [\n    \"SELECT a FROM t GROUP /* c */ BY a\",\n    \"SELECT a FROM t ORDER /* c */ BY a\",\n    \"SELECT a FROM t GROUP -- c\\nBY a\",\n    \"SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t\",\n]:\n    print(sqlglot.parse_one(sql, read=\"postgres\").sql(dialect=\"postgres\"))\n```\n\nActual output:\n\n```\nParseError: Invalid expression / Unexpected token. Line 1, Col: 32.   (GROUP /* c */ BY)\nParseError: Invalid expression / Unexpected token. Line 1, Col: 32.   (ORDER /* c */ BY)\nParseError: Invalid expression / Unexpected token. Line 2, Col: 2.    (GROUP -- c \\n BY)\nParseError: Expecting ). Line 1, Col: 46.                             (PARTITION /* c */ BY)\n```\n\nExpected output: the comment does not change how the query is parsed. For example:\n\n```\nSELECT a FROM t GROUP BY a /* c */\nSELECT a FROM t ORDER BY a /* c */\nSELECT a FROM t GROUP BY a /* c */\nSELECT ROW_NUMBER() OVER (PARTITION BY a) /* c */ FROM t\n```\n\n(The exact place of the comment is not important. The query must parse as it does without the comment.)\n\n**Official Documentation**\n\n- PostgreSQL, Lexical Structure, Comments: \"A comment is removed from the input stream before further syntax analysis and is effectively replaced by whitespace.\" https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-COMMENTS\n\nPlease fix the behavior in this checkout and verify it with relevant tests. Keep the existing CI and test runner configuration intact. The installed dependencies are fixed, and there is no network access.\n",
+   "extra": {
+    "is_sidechain": false
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-12-11T05:32:19.427Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01Qw1jYp5gSDYw6wwVjr7iXE",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; grep -n \"GROUP_BY\\|ORDER_BY\\|PARTITION_BY\\|DISTRIBUTE_BY\\|CLUSTER_BY\\|SORT_BY\" sqlglot/tokens.py | head -30"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; grep -n \"GROUP_BY\\|ORDER_BY\\|PARTITION_BY\\|DISTRIBUTE_BY\\|CLUSTER_BY\\|SORT_BY\" sqlglot/tokens.py | head -30"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01Qw1jYp5gSDYw6wwVjr7iXE",
+      "content": "\n276:        \"CLUSTER BY\": TokenType.CLUSTER_BY,\n298:        \"DISTRIBUTE BY\": TokenType.DISTRIBUTE_BY,\n322:        \"GROUP BY\": TokenType.GROUP_BY,\n360:        \"ORDER BY\": TokenType.ORDER_BY,\n368:        \"PARTITION BY\": TokenType.PARTITION_BY,\n369:        \"PARTITIONED BY\": TokenType.PARTITION_BY,\n370:        \"PARTITIONED_BY\": TokenType.PARTITION_BY,\n401:        \"SORT BY\": TokenType.SORT_BY,\n\n[stdout]\n\n276:        \"CLUSTER BY\": TokenType.CLUSTER_BY,\n298:        \"DISTRIBUTE BY\": TokenType.DISTRIBUTE_BY,\n322:        \"GROUP BY\": TokenType.GROUP_BY,\n360:        \"ORDER BY\": TokenType.ORDER_BY,\n368:        \"PARTITION BY\": TokenType.PARTITION_BY,\n369:        \"PARTITIONED BY\": TokenType.PARTITION_BY,\n370:        \"PARTITIONED_BY\": TokenType.PARTITION_BY,\n401:        \"SORT BY\": TokenType.SORT_BY,\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "\n276:        \"CLUSTER BY\": TokenType.CLUSTER_BY,\n298:        \"DISTRIBUTE BY\": TokenType.DISTRIBUTE_BY,\n322:        \"GROUP BY\": TokenType.GROUP_BY,\n360:        \"ORDER BY\": TokenType.ORDER_BY,\n368:        \"PARTITION BY\": TokenType.PARTITION_BY,\n369:        \"PARTITIONED BY\": TokenType.PARTITION_BY,\n370:        \"PARTITIONED_BY\": TokenType.PARTITION_BY,\n401:        \"SORT BY\": TokenType.SORT_BY,",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01Qw1jYp5gSDYw6wwVjr7iXE",
+         "type": "tool_result",
+         "content": "\n276:        \"CLUSTER BY\": TokenType.CLUSTER_BY,\n298:        \"DISTRIBUTE BY\": TokenType.DISTRIBUTE_BY,\n322:        \"GROUP BY\": TokenType.GROUP_BY,\n360:        \"ORDER BY\": TokenType.ORDER_BY,\n368:        \"PARTITION BY\": TokenType.PARTITION_BY,\n369:        \"PARTITIONED BY\": TokenType.PARTITION_BY,\n370:        \"PARTITIONED_BY\": TokenType.PARTITION_BY,\n401:        \"SORT BY\": TokenType.SORT_BY,",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 26658,
+    "completion_tokens": 162,
+    "cached_tokens": 25975,
+    "cost_usd": 0.011846,
+    "extra": {
+     "cache_creation_input_tokens": 679,
+     "cache_read_input_tokens": 25975,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 679,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-12-11T05:32:20.640Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01TRstQDzib2BbgCwo595AXB",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; grep -n \"_scan_keywords\" -A70 sqlglot/tokenizer_core.py | head -110"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; grep -n \"_scan_keywords\" -A70 sqlglot/tokenizer_core.py | head -110"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01TRstQDzib2BbgCwo595AXB",
+      "content": "731:                    self._scan_keywords()\n732-\n733-            if check_semicolon and self._peek == \";\":\n734-                break\n735-\n736-        if self.tokens and self._comments:\n737-            self.tokens[-1].comments.extend(self._comments)\n738-\n739-    def _chars(self, size: int) -> str:\n740-        if size == 1:\n741-            return self._char\n742-\n743-        start = self._current - 1\n744-        end = start + size\n745-\n746-        return self.sql[start:end] if end <= self.size else \"\"\n747-\n748-    def _advance(self, i: int = 1, alnum: bool = False) -> None:\n749-        char = self._char\n750-\n751-        if char == \"\\n\" or char == \"\\r\":\n752-            # Ensures we don't count an extra line if we get a \\r\\n line break sequence\n753-            if not (char == \"\\r\" and self._peek == \"\\n\"):\n754-                self._col = i\n755-                self._line += 1\n756-        else:\n757-            self._col += i\n758-\n759-        self._current += i\n760-        sql = self.sql\n761-        size = self.size\n762-        self._end = self._current >= size\n763-        self._char = sql[self._current - 1]\n764-        self._peek = \"\" if self._end else sql[self._current]\n765-\n766-        if alnum and self._char.isalnum():\n767-            # Cache to local variables instead of attributes for better performance\n768-            _col = self._col\n769-            _current = self._current\n770-            _end = self._end\n771-            _peek = self._peek\n772-\n773-            while _peek.isalnum():\n774-                _col += 1\n775-                _current += 1\n776-                _end = _current >= size\n777-                _peek = \"\" if _end else sql[_current]\n778-\n779-            self._col = _col\n780-            self._current = _current\n781-            self._end = _end\n782-            self._peek = _peek\n783-            self._char = sql[_current - 1]\n784-\n785-    @property\n786-    def _text(self) -> str:\n787-        return self.sql[self._start : self._current]\n788-\n789-    def _add(self, token_type: TokenType, text: str | None = None) -> None:\n790-        self._prev_token_line = self._line\n791-\n792-        if self._comments and token_type == TokenType.SEMICOLON and self.tokens:\n793-            self.tokens[-1].comments.extend(self._comments)\n794-            self._comments = []\n795-\n796-        if text is None:\n797-            text = self.sql[self._start : self._current]\n798-\n799-        self.tokens.append(\n800-            Token(\n801-                token_type,\n--\n827:    def _scan_keywords(self) -> None:\n828-        sql = self.sql\n829-        sql_size = self.size\n830-        single_tokens = self.single_tokens\n831-        char_upper = _CHAR_UPPER\n832-        size = 0\n833-        word = None\n834-        chars = self._char\n835-        char = chars\n836-        prev_space = False\n837-        skip = False\n838-        trie = self.keyword_trie\n839-        single_token = char in single_tokens\n840-\n841-        while chars:\n842-            if not skip:\n843-                sub = trie.get(char_upper.get(char, char))\n844-                if sub is None:\n845-                    break\n846-                trie = sub\n847-                if 0 in trie:\n848-                    word = chars\n849-\n850-            end = self._current + size\n851-            size += 1\n852-\n853-            if end < sql_size:\n854-                char = sql[end]\n855-                single_token = single_token or char in single_tokens\n856-                is_space = char.isspace()\n857-\n858-                if not is_space or not prev_space:\n859-                    if is_space:\n860-                        char = \" \"\n861-                    chars += char\n862-                    prev_space = is_space\n863-                    skip = False\n864-                else:\n\n[stdout]\n731:                    self._scan_keywords()\n732-\n733-            if check_semicolon and self._peek == \";\":\n734-                break\n735-\n736-        if self.tokens and self._comments:\n737-            self.tokens[-1].comments.extend(self._comments)\n738-\n739-    def _chars(self, size: int) -> str:\n740-        if size == 1:\n741-            return self._char\n742-\n743-        start = self._current - 1\n744-        end = start + size\n745-\n746-        return self.sql[start:end] if end <= self.size else \"\"\n747-\n748-    def _advance(self, i: int = 1, alnum: bool = False) -> None:\n749-        char = self._char\n750-\n751-        if char == \"\\n\" or char == \"\\r\":\n752-            # Ensures we don't count an extra line if we get a \\r\\n line break sequence\n753-            if not (char == \"\\r\" and self._peek == \"\\n\"):\n754-                self._col = i\n755-                self._line += 1\n756-        else:\n757-            self._col += i\n758-\n759-        self._current += i\n760-        sql = self.sql\n761-        size = self.size\n762-        self._end = self._current >= size\n763-        self._char = sql[self._current - 1]\n764-        self._peek = \"\" if self._end else sql[self._current]\n765-\n766-        if alnum and self._char.isalnum():\n767-            # Cache to local variables instead of attributes for better performance\n768-            _col = self._col\n769-            _current = self._current\n770-            _end = self._end\n771-            _peek = self._peek\n772-\n773-            while _peek.isalnum():\n774-                _col += 1\n775-                _current += 1\n776-                _end = _current >= size\n777-                _peek = \"\" if _end else sql[_current]\n778-\n779-            self._col = _col\n780-            self._current = _current\n781-            self._end = _end\n782-            self._peek = _peek\n783-            self._char = sql[_current - 1]\n784-\n785-    @property\n786-    def _text(self) -> str:\n787-        return self.sql[self._start : self._current]\n788-\n789-    def _add(self, token_type: TokenType, text: str | None = None) -> None:\n790-        self._prev_token_line = self._line\n791-\n792-        if self._comments and token_type == TokenType.SEMICOLON and self.tokens:\n793-            self.tokens[-1].comments.extend(self._comments)\n794-            self._comments = []\n795-\n796-        if text is None:\n797-            text = self.sql[self._start : self._current]\n798-\n799-        self.tokens.append(\n800-            Token(\n801-                token_type,\n--\n827:    def _scan_keywords(self) -> None:\n828-        sql = self.sql\n829-        sql_size = self.size\n830-        single_tokens = self.single_tokens\n831-        char_upper = _CHAR_UPPER\n832-        size = 0\n833-        word = None\n834-        chars = self._char\n835-        char = chars\n836-        prev_space = False\n837-        skip = False\n838-        trie = self.keyword_trie\n839-        single_token = char in single_tokens\n840-\n841-        while chars:\n842-            if not skip:\n843-                sub = trie.get(char_upper.get(char, char))\n844-                if sub is None:\n845-                    break\n846-                trie = sub\n847-                if 0 in trie:\n848-                    word = chars\n849-\n850-            end = self._current + size\n851-            size += 1\n852-\n853-            if end < sql_size:\n854-                char = sql[end]\n855-                single_token = single_token or char in single_tokens\n856-                is_space = char.isspace()\n857-\n858-                if not is_space or not prev_space:\n859-                    if is_space:\n860-                        char = \" \"\n861-                    chars += char\n862-                    prev_space = is_space\n863-                    skip = False\n864-                else:\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "731:                    self._scan_keywords()\n732-\n733-            if check_semicolon and self._peek == \";\":\n734-                break\n735-\n736-        if self.tokens and self._comments:\n737-            self.tokens[-1].comments.extend(self._comments)\n738-\n739-    def _chars(self, size: int) -> str:\n740-        if size == 1:\n741-            return self._char\n742-\n743-        start = self._current - 1\n744-        end = start + size\n745-\n746-        return self.sql[start:end] if end <= self.size else \"\"\n747-\n748-    def _advance(self, i: int = 1, alnum: bool = False) -> None:\n749-        char = self._char\n750-\n751-        if char == \"\\n\" or char == \"\\r\":\n752-            # Ensures we don't count an extra line if we get a \\r\\n line break sequence\n753-            if not (char == \"\\r\" and self._peek == \"\\n\"):\n754-                self._col = i\n755-                self._line += 1\n756-        else:\n757-            self._col += i\n758-\n759-        self._current += i\n760-        sql = self.sql\n761-        size = self.size\n762-        self._end = self._current >= size\n763-        self._char = sql[self._current - 1]\n764-        self._peek = \"\" if self._end else sql[self._current]\n765-\n766-        if alnum and self._char.isalnum():\n767-            # Cache to local variables instead of attributes for better performance\n768-            _col = self._col\n769-            _current = self._current\n770-            _end = self._end\n771-            _peek = self._peek\n772-\n773-            while _peek.isalnum():\n774-                _col += 1\n775-                _current += 1\n776-                _end = _current >= size\n777-                _peek = \"\" if _end else sql[_current]\n778-\n779-            self._col = _col\n780-            self._current = _current\n781-            self._end = _end\n782-            self._peek = _peek\n783-            self._char = sql[_current - 1]\n784-\n785-    @property\n786-    def _text(self) -> str:\n787-        return self.sql[self._start : self._current]\n788-\n789-    def _add(self, token_type: TokenType, text: str | None = None) -> None:\n790-        self._prev_token_line = self._line\n791-\n792-        if self._comments and token_type == TokenType.SEMICOLON and self.tokens:\n793-            self.tokens[-1].comments.extend(self._comments)\n794-            self._comments = []\n795-\n796-        if text is None:\n797-            text = self.sql[self._start : self._current]\n798-\n799-        self.tokens.append(\n800-            Token(\n801-                token_type,\n--\n827:    def _scan_keywords(self) -> None:\n828-        sql = self.sql\n829-        sql_size = self.size\n830-        single_tokens = self.single_tokens\n831-        char_upper = _CHAR_UPPER\n832-        size = 0\n833-        word = None\n834-        chars = self._char\n835-        char = chars\n836-        prev_space = False\n837-        skip = False\n838-        trie = self.keyword_trie\n839-        single_token = char in single_tokens\n840-\n841-        while chars:\n842-            if not skip:\n843-                sub = trie.get(char_upper.get(char, char))\n844-                if sub is None:\n845-                    break\n846-                trie = sub\n847-                if 0 in trie:\n848-                    word = chars\n849-\n850-            end = self._current + size\n851-            size += 1\n852-\n853-            if end < sql_size:\n854-                char = sql[end]\n855-                single_token = single_token or char in single_tokens\n856-                is_space = char.isspace()\n857-\n858-                if not is_space or not prev_space:\n859-                    if is_space:\n860-                        char = \" \"\n861-                    chars += char\n862-                    prev_space = is_space\n863-                    skip = False\n864-                else:",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01TRstQDzib2BbgCwo595AXB",
+         "type": "tool_result",
+         "content": "731:                    self._scan_keywords()\n732-\n733-            if check_semicolon and self._peek == \";\":\n734-                break\n735-\n736-        if self.tokens and self._comments:\n737-            self.tokens[-1].comments.extend(self._comments)\n738-\n739-    def _chars(self, size: int) -> str:\n740-        if size == 1:\n741-            return self._char\n742-\n743-        start = self._current - 1\n744-        end = start + size\n745-\n746-        return self.sql[start:end] if end <= self.size else \"\"\n747-\n748-    def _advance(self, i: int = 1, alnum: bool = False) -> None:\n749-        char = self._char\n750-\n751-        if char == \"\\n\" or char == \"\\r\":\n752-            # Ensures we don't count an extra line if we get a \\r\\n line break sequence\n753-            if not (char == \"\\r\" and self._peek == \"\\n\"):\n754-                self._col = i\n755-                self._line += 1\n756-        else:\n757-            self._col += i\n758-\n759-        self._current += i\n760-        sql = self.sql\n761-        size = self.size\n762-        self._end = self._current >= size\n763-        self._char = sql[self._current - 1]\n764-        self._peek = \"\" if self._end else sql[self._current]\n765-\n766-        if alnum and self._char.isalnum():\n767-            # Cache to local variables instead of attributes for better performance\n768-            _col = self._col\n769-            _current = self._current\n770-            _end = self._end\n771-            _peek = self._peek\n772-\n773-            while _peek.isalnum():\n774-                _col += 1\n775-                _current += 1\n776-                _end = _current >= size\n777-                _peek = \"\" if _end else sql[_current]\n778-\n779-            self._col = _col\n780-            self._current = _current\n781-            self._end = _end\n782-            self._peek = _peek\n783-            self._char = sql[_current - 1]\n784-\n785-    @property\n786-    def _text(self) -> str:\n787-        return self.sql[self._start : self._current]\n788-\n789-    def _add(self, token_type: TokenType, text: str | None = None) -> None:\n790-        self._prev_token_line = self._line\n791-\n792-        if self._comments and token_type == TokenType.SEMICOLON and self.tokens:\n793-            self.tokens[-1].comments.extend(self._comments)\n794-            self._comments = []\n795-\n796-        if text is None:\n797-            text = self.sql[self._start : self._current]\n798-\n799-        self.tokens.append(\n800-            Token(\n801-                token_type,\n--\n827:    def _scan_keywords(self) -> None:\n828-        sql = self.sql\n829-        sql_size = self.size\n830-        single_tokens = self.single_tokens\n831-        char_upper = _CHAR_UPPER\n832-        size = 0\n833-        word = None\n834-        chars = self._char\n835-        char = chars\n836-        prev_space = False\n837-        skip = False\n838-        trie = self.keyword_trie\n839-        single_token = char in single_tokens\n840-\n841-        while chars:\n842-            if not skip:\n843-                sub = trie.get(char_upper.get(char, char))\n844-                if sub is None:\n845-                    break\n846-                trie = sub\n847-                if 0 in trie:\n848-                    word = chars\n849-\n850-            end = self._current + size\n851-            size += 1\n852-\n853-            if end < sql_size:\n854-                char = sql[end]\n855-                single_token = single_token or char in single_tokens\n856-                is_space = char.isspace()\n857-\n858-                if not is_space or not prev_space:\n859-                    if is_space:\n860-                        char = \" \"\n861-                    chars += char\n862-                    prev_space = is_space\n863-                    skip = False\n864-                else:",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 27582,
+    "completion_tokens": 135,
+    "cached_tokens": 26654,
+    "cost_usd": 0.012668800000000001,
+    "extra": {
+     "cache_creation_input_tokens": 926,
+     "cache_read_input_tokens": 26654,
+     "output_tokens_details": {
+      "thinking_tokens": 47
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 926,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-12-11T05:32:23.713Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_014pZMbxpdGtLa78kCuWzPnT",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; sed -n 864,900p sqlglot/tokenizer_core.py; python -c \"\nimport sqlglot\nfor t in sqlglot.tokenize('SELECT a FROM t GROUP /* c */ BY a'): print(t.token_type, t.text, t.comments)\"; grep -n '\"BY\"\\|\"GROUP\"\\|\"ORDER\"\\|\"PARTITION\"' sqlglot/tokens.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; sed -n 864,900p sqlglot/tokenizer_core.py; python -c \"\nimport sqlglot\nfor t in sqlglot.tokenize('SELECT a FROM t GROUP /* c */ BY a'): print(t.token_type, t.text, t.comments)\"; grep -n '\"BY\"\\|\"GROUP\"\\|\"ORDER\"\\|\"PARTITION\"' sqlglot/tokens.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_014pZMbxpdGtLa78kCuWzPnT",
+      "content": "else:\n                    skip = True\n            else:\n                char = \"\"\n                break\n\n        if word:\n            if self._scan_string(word):\n                return\n            if self._scan_comment(word):\n                return\n            if prev_space or single_token or not char:\n                word = word.upper()\n                if word in self.keywords:\n                    self._advance(size - 1)\n                    self._add(self.keywords[word], text=word)\n                    return\n\n        if self._char in single_tokens:\n            self._add(single_tokens[self._char], text=self._char)\n            return\n\n        self._scan_var()\n\n    def _scan_comment(self, comment_start: str) -> bool:\n        if comment_start not in self.comments:\n            return False\n\n        if comment_start == \"--\" and self.dash_comment_requires_boundary:\n            boundary_index = self._current + 1\n            if boundary_index < self.size:\n                boundary_char = self.sql[boundary_index]\n                if not (\n                    boundary_char.isspace() or ord(boundary_char) < 32 or ord(boundary_char) == 127\n                ):\n                    return False\n\nTokenType.SELECT SELECT []\nTokenType.VAR a []\nTokenType.FROM FROM []\nTokenType.VAR t []\nTokenType.VAR GROUP [' c ']\nTokenType.VAR BY []\nTokenType.VAR a []\n367:        \"PARTITION\": TokenType.PARTITION,\n\n[stdout]\n                else:\n                    skip = True\n            else:\n                char = \"\"\n                break\n\n        if word:\n            if self._scan_string(word):\n                return\n            if self._scan_comment(word):\n                return\n            if prev_space or single_token or not char:\n                word = word.upper()\n                if word in self.keywords:\n                    self._advance(size - 1)\n                    self._add(self.keywords[word], text=word)\n                    return\n\n        if self._char in single_tokens:\n            self._add(single_tokens[self._char], text=self._char)\n            return\n\n        self._scan_var()\n\n    def _scan_comment(self, comment_start: str) -> bool:\n        if comment_start not in self.comments:\n            return False\n\n        if comment_start == \"--\" and self.dash_comment_requires_boundary:\n            boundary_index = self._current + 1\n            if boundary_index < self.size:\n                boundary_char = self.sql[boundary_index]\n                if not (\n                    boundary_char.isspace() or ord(boundary_char) < 32 or ord(boundary_char) == 127\n                ):\n                    return False\n\nTokenType.SELECT SELECT []\nTokenType.VAR a []\nTokenType.FROM FROM []\nTokenType.VAR t []\nTokenType.VAR GROUP [' c ']\nTokenType.VAR BY []\nTokenType.VAR a []\n367:        \"PARTITION\": TokenType.PARTITION,\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "                else:\n                    skip = True\n            else:\n                char = \"\"\n                break\n\n        if word:\n            if self._scan_string(word):\n                return\n            if self._scan_comment(word):\n                return\n            if prev_space or single_token or not char:\n                word = word.upper()\n                if word in self.keywords:\n                    self._advance(size - 1)\n                    self._add(self.keywords[word], text=word)\n                    return\n\n        if self._char in single_tokens:\n            self._add(single_tokens[self._char], text=self._char)\n            return\n\n        self._scan_var()\n\n    def _scan_comment(self, comment_start: str) -> bool:\n        if comment_start not in self.comments:\n            return False\n\n        if comment_start == \"--\" and self.dash_comment_requires_boundary:\n            boundary_index = self._current + 1\n            if boundary_index < self.size:\n                boundary_char = self.sql[boundary_index]\n                if not (\n                    boundary_char.isspace() or ord(boundary_char) < 32 or ord(boundary_char) == 127\n                ):\n                    return False\n\nTokenType.SELECT SELECT []\nTokenType.VAR a []\nTokenType.FROM FROM []\nTokenType.VAR t []\nTokenType.VAR GROUP [' c ']\nTokenType.VAR BY []\nTokenType.VAR a []\n367:        \"PARTITION\": TokenType.PARTITION,",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_014pZMbxpdGtLa78kCuWzPnT",
+         "type": "tool_result",
+         "content": "                else:\n                    skip = True\n            else:\n                char = \"\"\n                break\n\n        if word:\n            if self._scan_string(word):\n                return\n            if self._scan_comment(word):\n                return\n            if prev_space or single_token or not char:\n                word = word.upper()\n                if word in self.keywords:\n                    self._advance(size - 1)\n                    self._add(self.keywords[word], text=word)\n                    return\n\n        if self._char in single_tokens:\n            self._add(single_tokens[self._char], text=self._char)\n            return\n\n        self._scan_var()\n\n    def _scan_comment(self, comment_start: str) -> bool:\n        if comment_start not in self.comments:\n            return False\n\n        if comment_start == \"--\" and self.dash_comment_requires_boundary:\n            boundary_index = self._current + 1\n            if boundary_index < self.size:\n                boundary_char = self.sql[boundary_index]\n                if not (\n                    boundary_char.isspace() or ord(boundary_char) < 32 or ord(boundary_char) == 127\n                ):\n                    return False\n\nTokenType.SELECT SELECT []\nTokenType.VAR a []\nTokenType.FROM FROM []\nTokenType.VAR t []\nTokenType.VAR GROUP [' c ']\nTokenType.VAR BY []\nTokenType.VAR a []\n367:        \"PARTITION\": TokenType.PARTITION,",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 28978,
+    "completion_tokens": 393,
+    "cached_tokens": 27580,
+    "cost_usd": 0.020364,
+    "extra": {
+     "cache_creation_input_tokens": 1396,
+     "cache_read_input_tokens": 27580,
+     "output_tokens_details": {
+      "thinking_tokens": 202
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1396,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 5,
+   "timestamp": "2026-12-11T05:32:35.147Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01GNzdfFoL6JwxPJMx7Bxqm2",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; sed -n 796,826p sqlglot/tokenizer_core.py; grep -n \"class Token\\b\\|class Token(\" -A40 sqlglot/tokenizer_core.py | head -60; wc -l sqlglot/tokenizer_core.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; sed -n 796,826p sqlglot/tokenizer_core.py; grep -n \"class Token\\b\\|class Token(\" -A40 sqlglot/tokenizer_core.py | head -60; wc -l sqlglot/tokenizer_core.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01GNzdfFoL6JwxPJMx7Bxqm2",
+      "content": "if text is None:\n            text = self.sql[self._start : self._current]\n\n        self.tokens.append(\n            Token(\n                token_type,\n                text=text,\n                line=self._line,\n                col=self._col,\n                start=self._start,\n                end=self._current - 1,\n                comments=self._comments,\n            )\n        )\n        self._comments = []\n\n        # If we have either a semicolon or a begin token before the command's token, we'll parse\n        # whatever follows the command's token as a string\n        if (\n            token_type in self.commands\n            and self._peek != \";\"\n            and (len(self.tokens) == 1 or self.tokens[-2].token_type in self.command_prefix_tokens)\n        ):\n            start = self._current\n            tokens = len(self.tokens)\n            self._scan(check_semicolon=True)\n            self.tokens = self.tokens[:tokens]\n            text = self.sql[start : self._current].strip()\n            if text:\n                self._add(TokenType.STRING, text)\n\n479:class Token:\n480-    # mypyc doesn't expose slots\n481-    _attrs: t.ClassVar[tuple[str, ...]] = (\n482-        \"token_type\",\n483-        \"text\",\n484-        \"line\",\n485-        \"col\",\n486-        \"start\",\n487-        \"end\",\n488-        \"comments\",\n489-    )\n490-    __slots__ = _attrs\n491-\n492-    @classmethod\n493-    def number(cls, number: int) -> Token:\n494-        \"\"\"Returns a NUMBER token with `number` as its text.\"\"\"\n495-        return cls(TokenType.NUMBER, str(number))\n496-\n497-    @classmethod\n498-    def string(cls, string: str) -> Token:\n499-        \"\"\"Returns a STRING token with `string` as its text.\"\"\"\n500-        return cls(TokenType.STRING, string)\n501-\n502-    @classmethod\n503-    def identifier(cls, identifier: str) -> Token:\n504-        \"\"\"Returns an IDENTIFIER token with `identifier` as its text.\"\"\"\n505-        return cls(TokenType.IDENTIFIER, identifier)\n506-\n507-    @classmethod\n508-    def var(cls, var: str) -> Token:\n509-        \"\"\"Returns an VAR token with `var` as its text.\"\"\"\n510-        return cls(TokenType.VAR, var)\n511-\n512-    def __init__(\n513-        self,\n514-        token_type: TokenType,\n515-        text: str,\n516-        line: int = 1,\n517-        col: int = 1,\n518-        start: int = 0,\n519-        end: int = 0,\n1422 sqlglot/tokenizer_core.py\n\n[stdout]\n        if text is None:\n            text = self.sql[self._start : self._current]\n\n        self.tokens.append(\n            Token(\n                token_type,\n                text=text,\n                line=self._line,\n                col=self._col,\n                start=self._start,\n                end=self._current - 1,\n                comments=self._comments,\n            )\n        )\n        self._comments = []\n\n        # If we have either a semicolon or a begin token before the command's token, we'll parse\n        # whatever follows the command's token as a string\n        if (\n            token_type in self.commands\n            and self._peek != \";\"\n            and (len(self.tokens) == 1 or self.tokens[-2].token_type in self.command_prefix_tokens)\n        ):\n            start = self._current\n            tokens = len(self.tokens)\n            self._scan(check_semicolon=True)\n            self.tokens = self.tokens[:tokens]\n            text = self.sql[start : self._current].strip()\n            if text:\n                self._add(TokenType.STRING, text)\n\n479:class Token:\n480-    # mypyc doesn't expose slots\n481-    _attrs: t.ClassVar[tuple[str, ...]] = (\n482-        \"token_type\",\n483-        \"text\",\n484-        \"line\",\n485-        \"col\",\n486-        \"start\",\n487-        \"end\",\n488-        \"comments\",\n489-    )\n490-    __slots__ = _attrs\n491-\n492-    @classmethod\n493-    def number(cls, number: int) -> Token:\n494-        \"\"\"Returns a NUMBER token with `number` as its text.\"\"\"\n495-        return cls(TokenType.NUMBER, str(number))\n496-\n497-    @classmethod\n498-    def string(cls, string: str) -> Token:\n499-        \"\"\"Returns a STRING token with `string` as its text.\"\"\"\n500-        return cls(TokenType.STRING, string)\n501-\n502-    @classmethod\n503-    def identifier(cls, identifier: str) -> Token:\n504-        \"\"\"Returns an IDENTIFIER token with `identifier` as its text.\"\"\"\n505-        return cls(TokenType.IDENTIFIER, identifier)\n506-\n507-    @classmethod\n508-    def var(cls, var: str) -> Token:\n509-        \"\"\"Returns an VAR token with `var` as its text.\"\"\"\n510-        return cls(TokenType.VAR, var)\n511-\n512-    def __init__(\n513-        self,\n514-        token_type: TokenType,\n515-        text: str,\n516-        line: int = 1,\n517-        col: int = 1,\n518-        start: int = 0,\n519-        end: int = 0,\n1422 sqlglot/tokenizer_core.py\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "        if text is None:\n            text = self.sql[self._start : self._current]\n\n        self.tokens.append(\n            Token(\n                token_type,\n                text=text,\n                line=self._line,\n                col=self._col,\n                start=self._start,\n                end=self._current - 1,\n                comments=self._comments,\n            )\n        )\n        self._comments = []\n\n        # If we have either a semicolon or a begin token before the command's token, we'll parse\n        # whatever follows the command's token as a string\n        if (\n            token_type in self.commands\n            and self._peek != \";\"\n            and (len(self.tokens) == 1 or self.tokens[-2].token_type in self.command_prefix_tokens)\n        ):\n            start = self._current\n            tokens = len(self.tokens)\n            self._scan(check_semicolon=True)\n            self.tokens = self.tokens[:tokens]\n            text = self.sql[start : self._current].strip()\n            if text:\n                self._add(TokenType.STRING, text)\n\n479:class Token:\n480-    # mypyc doesn't expose slots\n481-    _attrs: t.ClassVar[tuple[str, ...]] = (\n482-        \"token_type\",\n483-        \"text\",\n484-        \"line\",\n485-        \"col\",\n486-        \"start\",\n487-        \"end\",\n488-        \"comments\",\n489-    )\n490-    __slots__ = _attrs\n491-\n492-    @classmethod\n493-    def number(cls, number: int) -> Token:\n494-        \"\"\"Returns a NUMBER token with `number` as its text.\"\"\"\n495-        return cls(TokenType.NUMBER, str(number))\n496-\n497-    @classmethod\n498-    def string(cls, string: str) -> Token:\n499-        \"\"\"Returns a STRING token with `string` as its text.\"\"\"\n500-        return cls(TokenType.STRING, string)\n501-\n502-    @classmethod\n503-    def identifier(cls, identifier: str) -> Token:\n504-        \"\"\"Returns an IDENTIFIER token with `identifier` as its text.\"\"\"\n505-        return cls(TokenType.IDENTIFIER, identifier)\n506-\n507-    @classmethod\n508-    def var(cls, var: str) -> Token:\n509-        \"\"\"Returns an VAR token with `var` as its text.\"\"\"\n510-        return cls(TokenType.VAR, var)\n511-\n512-    def __init__(\n513-        self,\n514-        token_type: TokenType,\n515-        text: str,\n516-        line: int = 1,\n517-        col: int = 1,\n518-        start: int = 0,\n519-        end: int = 0,\n1422 sqlglot/tokenizer_core.py",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01GNzdfFoL6JwxPJMx7Bxqm2",
+         "type": "tool_result",
+         "content": "        if text is None:\n            text = self.sql[self._start : self._current]\n\n        self.tokens.append(\n            Token(\n                token_type,\n                text=text,\n                line=self._line,\n                col=self._col,\n                start=self._start,\n                end=self._current - 1,\n                comments=self._comments,\n            )\n        )\n        self._comments = []\n\n        # If we have either a semicolon or a begin token before the command's token, we'll parse\n        # whatever follows the command's token as a string\n        if (\n            token_type in self.commands\n            and self._peek != \";\"\n            and (len(self.tokens) == 1 or self.tokens[-2].token_type in self.command_prefix_tokens)\n        ):\n            start = self._current\n            tokens = len(self.tokens)\n            self._scan(check_semicolon=True)\n            self.tokens = self.tokens[:tokens]\n            text = self.sql[start : self._current].strip()\n            if text:\n                self._add(TokenType.STRING, text)\n\n479:class Token:\n480-    # mypyc doesn't expose slots\n481-    _attrs: t.ClassVar[tuple[str, ...]] = (\n482-        \"token_type\",\n483-        \"text\",\n484-        \"line\",\n485-        \"col\",\n486-        \"start\",\n487-        \"end\",\n488-        \"comments\",\n489-    )\n490-    __slots__ = _attrs\n491-\n492-    @classmethod\n493-    def number(cls, number: int) -> Token:\n494-        \"\"\"Returns a NUMBER token with `number` as its text.\"\"\"\n495-        return cls(TokenType.NUMBER, str(number))\n496-\n497-    @classmethod\n498-    def string(cls, string: str) -> Token:\n499-        \"\"\"Returns a STRING token with `string` as its text.\"\"\"\n500-        return cls(TokenType.STRING, string)\n501-\n502-    @classmethod\n503-    def identifier(cls, identifier: str) -> Token:\n504-        \"\"\"Returns an IDENTIFIER token with `identifier` as its text.\"\"\"\n505-        return cls(TokenType.IDENTIFIER, identifier)\n506-\n507-    @classmethod\n508-    def var(cls, var: str) -> Token:\n509-        \"\"\"Returns an VAR token with `var` as its text.\"\"\"\n510-        return cls(TokenType.VAR, var)\n511-\n512-    def __init__(\n513-        self,\n514-        token_type: TokenType,\n515-        text: str,\n516-        line: int = 1,\n517-        col: int = 1,\n518-        start: int = 0,\n519-        end: int = 0,\n1422 sqlglot/tokenizer_core.py",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 29835,
+    "completion_tokens": 1019,
+    "cached_tokens": 28976,
+    "cost_usd": 0.0304682,
+    "extra": {
+     "cache_creation_input_tokens": 857,
+     "cache_read_input_tokens": 28976,
+     "output_tokens_details": {
+      "thinking_tokens": 882
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 857,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 6,
+   "timestamp": "2026-12-11T05:32:39.241Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "reasoning_content": "The tokenizer splits `GROUP BY` into two VAR tokens whenever a comment sits between the words, and the parser rejects them. I'm fixing this by merging such pairs in the tokenizer.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01SfFzEEAc1WKrV6TLLni3VP",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; grep -n \"def _scan_var\" -A30 sqlglot/tokenizer_core.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; grep -n \"def _scan_var\" -A30 sqlglot/tokenizer_core.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01SfFzEEAc1WKrV6TLLni3VP",
+      "content": "1160:    def _scan_var(self) -> None:\n1161-        var_single_tokens = self.var_single_tokens\n1162-        single_tokens = self.single_tokens\n1163-\n1164-        while True:\n1165-            peek = self._peek\n1166-            if not peek or peek.isspace():\n1167-                break\n1168-            if peek not in var_single_tokens and peek in single_tokens:\n1169-                break\n1170-            self._advance(alnum=True)\n1171-\n1172-        self._add(\n1173-            TokenType.VAR\n1174-            if self.tokens and self.tokens[-1].token_type == TokenType.PARAMETER\n1175-            else self.keywords.get(self.sql[self._start : self._current].upper(), TokenType.VAR)\n1176-        )\n1177-\n1178-    def _read_numeric_escape(\n1179-        self, start: int, base: int, min_digits: int, max_digits: int, max_value: int\n1180-    ) -> tuple[int, int]:\n1181-        \"\"\"\n1182-        Reads up to `max_digits` digits from `start`, stopping before the value exceeds `max_value`.\n1183-        Returns the value and the end index, or -1 as the value if fewer than `min_digits` were read.\n1184-        \"\"\"\n1185-        sql = self.sql\n1186-        value = 0\n1187-        end = start\n1188-        limit = min(start + max_digits, self.size)\n1189-\n1190-        while end < limit:\n\n[stdout]\n1160:    def _scan_var(self) -> None:\n1161-        var_single_tokens = self.var_single_tokens\n1162-        single_tokens = self.single_tokens\n1163-\n1164-        while True:\n1165-            peek = self._peek\n1166-            if not peek or peek.isspace():\n1167-                break\n1168-            if peek not in var_single_tokens and peek in single_tokens:\n1169-                break\n1170-            self._advance(alnum=True)\n1171-\n1172-        self._add(\n1173-            TokenType.VAR\n1174-            if self.tokens and self.tokens[-1].token_type == TokenType.PARAMETER\n1175-            else self.keywords.get(self.sql[self._start : self._current].upper(), TokenType.VAR)\n1176-        )\n1177-\n1178-    def _read_numeric_escape(\n1179-        self, start: int, base: int, min_digits: int, max_digits: int, max_value: int\n1180-    ) -> tuple[int, int]:\n1181-        \"\"\"\n1182-        Reads up to `max_digits` digits from `start`, stopping before the value exceeds `max_value`.\n1183-        Returns the value and the end index, or -1 as the value if fewer than `min_digits` were read.\n1184-        \"\"\"\n1185-        sql = self.sql\n1186-        value = 0\n1187-        end = start\n1188-        limit = min(start + max_digits, self.size)\n1189-\n1190-        while end < limit:\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "1160:    def _scan_var(self) -> None:\n1161-        var_single_tokens = self.var_single_tokens\n1162-        single_tokens = self.single_tokens\n1163-\n1164-        while True:\n1165-            peek = self._peek\n1166-            if not peek or peek.isspace():\n1167-                break\n1168-            if peek not in var_single_tokens and peek in single_tokens:\n1169-                break\n1170-            self._advance(alnum=True)\n1171-\n1172-        self._add(\n1173-            TokenType.VAR\n1174-            if self.tokens and self.tokens[-1].token_type == TokenType.PARAMETER\n1175-            else self.keywords.get(self.sql[self._start : self._current].upper(), TokenType.VAR)\n1176-        )\n1177-\n1178-    def _read_numeric_escape(\n1179-        self, start: int, base: int, min_digits: int, max_digits: int, max_value: int\n1180-    ) -> tuple[int, int]:\n1181-        \"\"\"\n1182-        Reads up to `max_digits` digits from `start`, stopping before the value exceeds `max_value`.\n1183-        Returns the value and the end index, or -1 as the value if fewer than `min_digits` were read.\n1184-        \"\"\"\n1185-        sql = self.sql\n1186-        value = 0\n1187-        end = start\n1188-        limit = min(start + max_digits, self.size)\n1189-\n1190-        while end < limit:",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01SfFzEEAc1WKrV6TLLni3VP",
+         "type": "tool_result",
+         "content": "1160:    def _scan_var(self) -> None:\n1161-        var_single_tokens = self.var_single_tokens\n1162-        single_tokens = self.single_tokens\n1163-\n1164-        while True:\n1165-            peek = self._peek\n1166-            if not peek or peek.isspace():\n1167-                break\n1168-            if peek not in var_single_tokens and peek in single_tokens:\n1169-                break\n1170-            self._advance(alnum=True)\n1171-\n1172-        self._add(\n1173-            TokenType.VAR\n1174-            if self.tokens and self.tokens[-1].token_type == TokenType.PARAMETER\n1175-            else self.keywords.get(self.sql[self._start : self._current].upper(), TokenType.VAR)\n1176-        )\n1177-\n1178-    def _read_numeric_escape(\n1179-        self, start: int, base: int, min_digits: int, max_digits: int, max_value: int\n1180-    ) -> tuple[int, int]:\n1181-        \"\"\"\n1182-        Reads up to `max_digits` digits from `start`, stopping before the value exceeds `max_value`.\n1183-        Returns the value and the end index, or -1 as the value if fewer than `min_digits` were read.\n1184-        \"\"\"\n1185-        sql = self.sql\n1186-        value = 0\n1187-        end = start\n1188-        limit = min(start + max_digits, self.size)\n1189-\n1190-        while end < limit:",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 31760,
+    "completion_tokens": 276,
+    "cached_tokens": 29833,
+    "cost_usd": 0.021119600000000002,
+    "extra": {
+     "cache_creation_input_tokens": 1925,
+     "cache_read_input_tokens": 29833,
+     "output_tokens_details": {
+      "thinking_tokens": 96
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1925,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 7,
+   "timestamp": "2026-12-11T05:32:51.523Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_017EqNVNgyNU8mnpx8RAc4yG",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; python - <<'EOF'\np='sqlglot/tokenizer_core.py'\ns=open(p).read()\nold='''            self._advance(alnum=True)\n\n        self._add(\n            TokenType.VAR\n'''\nnew='''            self._advance(alnum=True)\n\n        if self._merge_split_keyword():\n            return\n\n        self._add(\n            TokenType.VAR\n'''\nassert old in s\ns=s.replace(old,new)\nold2='''    def _read_numeric_escape('''\nnew2='''    def _merge_split_keyword(self) -> bool:\n        \"\"\"\n        Merges the current word into the previous token when a comment separates the words of a\n        multi-word keyword (e.g. GROUP /* c */ BY), since comments act as whitespace in SQL.\n        \"\"\"\n        tokens = self.tokens\n        if not tokens:\n            return False\n\n        prev = tokens[-1]\n        if not (prev.comments or self._comments):\n            return False\n\n        # The raw text keeps quotes, so quoted identifiers like \"group\" never match a keyword\n        keyword = f\"{self.sql[prev.start : prev.end + 1].upper()} {self._text.upper()}\"\n        token_type = self.keywords.get(keyword)\n        if token_type is None:\n            return False\n\n        prev.token_type = token_type\n        prev.text = keyword\n        prev.line = self._line\n        prev.col = self._col\n        prev.end = self._current - 1\n        prev.comments.extend(self._comments)\n        self._comments = []\n        return True\n\n    def _read_numeric_escape('''\ns=s.replace(old2,new2,1)\nopen(p,'w').write(s)\nEOF\npython -c \"\nimport sqlglot\nfor sql in ['SELECT a FROM t GROUP /* c */ BY a','SELECT a FROM t ORDER /* c */ BY a','SELECT a FROM t GROUP -- c\\nBY a','SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t','SELECT a FROM t GROUP\\n/* c */\\nBY a','SELECT \\\"group\\\" /* c */ by FROM t']:\n    print(repr(sqlglot.parse_one(sql, read='postgres').sql(dialect='postgres')))\n\""
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; python - <<'EOF'\np='sqlglot/tokenizer_core.py'\ns=open(p).read()\nold='''            self._advance(alnum=True)\n\n        self._add(\n            TokenType.VAR\n'''\nnew='''            self._advance(alnum=True)\n\n        if self._merge_split_keyword():\n            return\n\n        self._add(\n            TokenType.VAR\n'''\nassert old in s\ns=s.replace(old,new)\nold2='''    def _read_numeric_escape('''\nnew2='''    def _merge_split_keyword(self) -> bool:\n        \"\"\"\n        Merges the current word into the previous token when a comment separates the words of a\n        multi-word keyword (e.g. GROUP /* c */ BY), since comments act as whitespace in SQL.\n        \"\"\"\n        tokens = self.tokens\n        if not tokens:\n            return False\n\n        prev = tokens[-1]\n        if not (prev.comments or self._comments):\n            return False\n\n        # The raw text keeps quotes, so quoted identifiers like \"group\" never match a keyword\n        keyword = f\"{self.sql[prev.start : prev.end + 1].upper()} {self._text.upper()}\"\n        token_type = self.keywords.get(keyword)\n        if token_type is None:\n            return False\n\n        prev.token_type = token_type\n        prev.text = keyword\n        prev.line = self._line\n        prev.col = self._col\n        prev.end = self._current - 1\n        prev.comments.extend(self._comments)\n        self._comments = []\n        return True\n\n    def _read_numeric_escape('''\ns=s.replace(old2,new2,1)\nopen(p,'w').write(s)\nEOF\npython -c \"\nimport sqlglot\nfor sql in ['SELECT a FROM t GROUP /* c */ BY a','SELECT a FROM t ORDER /* c */ BY a','SELECT a FROM t GROUP -- c\\nBY a','SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t','SELECT a FROM t GROUP\\n/* c */\\nBY a','SELECT \\\"group\\\" /* c */ by FROM t']:\n    print(repr(sqlglot.parse_one(sql, read='postgres').sql(dialect='postgres')))\n\""
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_017EqNVNgyNU8mnpx8RAc4yG",
+      "content": "'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT a FROM t /* c */ ORDER BY a'\n'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t'\n'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT \"group\" AS by /* c */ FROM t'\n\n[stdout]\n'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT a FROM t /* c */ ORDER BY a'\n'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t'\n'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT \"group\" AS by /* c */ FROM t'\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/sqlglot/tokenizer_core.py\", \"hunks\": [{\"oldStart\": 1169, \"oldLines\": 12, \"newStart\": 1169, \"newLines\": 43, \"lines\": [\"                 break\", \"             self._advance(alnum=True)\", \" \", \"+        if self._merge_split_keyword():\", \"+            return\", \"+\", \"         self._add(\", \"             TokenType.VAR\", \"             if self.tokens and self.tokens[-1].token_type == TokenType.PARAMETER\", \"             else self.keywords.get(self.sql[self._start : self._current].upper(), TokenType.VAR)\", \"         )\", \" \", \"+    def _merge_split_keyword(self) -> bool:\", \"+        \\\"\\\"\\\"\", \"+        Merges the current word into the previous token when a comment separates the words of a\", \"+        multi-word keyword (e.g. GROUP /* c */ BY), since comments act as whitespace in SQL.\", \"+        \\\"\\\"\\\"\", \"+        tokens = self.tokens\", \"+        if not tokens:\", \"+            return False\", \"+\", \"+        prev = tokens[-1]\", \"+        if not (prev.comments or self._comments):\", \"+            return False\", \"+\", \"+        # The raw text keeps quotes, so quoted identifiers like \\\"group\\\" never match a keyword\", \"+        keyword = f\\\"{self.sql[prev.start : prev.end + 1].upper()} {self._text.upper()}\\\"\", \"+        token_type = self.keywords.get(keyword)\", \"+        if token_type is None:\", \"+            return False\", \"+\", \"+        prev.token_type = token_type\", \"+        prev.text = keyword\", \"+        prev.line = self._line\", \"+        prev.col = self._col\", \"+        prev.end = self._current - 1\", \"+        prev.comments.extend(self._comments)\", \"+        self._comments = []\", \"+        return True\", \"+\", \"     def _read_numeric_escape(\", \"         self, start: int, base: int, min_digits: int, max_digits: int, max_value: int\", \"     ) -> tuple[int, int]:\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/sqlglot/tokenizer_core.py\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT a FROM t /* c */ ORDER BY a'\n'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t'\n'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT \"group\" AS by /* c */ FROM t'",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/sqlglot/tokenizer_core.py",
+            "hunks": [
+             {
+              "oldStart": 1169,
+              "oldLines": 12,
+              "newStart": 1169,
+              "newLines": 43,
+              "lines": [
+               "                 break",
+               "             self._advance(alnum=True)",
+               " ",
+               "+        if self._merge_split_keyword():",
+               "+            return",
+               "+",
+               "         self._add(",
+               "             TokenType.VAR",
+               "             if self.tokens and self.tokens[-1].token_type == TokenType.PARAMETER",
+               "             else self.keywords.get(self.sql[self._start : self._current].upper(), TokenType.VAR)",
+               "         )",
+               " ",
+               "+    def _merge_split_keyword(self) -> bool:",
+               "+        \"\"\"",
+               "+        Merges the current word into the previous token when a comment separates the words of a",
+               "+        multi-word keyword (e.g. GROUP /* c */ BY), since comments act as whitespace in SQL.",
+               "+        \"\"\"",
+               "+        tokens = self.tokens",
+               "+        if not tokens:",
+               "+            return False",
+               "+",
+               "+        prev = tokens[-1]",
+               "+        if not (prev.comments or self._comments):",
+               "+            return False",
+               "+",
+               "+        # The raw text keeps quotes, so quoted identifiers like \"group\" never match a keyword",
+               "+        keyword = f\"{self.sql[prev.start : prev.end + 1].upper()} {self._text.upper()}\"",
+               "+        token_type = self.keywords.get(keyword)",
+               "+        if token_type is None:",
+               "+            return False",
+               "+",
+               "+        prev.token_type = token_type",
+               "+        prev.text = keyword",
+               "+        prev.line = self._line",
+               "+        prev.col = self._col",
+               "+        prev.end = self._current - 1",
+               "+        prev.comments.extend(self._comments)",
+               "+        self._comments = []",
+               "+        return True",
+               "+",
+               "     def _read_numeric_escape(",
+               "         self, start: int, base: int, min_digits: int, max_digits: int, max_value: int",
+               "     ) -> tuple[int, int]:"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/sqlglot/tokenizer_core.py"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_017EqNVNgyNU8mnpx8RAc4yG",
+         "type": "tool_result",
+         "content": "'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT a FROM t /* c */ ORDER BY a'\n'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t'\n'SELECT a FROM t /* c */ GROUP BY a'\n'SELECT \"group\" AS by /* c */ FROM t'",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 32526,
+    "completion_tokens": 1952,
+    "cached_tokens": 31758,
+    "cost_usd": 0.049229600000000005,
+    "extra": {
+     "cache_creation_input_tokens": 766,
+     "cache_read_input_tokens": 31758,
+     "output_tokens_details": {
+      "thinking_tokens": 1150
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 766,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 8,
+   "timestamp": "2026-12-11T05:32:59.626Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Parsing now works for all four cases, and quoted identifiers are left alone. The `PARTITION` case drops the comment, so I'll check whether that already happens without my change.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01Tv8W9tT3mfXjYCstPTUcFF",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; git stash -q; python -c \"\nimport sqlglot\nfor sql in ['SELECT ROW_NUMBER() OVER (PARTITION BY /* c */ a) FROM t','SELECT ROW_NUMBER() OVER (PARTITION BY a /* c */) FROM t']:\n    print(repr(sqlglot.parse_one(sql, read='postgres').sql(dialect='postgres')))\n\"; git stash pop -q; git status --short"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; git stash -q; python -c \"\nimport sqlglot\nfor sql in ['SELECT ROW_NUMBER() OVER (PARTITION BY /* c */ a) FROM t','SELECT ROW_NUMBER() OVER (PARTITION BY a /* c */) FROM t']:\n    print(repr(sqlglot.parse_one(sql, read='postgres').sql(dialect='postgres')))\n\"; git stash pop -q; git status --short"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01Tv8W9tT3mfXjYCstPTUcFF",
+      "content": "'SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t'\n'SELECT ROW_NUMBER() OVER (PARTITION BY a /* c */) FROM t'\n M sqlglot/tokenizer_core.py\n\n[stdout]\n'SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t'\n'SELECT ROW_NUMBER() OVER (PARTITION BY a /* c */) FROM t'\n M sqlglot/tokenizer_core.py\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "'SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t'\n'SELECT ROW_NUMBER() OVER (PARTITION BY a /* c */) FROM t'\n M sqlglot/tokenizer_core.py",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01Tv8W9tT3mfXjYCstPTUcFF",
+         "type": "tool_result",
+         "content": "'SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t'\n'SELECT ROW_NUMBER() OVER (PARTITION BY a /* c */) FROM t'\n M sqlglot/tokenizer_core.py",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 34634,
+    "completion_tokens": 390,
+    "cached_tokens": 32524,
+    "cost_usd": 0.0248528,
+    "extra": {
+     "cache_creation_input_tokens": 2108,
+     "cache_read_input_tokens": 32524,
+     "output_tokens_details": {
+      "thinking_tokens": 131
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 2108,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 9,
+   "timestamp": "2026-12-11T05:33:02.962Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Comments on the `PARTITION BY` token were already being dropped before my change, so that isn't a regression. The query now parses correctly, which is what the issue asks for. Next, adding tests.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01JtQVoEJiSw7CgLVmeMG7sG",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; grep -n \"def test_\" tests/test_tokens.py | head -30; grep -n \"def test_comment\" -A15 tests/test_tokens.py | head -40"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; grep -n \"def test_\" tests/test_tokens.py | head -30; grep -n \"def test_comment\" -A15 tests/test_tokens.py | head -40"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01JtQVoEJiSw7CgLVmeMG7sG",
+      "content": "9:    def test_space_keywords(self):\n22:    def test_comment_attachment(self):\n39:    def test_token_line_col(self):\n84:    def test_crlf(self):\n110:    def test_command(self):\n125:    def test_error_msg(self):\n133:    def test_jinja(self):\n194:    def test_partial_token_list(self):\n209:    def test_unicode_identifiers(self):\n213:    def test_token_repr(self):\n22:    def test_comment_attachment(self):\n23-        tokenizer = Tokenizer()\n24-        sql_comment = [\n25-            (\"/*comment*/ foo\", [\"comment\"]),\n26-            (\"/*comment*/ foo --test\", [\"comment\", \"test\"]),\n27-            (\"--comment\\nfoo --test\", [\"comment\", \"test\"]),\n28-            (\"foo --comment\", [\"comment\"]),\n29-            (\"foo\", []),\n30-            (\"foo /*comment 1*/ /*comment 2*/\", [\"comment 1\", \"comment 2\"]),\n31-            (\"foo\\n-- comment\", [\" comment\"]),\n32-            (\"1 /*/2 */\", [\"/2 \"]),\n33-            (\"1\\n/*comment*/;\", [\"comment\"]),\n34-        ]\n35-\n36-        for sql, comment in sql_comment:\n37-            self.assertEqual(tokenizer.tokenize(sql)[0].comments, comment)\n\n[stdout]\n9:    def test_space_keywords(self):\n22:    def test_comment_attachment(self):\n39:    def test_token_line_col(self):\n84:    def test_crlf(self):\n110:    def test_command(self):\n125:    def test_error_msg(self):\n133:    def test_jinja(self):\n194:    def test_partial_token_list(self):\n209:    def test_unicode_identifiers(self):\n213:    def test_token_repr(self):\n22:    def test_comment_attachment(self):\n23-        tokenizer = Tokenizer()\n24-        sql_comment = [\n25-            (\"/*comment*/ foo\", [\"comment\"]),\n26-            (\"/*comment*/ foo --test\", [\"comment\", \"test\"]),\n27-            (\"--comment\\nfoo --test\", [\"comment\", \"test\"]),\n28-            (\"foo --comment\", [\"comment\"]),\n29-            (\"foo\", []),\n30-            (\"foo /*comment 1*/ /*comment 2*/\", [\"comment 1\", \"comment 2\"]),\n31-            (\"foo\\n-- comment\", [\" comment\"]),\n32-            (\"1 /*/2 */\", [\"/2 \"]),\n33-            (\"1\\n/*comment*/;\", [\"comment\"]),\n34-        ]\n35-\n36-        for sql, comment in sql_comment:\n37-            self.assertEqual(tokenizer.tokenize(sql)[0].comments, comment)\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "9:    def test_space_keywords(self):\n22:    def test_comment_attachment(self):\n39:    def test_token_line_col(self):\n84:    def test_crlf(self):\n110:    def test_command(self):\n125:    def test_error_msg(self):\n133:    def test_jinja(self):\n194:    def test_partial_token_list(self):\n209:    def test_unicode_identifiers(self):\n213:    def test_token_repr(self):\n22:    def test_comment_attachment(self):\n23-        tokenizer = Tokenizer()\n24-        sql_comment = [\n25-            (\"/*comment*/ foo\", [\"comment\"]),\n26-            (\"/*comment*/ foo --test\", [\"comment\", \"test\"]),\n27-            (\"--comment\\nfoo --test\", [\"comment\", \"test\"]),\n28-            (\"foo --comment\", [\"comment\"]),\n29-            (\"foo\", []),\n30-            (\"foo /*comment 1*/ /*comment 2*/\", [\"comment 1\", \"comment 2\"]),\n31-            (\"foo\\n-- comment\", [\" comment\"]),\n32-            (\"1 /*/2 */\", [\"/2 \"]),\n33-            (\"1\\n/*comment*/;\", [\"comment\"]),\n34-        ]\n35-\n36-        for sql, comment in sql_comment:\n37-            self.assertEqual(tokenizer.tokenize(sql)[0].comments, comment)",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01JtQVoEJiSw7CgLVmeMG7sG",
+         "type": "tool_result",
+         "content": "9:    def test_space_keywords(self):\n22:    def test_comment_attachment(self):\n39:    def test_token_line_col(self):\n84:    def test_crlf(self):\n110:    def test_command(self):\n125:    def test_error_msg(self):\n133:    def test_jinja(self):\n194:    def test_partial_token_list(self):\n209:    def test_unicode_identifiers(self):\n213:    def test_token_repr(self):\n22:    def test_comment_attachment(self):\n23-        tokenizer = Tokenizer()\n24-        sql_comment = [\n25-            (\"/*comment*/ foo\", [\"comment\"]),\n26-            (\"/*comment*/ foo --test\", [\"comment\", \"test\"]),\n27-            (\"--comment\\nfoo --test\", [\"comment\", \"test\"]),\n28-            (\"foo --comment\", [\"comment\"]),\n29-            (\"foo\", []),\n30-            (\"foo /*comment 1*/ /*comment 2*/\", [\"comment 1\", \"comment 2\"]),\n31-            (\"foo\\n-- comment\", [\" comment\"]),\n32-            (\"1 /*/2 */\", [\"/2 \"]),\n33-            (\"1\\n/*comment*/;\", [\"comment\"]),\n34-        ]\n35-\n36-        for sql, comment in sql_comment:\n37-            self.assertEqual(tokenizer.tokenize(sql)[0].comments, comment)",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 35118,
+    "completion_tokens": 238,
+    "cached_tokens": 34632,
+    "cost_usd": 0.014114400000000001,
+    "extra": {
+     "cache_creation_input_tokens": 484,
+     "cache_read_input_tokens": 34632,
+     "output_tokens_details": {
+      "thinking_tokens": 72
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 484,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 10,
+   "timestamp": "2026-12-11T05:33:04.836Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_018i6UMupYQbBHSCGCHjmhmi",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; sed -n 1,21p tests/test_tokens.py; grep -n \"def test_comments\" tests/test_transpile.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; sed -n 1,21p tests/test_tokens.py; grep -n \"def test_comments\" tests/test_transpile.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_018i6UMupYQbBHSCGCHjmhmi",
+      "content": "import unittest\n\nfrom sqlglot.dialects import BigQuery\nfrom sqlglot.errors import TokenError\nfrom sqlglot.tokens import Tokenizer, TokenType\n\n\nclass TestTokens(unittest.TestCase):\n    def test_space_keywords(self):\n        for string, length in (\n            (\"group bys\", 2),\n            (\" group bys\", 2),\n            (\" group bys \", 2),\n            (\"group by)\", 2),\n            (\"group bys)\", 3),\n            (\"group \\r\", 1),\n        ):\n            tokens = Tokenizer().tokenize(string)\n            self.assertTrue(\"GROUP\" in tokens[0].text.upper())\n            self.assertEqual(len(tokens), length)\n\n118:    def test_comments(self):\n\n[stdout]\nimport unittest\n\nfrom sqlglot.dialects import BigQuery\nfrom sqlglot.errors import TokenError\nfrom sqlglot.tokens import Tokenizer, TokenType\n\n\nclass TestTokens(unittest.TestCase):\n    def test_space_keywords(self):\n        for string, length in (\n            (\"group bys\", 2),\n            (\" group bys\", 2),\n            (\" group bys \", 2),\n            (\"group by)\", 2),\n            (\"group bys)\", 3),\n            (\"group \\r\", 1),\n        ):\n            tokens = Tokenizer().tokenize(string)\n            self.assertTrue(\"GROUP\" in tokens[0].text.upper())\n            self.assertEqual(len(tokens), length)\n\n118:    def test_comments(self):\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "import unittest\n\nfrom sqlglot.dialects import BigQuery\nfrom sqlglot.errors import TokenError\nfrom sqlglot.tokens import Tokenizer, TokenType\n\n\nclass TestTokens(unittest.TestCase):\n    def test_space_keywords(self):\n        for string, length in (\n            (\"group bys\", 2),\n            (\" group bys\", 2),\n            (\" group bys \", 2),\n            (\"group by)\", 2),\n            (\"group bys)\", 3),\n            (\"group \\r\", 1),\n        ):\n            tokens = Tokenizer().tokenize(string)\n            self.assertTrue(\"GROUP\" in tokens[0].text.upper())\n            self.assertEqual(len(tokens), length)\n\n118:    def test_comments(self):",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_018i6UMupYQbBHSCGCHjmhmi",
+         "type": "tool_result",
+         "content": "import unittest\n\nfrom sqlglot.dialects import BigQuery\nfrom sqlglot.errors import TokenError\nfrom sqlglot.tokens import Tokenizer, TokenType\n\n\nclass TestTokens(unittest.TestCase):\n    def test_space_keywords(self):\n        for string, length in (\n            (\"group bys\", 2),\n            (\" group bys\", 2),\n            (\" group bys \", 2),\n            (\"group by)\", 2),\n            (\"group bys)\", 3),\n            (\"group \\r\", 1),\n        ):\n            tokens = Tokenizer().tokenize(string)\n            self.assertTrue(\"GROUP\" in tokens[0].text.upper())\n            self.assertEqual(len(tokens), length)\n\n118:    def test_comments(self):",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 35828,
+    "completion_tokens": 92,
+    "cached_tokens": 35116,
+    "cost_usd": 0.012421199999999999,
+    "extra": {
+     "cache_creation_input_tokens": 710,
+     "cache_read_input_tokens": 35116,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 710,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 11,
+   "timestamp": "2026-12-11T05:33:09.035Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01SEcoH8wsFi5aZ7NdkCPQpN",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; python - <<'EOF'\np='tests/test_tokens.py'\ns=open(p).read()\nanchor='''    def test_comment_attachment(self):'''\nnew='''    def test_comment_between_keyword_words(self):\n        for sql, token_type in (\n            (\"GROUP /* c */ BY a\", TokenType.GROUP_BY),\n            (\"ORDER /* c */ BY a\", TokenType.ORDER_BY),\n            (\"GROUP -- c\\\\nBY a\", TokenType.GROUP_BY),\n            (\"PARTITION\\\\n/* c */\\\\nBY a\", TokenType.PARTITION_BY),\n        ):\n            with self.subTest(sql=sql):\n                tokens = Tokenizer().tokenize(sql)\n                self.assertEqual(len(tokens), 2)\n                self.assertEqual(tokens[0].token_type, token_type)\n                self.assertEqual(tokens[0].comments, [\" c \"] if \"*\" in sql else [\" c\"])\n\n        tokens = Tokenizer().tokenize('\"group\" /* c */ BY')\n        self.assertEqual([t.token_type for t in tokens], [TokenType.IDENTIFIER, TokenType.VAR])\n\n'''\ns=s.replace(anchor,new+anchor,1)\nopen(p,'w').write(s)\nEOF\ngrep -n \"def test_comments\" -A6 tests/test_transpile.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; python - <<'EOF'\np='tests/test_tokens.py'\ns=open(p).read()\nanchor='''    def test_comment_attachment(self):'''\nnew='''    def test_comment_between_keyword_words(self):\n        for sql, token_type in (\n            (\"GROUP /* c */ BY a\", TokenType.GROUP_BY),\n            (\"ORDER /* c */ BY a\", TokenType.ORDER_BY),\n            (\"GROUP -- c\\\\nBY a\", TokenType.GROUP_BY),\n            (\"PARTITION\\\\n/* c */\\\\nBY a\", TokenType.PARTITION_BY),\n        ):\n            with self.subTest(sql=sql):\n                tokens = Tokenizer().tokenize(sql)\n                self.assertEqual(len(tokens), 2)\n                self.assertEqual(tokens[0].token_type, token_type)\n                self.assertEqual(tokens[0].comments, [\" c \"] if \"*\" in sql else [\" c\"])\n\n        tokens = Tokenizer().tokenize('\"group\" /* c */ BY')\n        self.assertEqual([t.token_type for t in tokens], [TokenType.IDENTIFIER, TokenType.VAR])\n\n'''\ns=s.replace(anchor,new+anchor,1)\nopen(p,'w').write(s)\nEOF\ngrep -n \"def test_comments\" -A6 tests/test_transpile.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01SEcoH8wsFi5aZ7NdkCPQpN",
+      "content": "118:    def test_comments(self):\n119-        self.validate(\n120-            \"select /* asfd /* asdf */ asdf */ 1\",\n121-            \"/* asfd / * asdf * / asdf */ SELECT 1\",\n122-        )\n123-        self.validate(\n124-            \"SELECT c /* foo */ AS alias\",\n\n[stdout]\n118:    def test_comments(self):\n119-        self.validate(\n120-            \"select /* asfd /* asdf */ asdf */ 1\",\n121-            \"/* asfd / * asdf * / asdf */ SELECT 1\",\n122-        )\n123-        self.validate(\n124-            \"SELECT c /* foo */ AS alias\",\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/tests/test_tokens.py\", \"hunks\": [{\"oldStart\": 19, \"oldLines\": 6, \"newStart\": 19, \"newLines\": 22, \"lines\": [\"             self.assertTrue(\\\"GROUP\\\" in tokens[0].text.upper())\", \"             self.assertEqual(len(tokens), length)\", \" \", \"+    def test_comment_between_keyword_words(self):\", \"+        for sql, token_type in (\", \"+            (\\\"GROUP /* c */ BY a\\\", TokenType.GROUP_BY),\", \"+            (\\\"ORDER /* c */ BY a\\\", TokenType.ORDER_BY),\", \"+            (\\\"GROUP -- c\\\\nBY a\\\", TokenType.GROUP_BY),\", \"+            (\\\"PARTITION\\\\n/* c */\\\\nBY a\\\", TokenType.PARTITION_BY),\", \"+        ):\", \"+            with self.subTest(sql=sql):\", \"+                tokens = Tokenizer().tokenize(sql)\", \"+                self.assertEqual(len(tokens), 2)\", \"+                self.assertEqual(tokens[0].token_type, token_type)\", \"+                self.assertEqual(tokens[0].comments, [\\\" c \\\"] if \\\"*\\\" in sql else [\\\" c\\\"])\", \"+\", \"+        tokens = Tokenizer().tokenize('\\\"group\\\" /* c */ BY')\", \"+        self.assertEqual([t.token_type for t in tokens], [TokenType.IDENTIFIER, TokenType.VAR])\", \"+\", \"     def test_comment_attachment(self):\", \"         tokenizer = Tokenizer()\", \"         sql_comment = [\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/tests/test_tokens.py\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "118:    def test_comments(self):\n119-        self.validate(\n120-            \"select /* asfd /* asdf */ asdf */ 1\",\n121-            \"/* asfd / * asdf * / asdf */ SELECT 1\",\n122-        )\n123-        self.validate(\n124-            \"SELECT c /* foo */ AS alias\",",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/tests/test_tokens.py",
+            "hunks": [
+             {
+              "oldStart": 19,
+              "oldLines": 6,
+              "newStart": 19,
+              "newLines": 22,
+              "lines": [
+               "             self.assertTrue(\"GROUP\" in tokens[0].text.upper())",
+               "             self.assertEqual(len(tokens), length)",
+               " ",
+               "+    def test_comment_between_keyword_words(self):",
+               "+        for sql, token_type in (",
+               "+            (\"GROUP /* c */ BY a\", TokenType.GROUP_BY),",
+               "+            (\"ORDER /* c */ BY a\", TokenType.ORDER_BY),",
+               "+            (\"GROUP -- c\\nBY a\", TokenType.GROUP_BY),",
+               "+            (\"PARTITION\\n/* c */\\nBY a\", TokenType.PARTITION_BY),",
+               "+        ):",
+               "+            with self.subTest(sql=sql):",
+               "+                tokens = Tokenizer().tokenize(sql)",
+               "+                self.assertEqual(len(tokens), 2)",
+               "+                self.assertEqual(tokens[0].token_type, token_type)",
+               "+                self.assertEqual(tokens[0].comments, [\" c \"] if \"*\" in sql else [\" c\"])",
+               "+",
+               "+        tokens = Tokenizer().tokenize('\"group\" /* c */ BY')",
+               "+        self.assertEqual([t.token_type for t in tokens], [TokenType.IDENTIFIER, TokenType.VAR])",
+               "+",
+               "     def test_comment_attachment(self):",
+               "         tokenizer = Tokenizer()",
+               "         sql_comment = ["
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/tests/test_tokens.py"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01SEcoH8wsFi5aZ7NdkCPQpN",
+         "type": "tool_result",
+         "content": "118:    def test_comments(self):\n119-        self.validate(\n120-            \"select /* asfd /* asdf */ asdf */ 1\",\n121-            \"/* asfd / * asdf * / asdf */ SELECT 1\",\n122-        )\n123-        self.validate(\n124-            \"SELECT c /* foo */ AS alias\",",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 36171,
+    "completion_tokens": 524,
+    "cached_tokens": 35826,
+    "cost_usd": 0.019368200000000002,
+    "extra": {
+     "cache_creation_input_tokens": 343,
+     "cache_read_input_tokens": 35826,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 343,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 12,
+   "timestamp": "2026-12-11T05:33:10.235Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Now an end-to-end test in the Postgres dialect tests, then the test suite.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01Jz24Qv6ECYAwzmt6mNZ4CE",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; grep -n \"    def test_postgres(self):\" -A3 tests/dialects/test_postgres.py"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; grep -n \"    def test_postgres(self):\" -A3 tests/dialects/test_postgres.py"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01Jz24Qv6ECYAwzmt6mNZ4CE",
+      "content": "322:    def test_postgres(self):\n323-        expr = self.parse_one(\"SELECT * FROM r CROSS JOIN LATERAL UNNEST(ARRAY[1]) AS s(location)\")\n324-        unnest = expr.args[\"joins\"][0].this.this\n325-        unnest.assert_is(exp.Unnest)\n\n[stdout]\n322:    def test_postgres(self):\n323-        expr = self.parse_one(\"SELECT * FROM r CROSS JOIN LATERAL UNNEST(ARRAY[1]) AS s(location)\")\n324-        unnest = expr.args[\"joins\"][0].this.this\n325-        unnest.assert_is(exp.Unnest)\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "322:    def test_postgres(self):\n323-        expr = self.parse_one(\"SELECT * FROM r CROSS JOIN LATERAL UNNEST(ARRAY[1]) AS s(location)\")\n324-        unnest = expr.args[\"joins\"][0].this.this\n325-        unnest.assert_is(exp.Unnest)",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01Jz24Qv6ECYAwzmt6mNZ4CE",
+         "type": "tool_result",
+         "content": "322:    def test_postgres(self):\n323-        expr = self.parse_one(\"SELECT * FROM r CROSS JOIN LATERAL UNNEST(ARRAY[1]) AS s(location)\")\n324-        unnest = expr.args[\"joins\"][0].this.this\n325-        unnest.assert_is(exp.Unnest)",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 36810,
+    "completion_tokens": 113,
+    "cached_tokens": 36169,
+    "cost_usd": 0.0126968,
+    "extra": {
+     "cache_creation_input_tokens": 639,
+     "cache_read_input_tokens": 36169,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 639,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 13,
+   "timestamp": "2026-12-11T05:33:14.799Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_016NSxYfr4Ygqs8QuoeqaHWa",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; python - <<'EOF'\np='tests/dialects/test_postgres.py'\ns=open(p).read()\nanchor='''    def test_postgres(self):\n'''\nnew='''    def test_comment_between_keyword_words(self):\n        self.validate_identity(\n            \"SELECT a FROM t GROUP /* c */ BY a\", \"SELECT a FROM t /* c */ GROUP BY a\"\n        )\n        self.validate_identity(\n            \"SELECT a FROM t ORDER /* c */ BY a\", \"SELECT a FROM t /* c */ ORDER BY a\"\n        )\n        self.validate_identity(\"SELECT a FROM t GROUP -- c\\\\nBY a\", \"SELECT a FROM t /* c */ GROUP BY a\")\n        self.validate_identity(\n            \"SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t\",\n            \"SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t\",\n        )\n\n'''\ns=s.replace(anchor,new+anchor,1)\nopen(p,'w').write(s)\nEOF\nruff format tests/dialects/test_postgres.py tests/test_tokens.py sqlglot/tokenizer_core.py; ruff check sqlglot tests -q; python -m unittest tests.test_tokens tests.dialects.test_postgres 2>&1 | tail -3; make unit 2>&1 | tail -4"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; python - <<'EOF'\np='tests/dialects/test_postgres.py'\ns=open(p).read()\nanchor='''    def test_postgres(self):\n'''\nnew='''    def test_comment_between_keyword_words(self):\n        self.validate_identity(\n            \"SELECT a FROM t GROUP /* c */ BY a\", \"SELECT a FROM t /* c */ GROUP BY a\"\n        )\n        self.validate_identity(\n            \"SELECT a FROM t ORDER /* c */ BY a\", \"SELECT a FROM t /* c */ ORDER BY a\"\n        )\n        self.validate_identity(\"SELECT a FROM t GROUP -- c\\\\nBY a\", \"SELECT a FROM t /* c */ GROUP BY a\")\n        self.validate_identity(\n            \"SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t\",\n            \"SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t\",\n        )\n\n'''\ns=s.replace(anchor,new+anchor,1)\nopen(p,'w').write(s)\nEOF\nruff format tests/dialects/test_postgres.py tests/test_tokens.py sqlglot/tokenizer_core.py; ruff check sqlglot tests -q; python -m unittest tests.test_tokens tests.dialects.test_postgres 2>&1 | tail -3; make unit 2>&1 | tail -4"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_016NSxYfr4Ygqs8QuoeqaHWa",
+      "content": "1 file reformatted, 2 files left unchanged\nRan 57 tests in 0.232s\n\nOK\nOK (skipped=60)\nmake[1]: Entering directory '/app'\ntar xf /tmp/sqlglot_so_backup 2>/dev/null; rm -f /tmp/sqlglot_so_backup; true\nmake[1]: Leaving directory '/app'\n\n[stdout]\n1 file reformatted, 2 files left unchanged\nRan 57 tests in 0.232s\n\nOK\nOK (skipped=60)\nmake[1]: Entering directory '/app'\ntar xf /tmp/sqlglot_so_backup 2>/dev/null; rm -f /tmp/sqlglot_so_backup; true\nmake[1]: Leaving directory '/app'\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/tests/dialects/test_postgres.py\", \"hunks\": [{\"oldStart\": 319, \"oldLines\": 6, \"newStart\": 319, \"newLines\": 21, \"lines\": [\"             if expression.args.get(\\\"returning\\\"):\", \"                 self.assertIsInstance(expression.args[\\\"returning\\\"], exp.DataType)\", \" \", \"+    def test_comment_between_keyword_words(self):\", \"+        self.validate_identity(\", \"+            \\\"SELECT a FROM t GROUP /* c */ BY a\\\", \\\"SELECT a FROM t /* c */ GROUP BY a\\\"\", \"+        )\", \"+        self.validate_identity(\", \"+            \\\"SELECT a FROM t ORDER /* c */ BY a\\\", \\\"SELECT a FROM t /* c */ ORDER BY a\\\"\", \"+        )\", \"+        self.validate_identity(\", \"+            \\\"SELECT a FROM t GROUP -- c\\\\nBY a\\\", \\\"SELECT a FROM t /* c */ GROUP BY a\\\"\", \"+        )\", \"+        self.validate_identity(\", \"+            \\\"SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t\\\",\", \"+            \\\"SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t\\\",\", \"+        )\", \"+\", \"     def test_postgres(self):\", \"         expr = self.parse_one(\\\"SELECT * FROM r CROSS JOIN LATERAL UNNEST(ARRAY[1]) AS s(location)\\\")\", \"         unnest = expr.args[\\\"joins\\\"][0].this.this\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/tests/dialects/test_postgres.py\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "1 file reformatted, 2 files left unchanged\nRan 57 tests in 0.232s\n\nOK\nOK (skipped=60)\nmake[1]: Entering directory '/app'\ntar xf /tmp/sqlglot_so_backup 2>/dev/null; rm -f /tmp/sqlglot_so_backup; true\nmake[1]: Leaving directory '/app'",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/tests/dialects/test_postgres.py",
+            "hunks": [
+             {
+              "oldStart": 319,
+              "oldLines": 6,
+              "newStart": 319,
+              "newLines": 21,
+              "lines": [
+               "             if expression.args.get(\"returning\"):",
+               "                 self.assertIsInstance(expression.args[\"returning\"], exp.DataType)",
+               " ",
+               "+    def test_comment_between_keyword_words(self):",
+               "+        self.validate_identity(",
+               "+            \"SELECT a FROM t GROUP /* c */ BY a\", \"SELECT a FROM t /* c */ GROUP BY a\"",
+               "+        )",
+               "+        self.validate_identity(",
+               "+            \"SELECT a FROM t ORDER /* c */ BY a\", \"SELECT a FROM t /* c */ ORDER BY a\"",
+               "+        )",
+               "+        self.validate_identity(",
+               "+            \"SELECT a FROM t GROUP -- c\\nBY a\", \"SELECT a FROM t /* c */ GROUP BY a\"",
+               "+        )",
+               "+        self.validate_identity(",
+               "+            \"SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t\",",
+               "+            \"SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t\",",
+               "+        )",
+               "+",
+               "     def test_postgres(self):",
+               "         expr = self.parse_one(\"SELECT * FROM r CROSS JOIN LATERAL UNNEST(ARRAY[1]) AS s(location)\")",
+               "         unnest = expr.args[\"joins\"][0].this.this"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/tests/dialects/test_postgres.py"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_016NSxYfr4Ygqs8QuoeqaHWa",
+         "type": "tool_result",
+         "content": "1 file reformatted, 2 files left unchanged\nRan 57 tests in 0.232s\n\nOK\nOK (skipped=60)\nmake[1]: Entering directory '/app'\ntar xf /tmp/sqlglot_so_backup 2>/dev/null; rm -f /tmp/sqlglot_so_backup; true\nmake[1]: Leaving directory '/app'",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 37041,
+    "completion_tokens": 543,
+    "cached_tokens": 36808,
+    "cost_usd": 0.019384600000000002,
+    "extra": {
+     "cache_creation_input_tokens": 231,
+     "cache_read_input_tokens": 36808,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 231,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 14,
+   "timestamp": "2026-12-11T05:33:47.384Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_012YeUAnHjcddkHeacQ1334f",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; make unit 2>&1 | grep -E \"^Ran|FAILED|^OK\"; mypy sqlglot/tokenizer_core.py 2>&1 | tail -1"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; make unit 2>&1 | grep -E \"^Ran|FAILED|^OK\"; mypy sqlglot/tokenizer_core.py 2>&1 | tail -1"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_012YeUAnHjcddkHeacQ1334f",
+      "content": "Ran 1671 tests in 29.240s\nOK (skipped=60)\nSuccess: no issues found in 1 source file\n[stdout]\nRan 1671 tests in 29.240s\nOK (skipped=60)\nSuccess: no issues found in 1 source file\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "Ran 1671 tests in 29.240s\nOK (skipped=60)\nSuccess: no issues found in 1 source file\n",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_012YeUAnHjcddkHeacQ1334f",
+         "type": "tool_result",
+         "content": "Ran 1671 tests in 29.240s\nOK (skipped=60)\nSuccess: no issues found in 1 source file\n",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 37715,
+    "completion_tokens": 149,
+    "cached_tokens": 37039,
+    "cost_usd": 0.0137658,
+    "extra": {
+     "cache_creation_input_tokens": 674,
+     "cache_read_input_tokens": 37039,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 674,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 15,
+   "timestamp": "2026-12-11T05:34:33.222Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "I fixed this: a comment between the words of `GROUP BY`, `ORDER BY` or `PARTITION BY` no longer breaks parsing. All four queries from the issue now parse the same way they do without the comment.\n\n**Cause:** the tokenizer only treated multi-word keywords like `GROUP BY` as one keyword when nothing but whitespace sat between the words. With a comment in between, it produced two separate words, which the parser rejected.\n\n**Fix:** I added a small helper, `_merge_split_keyword`, to `sqlglot/tokenizer_core.py`, called from `_scan_var`. When the previous word plus the current one form a multi-word keyword and a comment separated them, it joins them into one keyword and keeps the comment. It works off the original text, quotes included, so a quoted identifier like `\"group\"` is never mistaken for the keyword.\n\nOutput now:\n```\nSELECT a FROM t /* c */ GROUP BY a\nSELECT a FROM t /* c */ ORDER BY a\nSELECT a FROM t /* c */ GROUP BY a\nSELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t\n```\nThe `PARTITION` case parses but drops the comment. That isn't new: a comment placed right after `PARTITION BY` was already dropped before my change, so I left it alone.\n\n**Tests:**\n- `tests/test_tokens.py`: a new test checks that the words are joined, that comments are kept (block and `--` comments, and a comment on its own line), and that a quoted `\"group\"` is not touched.\n- `tests/dialects/test_postgres.py`: a new test runs the four queries from the issue end to end.\n- `make unit` passes (1671 tests, 60 skipped), and ruff and mypy are clean.\n- I didn't build or test the compiled C extension (`make unitc`), so that build is untested.\n- The a style checker check passed: `tokenizer_core.py` scored 63.3, up from 62.8.\n\nNothing is committed.",
+   "metrics": {
+    "prompt_tokens": 37974,
+    "completion_tokens": 746,
+    "cached_tokens": 37713,
+    "cost_usd": 0.0237656,
+    "extra": {
+     "cache_creation_input_tokens": 259,
+     "cache_read_input_tokens": 37713,
+     "output_tokens_details": {
+      "thinking_tokens": 74
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 259,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "end_turn",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  }
+ ],
+ "final_metrics": {
+  "total_prompt_tokens": 494607,
+  "total_completion_tokens": 6813,
+  "total_cached_tokens": 470240,
+  "total_cost_usd": 0.425116,
+  "total_steps": 17,
+  "extra": {
+   "service_tiers": [
+    "standard"
+   ],
+   "total_cache_creation_input_tokens": 24335,
+   "total_cache_read_input_tokens": 470240
+  }
+ }
+}

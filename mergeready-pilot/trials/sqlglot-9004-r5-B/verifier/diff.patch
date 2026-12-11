@@ -1,0 +1,95 @@
+diff --git a/sqlglot/tokenizer_core.py b/sqlglot/tokenizer_core.py
+index 4adeada0a..a1b05cdb2 100644
+--- a/sqlglot/tokenizer_core.py
++++ b/sqlglot/tokenizer_core.py
+@@ -796,6 +796,12 @@ class TokenizerCore:
+         if text is None:
+             text = self.sql[self._start : self._current]
+ 
++        if self.tokens and (self._comments or self.tokens[-1].comments):
++            merged_type = self._split_keyword_type(text)
++            if merged_type is not None:
++                token_type = merged_type
++                text = self._join_split_keyword(text)
++
+         self.tokens.append(
+             Token(
+                 token_type,
+@@ -824,6 +830,29 @@ class TokenizerCore:
+             if text:
+                 self._add(TokenType.STRING, text)
+ 
++    def _split_keyword_type(self, text: str) -> TokenType | None:
++        """
++        Returns the keyword type formed by the previous token and `text`, if a comment split them.
++
++        The keyword trie only joins words separated by whitespace, so e.g. `GROUP /* c */ BY`
++        yields two bare words. Comments are equivalent to whitespace, so such pairs are rejoined.
++        Only unquoted words qualify, which is checked by comparing each text to its source span.
++        """
++        prev = self.tokens[-1]
++        sql = self.sql
++        if sql[prev.start : prev.end + 1].upper() != prev.text.upper():
++            return None
++        if sql[self._start : self._current].upper() != text.upper():
++            return None
++        return self.keywords.get(f"{prev.text.upper()} {text.upper()}")
++
++    def _join_split_keyword(self, text: str) -> str:
++        """Pops the previous token and moves its span and comments onto the token being added."""
++        prev = self.tokens.pop()
++        self._start = prev.start
++        self._comments = prev.comments + self._comments
++        return f"{prev.text.upper()} {text.upper()}"
++
+     def _scan_keywords(self) -> None:
+         sql = self.sql
+         sql_size = self.size
+diff --git a/tests/dialects/test_postgres.py b/tests/dialects/test_postgres.py
+index e245c0c06..1d59ef1b9 100644
+--- a/tests/dialects/test_postgres.py
++++ b/tests/dialects/test_postgres.py
+@@ -342,6 +342,16 @@ class TestPostgres(Validator):
+         self.validate_identity("SELECT '%' SIMILAR TO '^%' ESCAPE '^'")
+         self.validate_identity("SELECT GET_BIT(CAST(44 AS BIT(10)), 6)")
+         self.validate_identity("SELECT * FROM t GROUP BY ROLLUP (a || '^' || b)")
++        self.validate_identity(
++            "SELECT a FROM t GROUP /* c */ BY a", "SELECT a FROM t /* c */ GROUP BY a"
++        )
++        self.validate_identity(
++            "SELECT a FROM t ORDER -- c\nBY a", "SELECT a FROM t /* c */ ORDER BY a"
++        )
++        self.validate_identity(
++            "SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t",
++            "SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t",
++        )
+         self.validate_identity("SELECT COSH(1.5)")
+         self.validate_identity("SELECT EXP(1)")
+         self.validate_identity(
+diff --git a/tests/test_tokens.py b/tests/test_tokens.py
+index 989af9222..4a04f7c24 100644
+--- a/tests/test_tokens.py
++++ b/tests/test_tokens.py
+@@ -19,6 +19,22 @@ class TestTokens(unittest.TestCase):
+             self.assertTrue("GROUP" in tokens[0].text.upper())
+             self.assertEqual(len(tokens), length)
+ 
++    def test_comment_inside_space_keywords(self):
++        for sql, token_type in (
++            ("GROUP /* c */ BY", TokenType.GROUP_BY),
++            ("order -- c\nby", TokenType.ORDER_BY),
++            ("PARTITION\n/* c */\nBY", TokenType.PARTITION_BY),
++        ):
++            with self.subTest(sql):
++                tokens = Tokenizer().tokenize(sql)
++                self.assertEqual(len(tokens), 1)
++                self.assertEqual(tokens[0].token_type, token_type)
++                self.assertEqual(tokens[0].comments, [" c "] if "*" in sql else [" c"])
++                self.assertEqual((tokens[0].start, tokens[0].end), (0, len(sql) - 1))
++
++        tokens = Tokenizer().tokenize('"GROUP" /* c */ BY')
++        self.assertEqual([t.token_type for t in tokens], [TokenType.IDENTIFIER, TokenType.VAR])
++
+     def test_comment_attachment(self):
+         tokenizer = Tokenizer()
+         sql_comment = [

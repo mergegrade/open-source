@@ -1,0 +1,83 @@
+diff --git a/packages/vite/src/node/server/__tests__/watcher.spec.ts b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+index 2d6998bea..00adbf9a3 100644
+--- a/packages/vite/src/node/server/__tests__/watcher.spec.ts
++++ b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+@@ -53,4 +53,62 @@ describe('watcher configuration', () => {
+       )
+     })
+   })
++
++  it('should not re-open the watcher when addWatchFile is called after the server is closed', async () => {
++    const root = fileURLToPath(
++      new URL('./fixtures/watcher/nested-root', import.meta.url),
++    )
++    // a file outside of root so that it would actually be added to the watcher
++    const outsideFile = fileURLToPath(
++      new URL('./fixtures/watcher/package.json', import.meta.url),
++    )
++
++    let transformStarted!: () => void
++    const transformStartedPromise = new Promise<void>(
++      (r) => (transformStarted = r),
++    )
++    let continueTransform!: () => void
++    const continueTransformPromise = new Promise<void>(
++      (r) => (continueTransform = r),
++    )
++
++    const localServer = await createServer({
++      root,
++      logLevel: 'silent',
++      plugins: [
++        {
++          name: 'slow-transform',
++          resolveId(id) {
++            if (id === 'virtual:slow') return '\0virtual:slow'
++          },
++          load(id) {
++            if (id === '\0virtual:slow') return 'export default 1'
++          },
++          async transform(code, id) {
++            if (id !== '\0virtual:slow') return
++            transformStarted()
++            await continueTransformPromise
++            this.addWatchFile(outsideFile)
++            return code
++          },
++        },
++      ],
++    })
++    await new Promise((r) => localServer.watcher.once('ready', r))
++
++    const transformPromise = localServer.environments.client
++      .transformRequest('virtual:slow')
++      .catch(() => {})
++    await transformStartedPromise
++
++    const closePromise = localServer.close()
++    // let the transform finish after the close has started
++    continueTransform()
++    await Promise.all([closePromise, transformPromise])
++
++    expect((localServer.watcher as unknown as { closed: boolean }).closed).toBe(
++      true,
++    )
++    expect(Object.keys(localServer.watcher.getWatched())).toHaveLength(0)
++  })
+ })
+diff --git a/packages/vite/src/node/utils.ts b/packages/vite/src/node/utils.ts
+index cc064f8f6..e10776f20 100644
+--- a/packages/vite/src/node/utils.ts
++++ b/packages/vite/src/node/utils.ts
+@@ -789,6 +789,11 @@ export function ensureWatchedFile(
+ ): void {
+   if (
+     file &&
++    // don't re-open a watcher that has already been closed (e.g. a plugin
++    // calling `addWatchFile` while a transform finishes after `server.close()`).
++    // chokidar's `add()` resets its `closed` flag and starts watching again,
++    // which keeps the Node.js process alive.
++    !(watcher as { closed?: boolean }).closed &&
+     // only need to watch if out of root
+     !file.startsWith(withTrailingSlash(root)) &&
+     // some rollup plugins use null bytes for private resolved Ids

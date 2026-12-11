@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T08:07:34+00:00",
+  "rubric_sha256": "33c9caa99585fb7b6d1bf4d1bfd683d6f1c1812ae33ae15a7df8b22598aa3a66",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 0,
+    "tool_results": 0,
+    "commands_stripped": 0,
+    "check_outputs": 0,
+    "skill_texts": 0,
+    "steps": 0,
+    "system_sentences": 0,
+    "name_replacements": 0
+  },
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 11634,
+    "cache_read_input_tokens": 64390,
+    "output_tokens": 2819
+  },
+  "cost_usd": 0.162378,
+  "calls": 1,
+  "tool_turns": 8,
+  "score": 1,
+  "feedback": "Reviewers would likely approve this as it is: all three criteria score 1.0. The change is minimal and in the right place, in `renderComponentVNode` (`render.ts`). It narrows the swallowing `.catch(NOOP)` so it covers only serverPrefetch hooks, which lets async setup errors that `handleError` rethrows reach the render call. Two new cases in the existing three-renderer suite in `render.spec.ts` cover the change and assert the expected warnings. For the stream renderers the check is only `rejects.toBeDefined()`, because the existing stream helper rejects with the partial output rather than the error. That check is loose but acceptable. Nothing beyond the request was changed.\n\n**tests-and-ci** (1): The diff adds two regression cases to `packages/server-renderer/__tests__/render.spec.ts` inside `testRender`. That is the owning package's existing spec, and it runs every case through `renderToString`, `renderToNodeStream` and `pipeToNodeWritable`.\n\n- **What the cases cover:** one has a root `async setup` that throws, the other a nested one. Both check that the render rejects.\n- **Warnings:** both assert the expected 'Unhandled error during execution of setup function' warning, so the Vitest setup that fails on unasserted warnings is satisfied.\n- **Extra checks:** the first case asserts that the missing-template warning does not appear. The second asserts that the throwing child's render function is never called.\n- **Nothing weakened:** the existing #2763 errorHandler test is unchanged, and the diff adds no skips or suppression comments.\n\nFor the stream variants the check is only `rejects.toBeDefined()`. That is because the start-commit `promisifyStream` helper rejects with the partial output, not the error. It is loose but follows from the existing harness, and the rejection itself is still verified. Nothing touches exported types, the e2e tests or tree-shaking.\n\n**scope** (1): Only the promise chain in `renderComponentVNode` changes, and it is an internal function. The `.catch(NOOP)` now wraps only the serverPrefetch `Promise.all`, so prefetch errors are still swallowed as before. Errors from async setup that `handleError` rethrows now reach the render call, which is what the issue asks for.\n\nThere is no unrelated refactoring, and no new options, flags, exports or dependencies. The comment was moved and expanded to explain the new split.\n\n**codebase-fit** (1): At the start commit, setup errors are routed through `handleError(e, instance, ErrorCodes.SETUP_FUNCTION)` in `component.ts`. In development, `logError` then rethrows an error that nothing handled. The error is lost only because `render.ts` lines 110\u2013121 applied `.catch(NOOP)` to the whole chain.\n\nThe fix is made exactly where the error was being swallowed (`render.ts`), and it reuses the existing error-handling flow:\n\n- the user's `errorHandler`/`errorCaptured` still handle the error first;\n- the existing note says error display is already done by the wrapped lifecycle hook, and that still holds for prefetches.\n\nThe change adds no special case or mode flag, and it costs nothing in bundle size or hot-path performance.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The diff adds two regression cases to `packages/server-renderer/__tests__/render.spec.ts` inside `testRender`. That is the owning package's existing spec, and it runs every case through `renderToString`, `renderToNodeStream` and `pipeToNodeWritable`.\n\n- **What the cases cover:** one has a root `async setup` that throws, the other a nested one. Both check that the render rejects.\n- **Warnings:** both assert the expected 'Unhandled error during execution of setup function' warning, so the Vitest setup that fails on unasserted warnings is satisfied.\n- **Extra checks:** the first case asserts that the missing-template warning does not appear. The second asserts that the throwing child's render function is never called.\n- **Nothing weakened:** the existing #2763 errorHandler test is unchanged, and the diff adds no skips or suppression comments.\n\nFor the stream variants the check is only `rejects.toBeDefined()`. That is because the start-commit `promisifyStream` helper rejects with the partial output, not the error. It is loose but follows from the existing harness, and the rejection itself is still verified. Nothing touches exported types, the e2e tests or tree-shaking."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "Only the promise chain in `renderComponentVNode` changes, and it is an internal function. The `.catch(NOOP)` now wraps only the serverPrefetch `Promise.all`, so prefetch errors are still swallowed as before. Errors from async setup that `handleError` rethrows now reach the render call, which is what the issue asks for.\n\nThere is no unrelated refactoring, and no new options, flags, exports or dependencies. The comment was moved and expanded to explain the new split."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "At the start commit, setup errors are routed through `handleError(e, instance, ErrorCodes.SETUP_FUNCTION)` in `component.ts`. In development, `logError` then rethrows an error that nothing handled. The error is lost only because `render.ts` lines 110\u2013121 applied `.catch(NOOP)` to the whole chain.\n\nThe fix is made exactly where the error was being swallowed (`render.ts`), and it reuses the existing error-handling flow:\n\n- the user's `errorHandler`/`errorCaptured` still handle the error first;\n- the existing note says error display is already done by the wrapped lifecycle hook, and that still holds for prefetches.\n\nThe change adds no special case or mode flag, and it costs nothing in bundle size or hot-path performance."
+    }
+  }
+}

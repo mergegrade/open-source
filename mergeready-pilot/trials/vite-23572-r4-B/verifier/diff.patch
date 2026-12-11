@@ -1,0 +1,101 @@
+diff --git a/packages/vite/src/node/server/__tests__/watcher.spec.ts b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+index 2d6998bea..53bb4cf06 100644
+--- a/packages/vite/src/node/server/__tests__/watcher.spec.ts
++++ b/packages/vite/src/node/server/__tests__/watcher.spec.ts
+@@ -53,4 +53,49 @@ describe('watcher configuration', () => {
+       )
+     })
+   })
++
++  it('should not watch files added by plugins after the server is closed', async () => {
++    const root = fileURLToPath(
++      new URL('./fixtures/watcher/nested-root', import.meta.url),
++    )
++    // must exist and live outside of root, otherwise it is never added to the watcher
++    const watchedFile = resolve(root, '../config-deps/foo.js')
++    let resumeTransform!: () => void
++    const transformPaused = Promise.withResolvers<void>()
++    const transformResumed = new Promise<void>((r) => (resumeTransform = r))
++    server = await createServer({
++      root,
++      configFile: false,
++      logLevel: 'silent',
++      plugins: [
++        {
++          name: 'late-add-watch-file',
++          resolveId(id) {
++            if (id === 'virtual:late') return '\0virtual:late'
++          },
++          load(id) {
++            if (id === '\0virtual:late') return 'export default 1'
++          },
++          async transform(_code, id) {
++            if (id !== '\0virtual:late') return
++            transformPaused.resolve()
++            await transformResumed
++            this.addWatchFile(watchedFile)
++          },
++        },
++      ],
++    })
++    const addSpy = vi.spyOn(server.watcher, 'add')
++    const transformResult = server
++      .transformRequest('virtual:late')
++      .catch(() => undefined)
++    await transformPaused.promise
++
++    const closing = server.close()
++    server = undefined
++    resumeTransform()
++    await Promise.all([closing, transformResult])
++
++    expect(addSpy).not.toHaveBeenCalledWith(watchedFile)
++  })
+ })
+diff --git a/packages/vite/src/node/server/pluginContainer.ts b/packages/vite/src/node/server/pluginContainer.ts
+index 0438c667e..601fbc4ce 100644
+--- a/packages/vite/src/node/server/pluginContainer.ts
++++ b/packages/vite/src/node/server/pluginContainer.ts
+@@ -187,6 +187,16 @@ class EnvironmentPluginContainer<Env extends Environment = Environment> {
+   private _buildStartPromise: Promise<void> | undefined
+   private _closed = false
+ 
++  /**
++   * Whether `close()` has been called. Plugins can still be running when the
++   * server closes, so callers must not add files to the (closed) watcher
++   * afterwards; doing so would keep the Node.js process alive.
++   * @internal
++   */
++  get closed(): boolean {
++    return this._closed
++  }
++
+   /**
+    * @internal use `createEnvironmentPluginContainer` instead
+    */
+@@ -866,7 +876,7 @@ class PluginContext
+ 
+   addWatchFile(id: string): void {
+     this._container.watchFiles.add(id)
+-    if (this._container.watcher)
++    if (this._container.watcher && !this._container.closed)
+       ensureWatchedFile(
+         this._container.watcher,
+         id,
+diff --git a/packages/vite/src/node/server/transformRequest.ts b/packages/vite/src/node/server/transformRequest.ts
+index a0c13dd54..177e469b6 100644
+--- a/packages/vite/src/node/server/transformRequest.ts
++++ b/packages/vite/src/node/server/transformRequest.ts
+@@ -288,7 +288,11 @@ async function loadAndTransform(
+           throw e
+         }
+       }
+-      if (code != null && environment.pluginContainer.watcher) {
++      if (
++        code != null &&
++        environment.pluginContainer.watcher &&
++        !environment.pluginContainer.closed
++      ) {
+         ensureWatchedFile(
+           environment.pluginContainer.watcher,
+           file,

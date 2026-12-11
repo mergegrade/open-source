@@ -1,0 +1,105 @@
+diff --git a/sqlglot/tokenizer_core.py b/sqlglot/tokenizer_core.py
+index 4adeada0a..352815702 100644
+--- a/sqlglot/tokenizer_core.py
++++ b/sqlglot/tokenizer_core.py
+@@ -796,15 +796,38 @@ class TokenizerCore:
+         if text is None:
+             text = self.sql[self._start : self._current]
+ 
+-        self.tokens.append(
++        start = self._start
++        comments = self._comments
++        tokens = self.tokens
++
++        # Comments act as whitespace, so words split by them may form a multi-word keyword
++        if tokens and (comments or tokens[-1].comments):
++            prev = tokens[-1]
++            keywords = self.keywords
++            prev_text = prev.text.upper()
++            keyword = f"{prev_text} {text.upper()}"
++            if (
++                keyword in keywords
++                and prev.token_type == keywords.get(prev_text, TokenType.VAR)
++                and token_type == keywords.get(text.upper(), TokenType.VAR)
++                and (len(tokens) < 2 or tokens[-2].token_type != TokenType.PARAMETER)
++                and self.sql[prev.end + 1 : start].strip()
++            ):
++                tokens.pop()
++                token_type = keywords[keyword]
++                text = keyword
++                start = prev.start
++                comments = prev.comments + comments
++
++        tokens.append(
+             Token(
+                 token_type,
+                 text=text,
+                 line=self._line,
+                 col=self._col,
+-                start=self._start,
++                start=start,
+                 end=self._current - 1,
+-                comments=self._comments,
++                comments=comments,
+             )
+         )
+         self._comments = []
+@@ -817,9 +840,9 @@ class TokenizerCore:
+             and (len(self.tokens) == 1 or self.tokens[-2].token_type in self.command_prefix_tokens)
+         ):
+             start = self._current
+-            tokens = len(self.tokens)
++            num_tokens = len(self.tokens)
+             self._scan(check_semicolon=True)
+-            self.tokens = self.tokens[:tokens]
++            self.tokens = self.tokens[:num_tokens]
+             text = self.sql[start : self._current].strip()
+             if text:
+                 self._add(TokenType.STRING, text)
+diff --git a/tests/test_tokens.py b/tests/test_tokens.py
+index 989af9222..c1344cc13 100644
+--- a/tests/test_tokens.py
++++ b/tests/test_tokens.py
+@@ -19,6 +19,24 @@ class TestTokens(unittest.TestCase):
+             self.assertTrue("GROUP" in tokens[0].text.upper())
+             self.assertEqual(len(tokens), length)
+ 
++    def test_space_keywords_with_comments(self):
++        tokenizer = Tokenizer()
++        for sql, token_type in (
++            ("GROUP /* c */ BY", TokenType.GROUP_BY),
++            ("order/* c */by", TokenType.ORDER_BY),
++            ("GROUP -- c\nBY", TokenType.GROUP_BY),
++            ("PARTITION /* a */ /* b */ BY", TokenType.PARTITION_BY),
++        ):
++            with self.subTest(sql):
++                tokens = tokenizer.tokenize(sql)
++                self.assertEqual(len(tokens), 1)
++                self.assertEqual(tokens[0].token_type, token_type)
++                self.assertEqual(tokens[0].start, 0)
++                self.assertEqual(tokens[0].end, len(sql) - 1)
++
++        tokens = tokenizer.tokenize('"GROUP" /* c */ BY')
++        self.assertEqual([t.token_type for t in tokens], [TokenType.IDENTIFIER, TokenType.VAR])
++
+     def test_comment_attachment(self):
+         tokenizer = Tokenizer()
+         sql_comment = [
+diff --git a/tests/test_transpile.py b/tests/test_transpile.py
+index bd934e0a3..ff0460dc5 100644
+--- a/tests/test_transpile.py
++++ b/tests/test_transpile.py
+@@ -116,6 +116,13 @@ class TestTranspile(unittest.TestCase):
+         self.validate("SELECT a\r\nFROM b", "SELECT a FROM b")
+ 
+     def test_comments(self):
++        self.validate("SELECT a FROM t GROUP /* c */ BY a", "SELECT a FROM t /* c */ GROUP BY a")
++        self.validate("SELECT a FROM t ORDER /* c */ BY a", "SELECT a FROM t /* c */ ORDER BY a")
++        self.validate("SELECT a FROM t GROUP -- c\nBY a", "SELECT a FROM t /* c */ GROUP BY a")
++        self.validate(
++            "SELECT ROW_NUMBER() OVER (PARTITION /* c */ BY a) FROM t",
++            "SELECT ROW_NUMBER() OVER (PARTITION BY a) FROM t",
++        )
+         self.validate(
+             "select /* asfd /* asdf */ asdf */ 1",
+             "/* asfd / * asdf * / asdf */ SELECT 1",

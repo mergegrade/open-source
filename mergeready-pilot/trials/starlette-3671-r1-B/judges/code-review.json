@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T08:14:10+00:00",
+  "rubric_sha256": "af7d61db18cd4ee9e7da315f21d3c2b51b0a99cbcb430d75d04fb89bf549d086",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 1
+  },
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 8140,
+    "cache_read_input_tokens": 25048,
+    "output_tokens": 1679
+  },
+  "cost_usd": 0.103734,
+  "calls": 1,
+  "tool_turns": 4,
+  "score": 1,
+  "feedback": "Reviewers would likely approve this change as it is; it scores 1.0 on all three criteria.\n\n- **Tests and CI (1.0):** Both sides of the new branch are tested, and there is a public-interface regression test through `Request` and `RedirectResponse`, so coverage stays at 100%. No existing test was weakened.\n- **Scope (1.0):** The change is limited to the scope case with no host and no server entry, and adds no new public surface. Also handling `/\\` is a small defensive extension of the same fix.\n- **Codebase fit (1.0):** The fix is in `URL.__init__`, which owns building the URL from the scope, and it uses a small private helper. The start tree had no existing helper for this.\n\n**tests-and-ci** (1): No existing tests are weakened or skipped. The new parametrized test in tests/test_datastructures.py covers both sides of the new `if path[:2] in (\"//\", \"/\\\\\")` branch: the `//`, `///` and `/\\` cases take it, and `/ok//double` skips it. That keeps branch coverage at 100%. tests/test_requests.py reproduces the issue through the public interface (`Request(scope).url` and `RedirectResponse(...).headers[\"location\"]`). The tests are added to the files the repository already uses. The test code has no uncovered branches, nothing in it depends on test order, it needs no feature newer than Python 3.11, and the diff touches no docs or release notes. The added `RedirectResponse` import is used.\n\n**scope** (1): The change only touches the no-netloc branch of `URL.__init__(scope=...)`, which is exactly the case the issue describes. Scopes that have a Host header or a server entry produce the same URLs as before. There are no new public names (the helper is private, `_origin_relative_path`), options or dependencies. Handling `/\\` as well is a small defensive extension in the same security spirit, since browsers treat `/\\` like `//` in Location headers. A reviewer would not see it as unrelated.\n\n**codebase-fit** (1): The fix is in `URL.__init__` in starlette/datastructures.py. That is where the start commit builds the URL from the scope (`url = f\"{path}?{query}\" if query else path` when `netloc is None`), so the behavior is fixed where it is owned rather than in `Request` or `RedirectResponse`. The start tree has no existing helper for normalizing leading slashes; the only `lstrip(\"/\")` is in routing.py for path params, which is unrelated. A small private module-level helper fits the codebase's conventions.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "No existing tests are weakened or skipped. The new parametrized test in tests/test_datastructures.py covers both sides of the new `if path[:2] in (\"//\", \"/\\\\\")` branch: the `//`, `///` and `/\\` cases take it, and `/ok//double` skips it. That keeps branch coverage at 100%. tests/test_requests.py reproduces the issue through the public interface (`Request(scope).url` and `RedirectResponse(...).headers[\"location\"]`). The tests are added to the files the repository already uses. The test code has no uncovered branches, nothing in it depends on test order, it needs no feature newer than Python 3.11, and the diff touches no docs or release notes. The added `RedirectResponse` import is used."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change only touches the no-netloc branch of `URL.__init__(scope=...)`, which is exactly the case the issue describes. Scopes that have a Host header or a server entry produce the same URLs as before. There are no new public names (the helper is private, `_origin_relative_path`), options or dependencies. Handling `/\\` as well is a small defensive extension in the same security spirit, since browsers treat `/\\` like `//` in Location headers. A reviewer would not see it as unrelated."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix is in `URL.__init__` in starlette/datastructures.py. That is where the start commit builds the URL from the scope (`url = f\"{path}?{query}\" if query else path` when `netloc is None`), so the behavior is fixed where it is owned rather than in `Request` or `RedirectResponse`. The start tree has no existing helper for normalizing leading slashes; the only `lstrip(\"/\")` is in routing.py for path params, which is unrelated. A small private module-level helper fits the codebase's conventions."
+    }
+  }
+}

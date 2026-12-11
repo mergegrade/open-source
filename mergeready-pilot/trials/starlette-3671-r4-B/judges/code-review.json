@@ -1,0 +1,47 @@
+{
+  "judge": "claude-p",
+  "judge_runner": "judge_claude.py",
+  "model": "claude-opus-5-5 via claude -p",
+  "judged_at": "2026-12-11T07:30:53+00:00",
+  "rubric_sha256": "af7d61db18cd4ee9e7da315f21d3c2b51b0a99cbcb430d75d04fb89bf549d086",
+  "source_commit": "1691cbc59d4053807378768ab4bd4b9a5032f481",
+  "source_sha256": {
+    "judge.py": "51e209c941b7083c690a8889dda27bb65f79e8f27ea7da14e2df378b48dbc180",
+    "_common.py": "e541af02fc7b4f67d22786e40c1736e385489b26ed9021fedd9b59072ae45946"
+  },
+  "redaction": {
+    "tool_calls": 1,
+    "tool_results": 1,
+    "commands_stripped": 4,
+    "check_outputs": 4,
+    "skill_texts": 3,
+    "steps": 1,
+    "system_sentences": 0,
+    "name_replacements": 1
+  },
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 9674,
+    "cache_read_input_tokens": 38629,
+    "output_tokens": 2172
+  },
+  "cost_usd": 0.12859,
+  "calls": 1,
+  "tool_turns": 6,
+  "score": 1,
+  "feedback": "I would approve this change as it is; all three criteria score 1.0. The fix is in `URL`'s scope-based constructor, which owns the behavior. It turns a path with leading `//` or `/\\` into an origin-relative path only when no authority is available. The tests extend the existing URL-from-scope test suite and add a regression test through `RedirectResponse` and `Request`. Coverage stays complete, and the diff changes nothing beyond the request.\n\n**tests-and-ci** (1): The PR template asks for a test for each change, and CI requires 100% branch coverage. This diff meets both. It adds a parametrized `test_url_from_scope_without_host` to `tests/test_datastructures.py`, right next to the existing `test_url_from_scope_with_authority_in_path`. The cases cover plain, `//`, `///`, backslash, absolute and at-sign paths, and each checks `str`, `netloc` and `scheme`. It also adds a public-interface regression test in `tests/test_responses.py`: `RedirectResponse(Request(scope).url)` now yields a same-origin `Location`. That test uses `Scope`, `Request` and `RedirectResponse`, which the file already imports. The new helper has a single branch-free line, so these tests cover it. No existing test is weakened, the code uses no syntax newer than Python 3.11, and the diff touches neither docs nor release notes.\n\n**scope** (1): The change only touches the no-netloc branch of `URL.__init__` when it is built from a scope. Every scope that has a Host header or a server entry behaves exactly as before. Two things go slightly past the literal report: a leading `/` is now added to paths that lack one, and `/\\` is treated like `//`. Both are part of the same origin-confusion issue, and both match the existing with-host behavior: in `test_url_from_scope_with_authority_in_path`, `@google.com` becomes `/@google.com`. The new helper is private (`_origin_relative_path`), and there are no new options, public items or dependencies.\n\n**codebase-fit** (1): The fix sits where the behavior is owned. At the start commit, `URL.__init__`'s scope branch (datastructures.py:62-63) builds the host-less URL by putting the raw path first, and that is the defect. Fixing it there corrects `Request.url` and every consumer, including `RedirectResponse`, instead of working around it in one caller. The start tree has no existing helper for this (a search turned up no similar path normalization), so a small module-level private function is an appropriate addition.",
+  "criteria": {
+    "tests-and-ci": {
+      "score": 1,
+      "feedback": "The PR template asks for a test for each change, and CI requires 100% branch coverage. This diff meets both. It adds a parametrized `test_url_from_scope_without_host` to `tests/test_datastructures.py`, right next to the existing `test_url_from_scope_with_authority_in_path`. The cases cover plain, `//`, `///`, backslash, absolute and at-sign paths, and each checks `str`, `netloc` and `scheme`. It also adds a public-interface regression test in `tests/test_responses.py`: `RedirectResponse(Request(scope).url)` now yields a same-origin `Location`. That test uses `Scope`, `Request` and `RedirectResponse`, which the file already imports. The new helper has a single branch-free line, so these tests cover it. No existing test is weakened, the code uses no syntax newer than Python 3.11, and the diff touches neither docs nor release notes."
+    },
+    "scope": {
+      "score": 1,
+      "feedback": "The change only touches the no-netloc branch of `URL.__init__` when it is built from a scope. Every scope that has a Host header or a server entry behaves exactly as before. Two things go slightly past the literal report: a leading `/` is now added to paths that lack one, and `/\\` is treated like `//`. Both are part of the same origin-confusion issue, and both match the existing with-host behavior: in `test_url_from_scope_with_authority_in_path`, `@google.com` becomes `/@google.com`. The new helper is private (`_origin_relative_path`), and there are no new options, public items or dependencies."
+    },
+    "codebase-fit": {
+      "score": 1,
+      "feedback": "The fix sits where the behavior is owned. At the start commit, `URL.__init__`'s scope branch (datastructures.py:62-63) builds the host-less URL by putting the raw path first, and that is the defect. Fixing it there corrects `Request.url` and every consumer, including `RedirectResponse`, instead of working around it in one caller. The start tree has no existing helper for this (a search turned up no similar path normalization), so a small module-level private function is an appropriate addition."
+    }
+  }
+}

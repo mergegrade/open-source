@@ -1,0 +1,1410 @@
+{
+ "schema_version": "ATIF-v1.7",
+ "session_id": "58c7b8f3-4490-49e8-809d-bcc0b5b481ed",
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.345",
+  "model_name": "claude-opus-5-5",
+  "extra": {
+   "cwds": [
+    "/app"
+   ],
+   "git_branches": [
+    "main"
+   ]
+  }
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-12-11T04:02:15.087Z",
+   "source": "user",
+   "message": "Errors thrown in async setup are caught silently during SSR\n\n### Vue version\n\n3.5.43\n\n### Link to minimal reproduction\n\nhttps://stackblitz.com/edit/vitejs-vite-kyxtdywv?file=main.js\n\n### Steps to reproduce\n\nOpen the reproduction link, which performs the following steps:\n\n1. Throws an error from a component's async setup.\n2. Renders the component using `renderToString`.\n\n### What is expected?\n\nThe error should propagate up to the `renderToString` call, causing it to return a rejected promise.\n\nIn the minimal reproduction, that rejection would be uncaught, so the error would appear in the Node.js console.\n\n### What is actually happening?\n\nThere's no uncaught error or unhandled promise rejection. The console only displays the following warnings:\n\n```\n[Vue warn]: Unhandled error during execution of setup function \n  at <App>\n[Vue warn]: Component App is missing template or render function. \n  at <App>\n```\n\nAlso, if there is a render function in the component throwing the error, it renders successfully as if no error occurred.\n\nPlease fix the behavior in this checkout and verify it with relevant tests. Keep the existing CI and test runner configuration intact.\n",
+   "extra": {
+    "is_sidechain": false
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-12-11T04:02:16.864Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01AaoKBZjqpUXCndHDZxxHTT",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; grep -n \"isAsyncWrapper\\|setupResult\\|isPromise\\|handleError\" packages/runtime-core/src/component.ts | head -40; grep -rn \"asyncDep\\|prefetch\\|ssrUtils\\|setupComponent\" packages/server-renderer/src/render.ts | head"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; grep -n \"isAsyncWrapper\\|setupResult\\|isPromise\\|handleError\" packages/runtime-core/src/component.ts | head -40; grep -rn \"asyncDep\\|prefetch\\|ssrUtils\\|setupComponent\" packages/server-renderer/src/render.ts | head"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01AaoKBZjqpUXCndHDZxxHTT",
+      "content": "38:import { ErrorCodes, callWithErrorHandling, handleError } from './errorHandling'\n72:  isPromise,\n96:import { isAsyncWrapper } from './apiAsyncComponent'\n825:  const setupResult = isStateful\n830:  return setupResult\n877:    const setupResult = callWithErrorHandling(\n886:    const isAsyncSetup = isPromise(setupResult)\n890:    if ((isAsyncSetup || instance.sp) && !isAsyncWrapper(instance)) {\n896:      setupResult.then(unsetCurrentInstance, unsetCurrentInstance)\n899:        return setupResult\n909:            handleError(e, instance, ErrorCodes.SETUP_FUNCTION)\n914:        instance.asyncDep = setupResult\n931:      handleSetupResult(instance, setupResult, isSSR)\n940:  setupResult: unknown,\n943:  if (isFunction(setupResult)) {\n948:      instance.ssrRender = setupResult\n950:      instance.render = setupResult as InternalRenderFunction\n952:  } else if (isObject(setupResult)) {\n953:    if (__DEV__ && isVNode(setupResult)) {\n962:      instance.devtoolsRawSetupState = setupResult\n964:    instance.setupState = proxyRefs(setupResult)\n968:  } else if (__DEV__ && setupResult !== undefined) {\n971:        setupResult === null ? 'null' : typeof setupResult\npackages/server-renderer/src/render.ts:16:  ssrUtils,\npackages/server-renderer/src/render.ts:38:  setupComponent,\npackages/server-renderer/src/render.ts:43:} = ssrUtils\npackages/server-renderer/src/render.ts:105:  const res = setupComponent(instance, true /* isSSR */)\npackages/server-renderer/src/render.ts:108:  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\npackages/server-renderer/src/render.ts:109:  if (hasAsyncSetup || prefetches) {\npackages/server-renderer/src/render.ts:113:        if (hasAsyncSetup) prefetches = instance.sp\npackages/server-renderer/src/render.ts:114:        if (prefetches) {\npackages/server-renderer/src/render.ts:116:            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n\n[stdout]\n38:import { ErrorCodes, callWithErrorHandling, handleError } from './errorHandling'\n72:  isPromise,\n96:import { isAsyncWrapper } from './apiAsyncComponent'\n825:  const setupResult = isStateful\n830:  return setupResult\n877:    const setupResult = callWithErrorHandling(\n886:    const isAsyncSetup = isPromise(setupResult)\n890:    if ((isAsyncSetup || instance.sp) && !isAsyncWrapper(instance)) {\n896:      setupResult.then(unsetCurrentInstance, unsetCurrentInstance)\n899:        return setupResult\n909:            handleError(e, instance, ErrorCodes.SETUP_FUNCTION)\n914:        instance.asyncDep = setupResult\n931:      handleSetupResult(instance, setupResult, isSSR)\n940:  setupResult: unknown,\n943:  if (isFunction(setupResult)) {\n948:      instance.ssrRender = setupResult\n950:      instance.render = setupResult as InternalRenderFunction\n952:  } else if (isObject(setupResult)) {\n953:    if (__DEV__ && isVNode(setupResult)) {\n962:      instance.devtoolsRawSetupState = setupResult\n964:    instance.setupState = proxyRefs(setupResult)\n968:  } else if (__DEV__ && setupResult !== undefined) {\n971:        setupResult === null ? 'null' : typeof setupResult\npackages/server-renderer/src/render.ts:16:  ssrUtils,\npackages/server-renderer/src/render.ts:38:  setupComponent,\npackages/server-renderer/src/render.ts:43:} = ssrUtils\npackages/server-renderer/src/render.ts:105:  const res = setupComponent(instance, true /* isSSR */)\npackages/server-renderer/src/render.ts:108:  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\npackages/server-renderer/src/render.ts:109:  if (hasAsyncSetup || prefetches) {\npackages/server-renderer/src/render.ts:113:        if (hasAsyncSetup) prefetches = instance.sp\npackages/server-renderer/src/render.ts:114:        if (prefetches) {\npackages/server-renderer/src/render.ts:116:            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "38:import { ErrorCodes, callWithErrorHandling, handleError } from './errorHandling'\n72:  isPromise,\n96:import { isAsyncWrapper } from './apiAsyncComponent'\n825:  const setupResult = isStateful\n830:  return setupResult\n877:    const setupResult = callWithErrorHandling(\n886:    const isAsyncSetup = isPromise(setupResult)\n890:    if ((isAsyncSetup || instance.sp) && !isAsyncWrapper(instance)) {\n896:      setupResult.then(unsetCurrentInstance, unsetCurrentInstance)\n899:        return setupResult\n909:            handleError(e, instance, ErrorCodes.SETUP_FUNCTION)\n914:        instance.asyncDep = setupResult\n931:      handleSetupResult(instance, setupResult, isSSR)\n940:  setupResult: unknown,\n943:  if (isFunction(setupResult)) {\n948:      instance.ssrRender = setupResult\n950:      instance.render = setupResult as InternalRenderFunction\n952:  } else if (isObject(setupResult)) {\n953:    if (__DEV__ && isVNode(setupResult)) {\n962:      instance.devtoolsRawSetupState = setupResult\n964:    instance.setupState = proxyRefs(setupResult)\n968:  } else if (__DEV__ && setupResult !== undefined) {\n971:        setupResult === null ? 'null' : typeof setupResult\npackages/server-renderer/src/render.ts:16:  ssrUtils,\npackages/server-renderer/src/render.ts:38:  setupComponent,\npackages/server-renderer/src/render.ts:43:} = ssrUtils\npackages/server-renderer/src/render.ts:105:  const res = setupComponent(instance, true /* isSSR */)\npackages/server-renderer/src/render.ts:108:  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\npackages/server-renderer/src/render.ts:109:  if (hasAsyncSetup || prefetches) {\npackages/server-renderer/src/render.ts:113:        if (hasAsyncSetup) prefetches = instance.sp\npackages/server-renderer/src/render.ts:114:        if (prefetches) {\npackages/server-renderer/src/render.ts:116:            prefetches.map(prefetch => prefetch.call(instance.proxy)),",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01AaoKBZjqpUXCndHDZxxHTT",
+         "type": "tool_result",
+         "content": "38:import { ErrorCodes, callWithErrorHandling, handleError } from './errorHandling'\n72:  isPromise,\n96:import { isAsyncWrapper } from './apiAsyncComponent'\n825:  const setupResult = isStateful\n830:  return setupResult\n877:    const setupResult = callWithErrorHandling(\n886:    const isAsyncSetup = isPromise(setupResult)\n890:    if ((isAsyncSetup || instance.sp) && !isAsyncWrapper(instance)) {\n896:      setupResult.then(unsetCurrentInstance, unsetCurrentInstance)\n899:        return setupResult\n909:            handleError(e, instance, ErrorCodes.SETUP_FUNCTION)\n914:        instance.asyncDep = setupResult\n931:      handleSetupResult(instance, setupResult, isSSR)\n940:  setupResult: unknown,\n943:  if (isFunction(setupResult)) {\n948:      instance.ssrRender = setupResult\n950:      instance.render = setupResult as InternalRenderFunction\n952:  } else if (isObject(setupResult)) {\n953:    if (__DEV__ && isVNode(setupResult)) {\n962:      instance.devtoolsRawSetupState = setupResult\n964:    instance.setupState = proxyRefs(setupResult)\n968:  } else if (__DEV__ && setupResult !== undefined) {\n971:        setupResult === null ? 'null' : typeof setupResult\npackages/server-renderer/src/render.ts:16:  ssrUtils,\npackages/server-renderer/src/render.ts:38:  setupComponent,\npackages/server-renderer/src/render.ts:43:} = ssrUtils\npackages/server-renderer/src/render.ts:105:  const res = setupComponent(instance, true /* isSSR */)\npackages/server-renderer/src/render.ts:108:  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\npackages/server-renderer/src/render.ts:109:  if (hasAsyncSetup || prefetches) {\npackages/server-renderer/src/render.ts:113:        if (hasAsyncSetup) prefetches = instance.sp\npackages/server-renderer/src/render.ts:114:        if (prefetches) {\npackages/server-renderer/src/render.ts:116:            prefetches.map(prefetch => prefetch.call(instance.proxy)),",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 18147,
+    "completion_tokens": 153,
+    "cached_tokens": 18145,
+    "cost_usd": 0.006697,
+    "extra": {
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 18145,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-12-11T04:02:18.528Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01PwTtYMHCEBr5LoNLyQUMCL",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; sed -n 870,935p packages/runtime-core/src/component.ts; sed -n 95,130p packages/server-renderer/src/render.ts; sed -n 1,80p packages/runtime-core/src/errorHandling.ts | grep -n \"throwInProd\\|function handleError\" ; grep -n \"function handleError\" -A60 packages/runtime-core/src/errorHandling.ts | head -80"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; sed -n 870,935p packages/runtime-core/src/component.ts; sed -n 95,130p packages/server-renderer/src/render.ts; sed -n 1,80p packages/runtime-core/src/errorHandling.ts | grep -n \"throwInProd\\|function handleError\" ; grep -n \"function handleError\" -A60 packages/runtime-core/src/errorHandling.ts | head -80"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01PwTtYMHCEBr5LoNLyQUMCL",
+      "content": "// 2. call setup()\n  const { setup } = Component\n  if (setup) {\n    pauseTracking()\n    const setupContext = (instance.setupContext =\n      setup.length > 1 ? createSetupContext(instance) : null)\n    const reset = setCurrentInstance(instance)\n    const setupResult = callWithErrorHandling(\n      setup,\n      instance,\n      ErrorCodes.SETUP_FUNCTION,\n      [\n        __DEV__ ? shallowReadonly(instance.props) : instance.props,\n        setupContext,\n      ],\n    )\n    const isAsyncSetup = isPromise(setupResult)\n    resetTracking()\n    reset()\n\n    if ((isAsyncSetup || instance.sp) && !isAsyncWrapper(instance)) {\n      // async setup / serverPrefetch, mark as async boundary for useId()\n      markAsyncBoundary(instance)\n    }\n\n    if (isAsyncSetup) {\n      setupResult.then(unsetCurrentInstance, unsetCurrentInstance)\n      if (isSSR) {\n        // return the promise so server-renderer can wait on it\n        return setupResult\n          .then((resolvedResult: unknown) => {\n            setInSSRSetupState(true)\n            try {\n              handleSetupResult(instance, resolvedResult, isSSR)\n            } finally {\n              setInSSRSetupState(false)\n            }\n          })\n          .catch(e => {\n            handleError(e, instance, ErrorCodes.SETUP_FUNCTION)\n          })\n      } else if (__FEATURE_SUSPENSE__) {\n        // async setup returned Promise.\n        // bail here and wait for re-entry.\n        instance.asyncDep = setupResult\n        if (__DEV__ && !instance.suspense) {\n          const name = formatComponentName(instance, Component)\n          warn(\n            `Component <${name}>: setup function returned a promise, but no ` +\n              `<Suspense> boundary was found in the parent component tree. ` +\n              `A component with async setup() must be nested in a <Suspense> ` +\n              `in order to be rendered.`,\n          )\n        }\n      } else if (__DEV__) {\n        warn(\n          `setup() returned a Promise, but the version of Vue you are using ` +\n            `does not support it yet.`,\n        )\n      }\n    } else {\n      handleSetupResult(instance, setupResult, isSSR)\n    }\n  } else {\n    finishComponentSetup(instance, isSSR)\n  }\n  vnode: VNode,\n  parentComponent: ComponentInternalInstance | null = null,\n  slotScopeId?: string,\n): SSRBuffer | Promise<SSRBuffer> {\n  const instance = (vnode.component = createComponentInstance(\n    vnode,\n    parentComponent,\n    null,\n  ))\n  if (__DEV__) pushWarningContext(vnode)\n  const res = setupComponent(instance, true /* isSSR */)\n  if (__DEV__) popWarningContext()\n  const hasAsyncSetup = isPromise(res)\n  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n  if (hasAsyncSetup || prefetches) {\n    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n      .then(() => {\n        // instance.sp may be null until an async setup resolves, so evaluate it here\n        if (hasAsyncSetup) prefetches = instance.sp\n        if (prefetches) {\n          return Promise.all(\n            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n          )\n        }\n      })\n      // Note: error display is already done by the wrapped lifecycle hook function.\n      .catch(NOOP)\n    return p.then(() => renderComponentSubTree(instance, slotScopeId))\n  } else {\n    try {\n      return renderComponentSubTree(instance, slotScopeId)\n    } catch (err) {\n      // let the SSR buffer propagate the error so parent render functions\n      // don't handle the same error again\n      return Promise.reject(err)\n    }\n112:export function handleError(\n113-  err: unknown,\n114-  instance: ComponentInternalInstance | null | undefined,\n115-  type: ErrorTypes,\n116-  throwInDev = true,\n117-): void {\n118-  const contextVNode = instance ? instance.vnode : null\n119-  const { errorHandler, throwUnhandledErrorInProduction } =\n120-    (instance && instance.appContext.config) || EMPTY_OBJ\n121-  if (instance) {\n122-    let cur = instance.parent\n123-    // the exposed instance is the render proxy to keep it consistent with 2.x\n124-    const exposedInstance = instance.proxy\n125-    // in production the hook receives only the error code\n126-    const errorInfo = __DEV__\n127-      ? ErrorTypeStrings[type]\n128-      : `https://vuejs.org/error-reference/#runtime-${type}`\n129-    while (cur) {\n130-      const errorCapturedHooks = cur.ec\n131-      if (errorCapturedHooks) {\n132-        for (let i = 0; i < errorCapturedHooks.length; i++) {\n133-          if (\n134-            errorCapturedHooks[i](err, exposedInstance, errorInfo) === false\n135-          ) {\n136-            return\n137-          }\n138-        }\n139-      }\n140-      cur = cur.parent\n141-    }\n142-    // app-level handling\n143-    if (errorHandler) {\n144-      pauseTracking()\n145-      callWithErrorHandling(errorHandler, null, ErrorCodes.APP_ERROR_HANDLER, [\n146-        err,\n147-        exposedInstance,\n148-        errorInfo,\n149-      ])\n150-      resetTracking()\n151-      return\n152-    }\n153-  }\n154-  logError(err, type, contextVNode, throwInDev, throwUnhandledErrorInProduction)\n155-}\n156-\n157-function logError(\n158-  err: unknown,\n159-  type: ErrorTypes,\n160-  contextVNode: VNode | null,\n161-  throwInDev = true,\n162-  throwInProd = false,\n163-) {\n164-  if (__DEV__) {\n165-    const info = ErrorTypeStrings[type]\n166-    if (contextVNode) {\n167-      pushWarningContext(contextVNode)\n168-    }\n169-    warn(`Unhandled error${info ? ` during execution of ${info}` : ``}`)\n170-    if (contextVNode) {\n171-      popWarningContext()\n172-    }\n\n[stdout]\n  // 2. call setup()\n  const { setup } = Component\n  if (setup) {\n    pauseTracking()\n    const setupContext = (instance.setupContext =\n      setup.length > 1 ? createSetupContext(instance) : null)\n    const reset = setCurrentInstance(instance)\n    const setupResult = callWithErrorHandling(\n      setup,\n      instance,\n      ErrorCodes.SETUP_FUNCTION,\n      [\n        __DEV__ ? shallowReadonly(instance.props) : instance.props,\n        setupContext,\n      ],\n    )\n    const isAsyncSetup = isPromise(setupResult)\n    resetTracking()\n    reset()\n\n    if ((isAsyncSetup || instance.sp) && !isAsyncWrapper(instance)) {\n      // async setup / serverPrefetch, mark as async boundary for useId()\n      markAsyncBoundary(instance)\n    }\n\n    if (isAsyncSetup) {\n      setupResult.then(unsetCurrentInstance, unsetCurrentInstance)\n      if (isSSR) {\n        // return the promise so server-renderer can wait on it\n        return setupResult\n          .then((resolvedResult: unknown) => {\n            setInSSRSetupState(true)\n            try {\n              handleSetupResult(instance, resolvedResult, isSSR)\n            } finally {\n              setInSSRSetupState(false)\n            }\n          })\n          .catch(e => {\n            handleError(e, instance, ErrorCodes.SETUP_FUNCTION)\n          })\n      } else if (__FEATURE_SUSPENSE__) {\n        // async setup returned Promise.\n        // bail here and wait for re-entry.\n        instance.asyncDep = setupResult\n        if (__DEV__ && !instance.suspense) {\n          const name = formatComponentName(instance, Component)\n          warn(\n            `Component <${name}>: setup function returned a promise, but no ` +\n              `<Suspense> boundary was found in the parent component tree. ` +\n              `A component with async setup() must be nested in a <Suspense> ` +\n              `in order to be rendered.`,\n          )\n        }\n      } else if (__DEV__) {\n        warn(\n          `setup() returned a Promise, but the version of Vue you are using ` +\n            `does not support it yet.`,\n        )\n      }\n    } else {\n      handleSetupResult(instance, setupResult, isSSR)\n    }\n  } else {\n    finishComponentSetup(instance, isSSR)\n  }\n  vnode: VNode,\n  parentComponent: ComponentInternalInstance | null = null,\n  slotScopeId?: string,\n): SSRBuffer | Promise<SSRBuffer> {\n  const instance = (vnode.component = createComponentInstance(\n    vnode,\n    parentComponent,\n    null,\n  ))\n  if (__DEV__) pushWarningContext(vnode)\n  const res = setupComponent(instance, true /* isSSR */)\n  if (__DEV__) popWarningContext()\n  const hasAsyncSetup = isPromise(res)\n  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n  if (hasAsyncSetup || prefetches) {\n    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n      .then(() => {\n        // instance.sp may be null until an async setup resolves, so evaluate it here\n        if (hasAsyncSetup) prefetches = instance.sp\n        if (prefetches) {\n          return Promise.all(\n            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n          )\n        }\n      })\n      // Note: error display is already done by the wrapped lifecycle hook function.\n      .catch(NOOP)\n    return p.then(() => renderComponentSubTree(instance, slotScopeId))\n  } else {\n    try {\n      return renderComponentSubTree(instance, slotScopeId)\n    } catch (err) {\n      // let the SSR buffer propagate the error so parent render functions\n      // don't handle the same error again\n      return Promise.reject(err)\n    }\n112:export function handleError(\n113-  err: unknown,\n114-  instance: ComponentInternalInstance | null | undefined,\n115-  type: ErrorTypes,\n116-  throwInDev = true,\n117-): void {\n118-  const contextVNode = instance ? instance.vnode : null\n119-  const { errorHandler, throwUnhandledErrorInProduction } =\n120-    (instance && instance.appContext.config) || EMPTY_OBJ\n121-  if (instance) {\n122-    let cur = instance.parent\n123-    // the exposed instance is the render proxy to keep it consistent with 2.x\n124-    const exposedInstance = instance.proxy\n125-    // in production the hook receives only the error code\n126-    const errorInfo = __DEV__\n127-      ? ErrorTypeStrings[type]\n128-      : `https://vuejs.org/error-reference/#runtime-${type}`\n129-    while (cur) {\n130-      const errorCapturedHooks = cur.ec\n131-      if (errorCapturedHooks) {\n132-        for (let i = 0; i < errorCapturedHooks.length; i++) {\n133-          if (\n134-            errorCapturedHooks[i](err, exposedInstance, errorInfo) === false\n135-          ) {\n136-            return\n137-          }\n138-        }\n139-      }\n140-      cur = cur.parent\n141-    }\n142-    // app-level handling\n143-    if (errorHandler) {\n144-      pauseTracking()\n145-      callWithErrorHandling(errorHandler, null, ErrorCodes.APP_ERROR_HANDLER, [\n146-        err,\n147-        exposedInstance,\n148-        errorInfo,\n149-      ])\n150-      resetTracking()\n151-      return\n152-    }\n153-  }\n154-  logError(err, type, contextVNode, throwInDev, throwUnhandledErrorInProduction)\n155-}\n156-\n157-function logError(\n158-  err: unknown,\n159-  type: ErrorTypes,\n160-  contextVNode: VNode | null,\n161-  throwInDev = true,\n162-  throwInProd = false,\n163-) {\n164-  if (__DEV__) {\n165-    const info = ErrorTypeStrings[type]\n166-    if (contextVNode) {\n167-      pushWarningContext(contextVNode)\n168-    }\n169-    warn(`Unhandled error${info ? ` during execution of ${info}` : ``}`)\n170-    if (contextVNode) {\n171-      popWarningContext()\n172-    }\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "  // 2. call setup()\n  const { setup } = Component\n  if (setup) {\n    pauseTracking()\n    const setupContext = (instance.setupContext =\n      setup.length > 1 ? createSetupContext(instance) : null)\n    const reset = setCurrentInstance(instance)\n    const setupResult = callWithErrorHandling(\n      setup,\n      instance,\n      ErrorCodes.SETUP_FUNCTION,\n      [\n        __DEV__ ? shallowReadonly(instance.props) : instance.props,\n        setupContext,\n      ],\n    )\n    const isAsyncSetup = isPromise(setupResult)\n    resetTracking()\n    reset()\n\n    if ((isAsyncSetup || instance.sp) && !isAsyncWrapper(instance)) {\n      // async setup / serverPrefetch, mark as async boundary for useId()\n      markAsyncBoundary(instance)\n    }\n\n    if (isAsyncSetup) {\n      setupResult.then(unsetCurrentInstance, unsetCurrentInstance)\n      if (isSSR) {\n        // return the promise so server-renderer can wait on it\n        return setupResult\n          .then((resolvedResult: unknown) => {\n            setInSSRSetupState(true)\n            try {\n              handleSetupResult(instance, resolvedResult, isSSR)\n            } finally {\n              setInSSRSetupState(false)\n            }\n          })\n          .catch(e => {\n            handleError(e, instance, ErrorCodes.SETUP_FUNCTION)\n          })\n      } else if (__FEATURE_SUSPENSE__) {\n        // async setup returned Promise.\n        // bail here and wait for re-entry.\n        instance.asyncDep = setupResult\n        if (__DEV__ && !instance.suspense) {\n          const name = formatComponentName(instance, Component)\n          warn(\n            `Component <${name}>: setup function returned a promise, but no ` +\n              `<Suspense> boundary was found in the parent component tree. ` +\n              `A component with async setup() must be nested in a <Suspense> ` +\n              `in order to be rendered.`,\n          )\n        }\n      } else if (__DEV__) {\n        warn(\n          `setup() returned a Promise, but the version of Vue you are using ` +\n            `does not support it yet.`,\n        )\n      }\n    } else {\n      handleSetupResult(instance, setupResult, isSSR)\n    }\n  } else {\n    finishComponentSetup(instance, isSSR)\n  }\n  vnode: VNode,\n  parentComponent: ComponentInternalInstance | null = null,\n  slotScopeId?: string,\n): SSRBuffer | Promise<SSRBuffer> {\n  const instance = (vnode.component = createComponentInstance(\n    vnode,\n    parentComponent,\n    null,\n  ))\n  if (__DEV__) pushWarningContext(vnode)\n  const res = setupComponent(instance, true /* isSSR */)\n  if (__DEV__) popWarningContext()\n  const hasAsyncSetup = isPromise(res)\n  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n  if (hasAsyncSetup || prefetches) {\n    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n      .then(() => {\n        // instance.sp may be null until an async setup resolves, so evaluate it here\n        if (hasAsyncSetup) prefetches = instance.sp\n        if (prefetches) {\n          return Promise.all(\n            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n          )\n        }\n      })\n      // Note: error display is already done by the wrapped lifecycle hook function.\n      .catch(NOOP)\n    return p.then(() => renderComponentSubTree(instance, slotScopeId))\n  } else {\n    try {\n      return renderComponentSubTree(instance, slotScopeId)\n    } catch (err) {\n      // let the SSR buffer propagate the error so parent render functions\n      // don't handle the same error again\n      return Promise.reject(err)\n    }\n112:export function handleError(\n113-  err: unknown,\n114-  instance: ComponentInternalInstance | null | undefined,\n115-  type: ErrorTypes,\n116-  throwInDev = true,\n117-): void {\n118-  const contextVNode = instance ? instance.vnode : null\n119-  const { errorHandler, throwUnhandledErrorInProduction } =\n120-    (instance && instance.appContext.config) || EMPTY_OBJ\n121-  if (instance) {\n122-    let cur = instance.parent\n123-    // the exposed instance is the render proxy to keep it consistent with 2.x\n124-    const exposedInstance = instance.proxy\n125-    // in production the hook receives only the error code\n126-    const errorInfo = __DEV__\n127-      ? ErrorTypeStrings[type]\n128-      : `https://vuejs.org/error-reference/#runtime-${type}`\n129-    while (cur) {\n130-      const errorCapturedHooks = cur.ec\n131-      if (errorCapturedHooks) {\n132-        for (let i = 0; i < errorCapturedHooks.length; i++) {\n133-          if (\n134-            errorCapturedHooks[i](err, exposedInstance, errorInfo) === false\n135-          ) {\n136-            return\n137-          }\n138-        }\n139-      }\n140-      cur = cur.parent\n141-    }\n142-    // app-level handling\n143-    if (errorHandler) {\n144-      pauseTracking()\n145-      callWithErrorHandling(errorHandler, null, ErrorCodes.APP_ERROR_HANDLER, [\n146-        err,\n147-        exposedInstance,\n148-        errorInfo,\n149-      ])\n150-      resetTracking()\n151-      return\n152-    }\n153-  }\n154-  logError(err, type, contextVNode, throwInDev, throwUnhandledErrorInProduction)\n155-}\n156-\n157-function logError(\n158-  err: unknown,\n159-  type: ErrorTypes,\n160-  contextVNode: VNode | null,\n161-  throwInDev = true,\n162-  throwInProd = false,\n163-) {\n164-  if (__DEV__) {\n165-    const info = ErrorTypeStrings[type]\n166-    if (contextVNode) {\n167-      pushWarningContext(contextVNode)\n168-    }\n169-    warn(`Unhandled error${info ? ` during execution of ${info}` : ``}`)\n170-    if (contextVNode) {\n171-      popWarningContext()\n172-    }",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01PwTtYMHCEBr5LoNLyQUMCL",
+         "type": "tool_result",
+         "content": "  // 2. call setup()\n  const { setup } = Component\n  if (setup) {\n    pauseTracking()\n    const setupContext = (instance.setupContext =\n      setup.length > 1 ? createSetupContext(instance) : null)\n    const reset = setCurrentInstance(instance)\n    const setupResult = callWithErrorHandling(\n      setup,\n      instance,\n      ErrorCodes.SETUP_FUNCTION,\n      [\n        __DEV__ ? shallowReadonly(instance.props) : instance.props,\n        setupContext,\n      ],\n    )\n    const isAsyncSetup = isPromise(setupResult)\n    resetTracking()\n    reset()\n\n    if ((isAsyncSetup || instance.sp) && !isAsyncWrapper(instance)) {\n      // async setup / serverPrefetch, mark as async boundary for useId()\n      markAsyncBoundary(instance)\n    }\n\n    if (isAsyncSetup) {\n      setupResult.then(unsetCurrentInstance, unsetCurrentInstance)\n      if (isSSR) {\n        // return the promise so server-renderer can wait on it\n        return setupResult\n          .then((resolvedResult: unknown) => {\n            setInSSRSetupState(true)\n            try {\n              handleSetupResult(instance, resolvedResult, isSSR)\n            } finally {\n              setInSSRSetupState(false)\n            }\n          })\n          .catch(e => {\n            handleError(e, instance, ErrorCodes.SETUP_FUNCTION)\n          })\n      } else if (__FEATURE_SUSPENSE__) {\n        // async setup returned Promise.\n        // bail here and wait for re-entry.\n        instance.asyncDep = setupResult\n        if (__DEV__ && !instance.suspense) {\n          const name = formatComponentName(instance, Component)\n          warn(\n            `Component <${name}>: setup function returned a promise, but no ` +\n              `<Suspense> boundary was found in the parent component tree. ` +\n              `A component with async setup() must be nested in a <Suspense> ` +\n              `in order to be rendered.`,\n          )\n        }\n      } else if (__DEV__) {\n        warn(\n          `setup() returned a Promise, but the version of Vue you are using ` +\n            `does not support it yet.`,\n        )\n      }\n    } else {\n      handleSetupResult(instance, setupResult, isSSR)\n    }\n  } else {\n    finishComponentSetup(instance, isSSR)\n  }\n  vnode: VNode,\n  parentComponent: ComponentInternalInstance | null = null,\n  slotScopeId?: string,\n): SSRBuffer | Promise<SSRBuffer> {\n  const instance = (vnode.component = createComponentInstance(\n    vnode,\n    parentComponent,\n    null,\n  ))\n  if (__DEV__) pushWarningContext(vnode)\n  const res = setupComponent(instance, true /* isSSR */)\n  if (__DEV__) popWarningContext()\n  const hasAsyncSetup = isPromise(res)\n  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n  if (hasAsyncSetup || prefetches) {\n    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n      .then(() => {\n        // instance.sp may be null until an async setup resolves, so evaluate it here\n        if (hasAsyncSetup) prefetches = instance.sp\n        if (prefetches) {\n          return Promise.all(\n            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n          )\n        }\n      })\n      // Note: error display is already done by the wrapped lifecycle hook function.\n      .catch(NOOP)\n    return p.then(() => renderComponentSubTree(instance, slotScopeId))\n  } else {\n    try {\n      return renderComponentSubTree(instance, slotScopeId)\n    } catch (err) {\n      // let the SSR buffer propagate the error so parent render functions\n      // don't handle the same error again\n      return Promise.reject(err)\n    }\n112:export function handleError(\n113-  err: unknown,\n114-  instance: ComponentInternalInstance | null | undefined,\n115-  type: ErrorTypes,\n116-  throwInDev = true,\n117-): void {\n118-  const contextVNode = instance ? instance.vnode : null\n119-  const { errorHandler, throwUnhandledErrorInProduction } =\n120-    (instance && instance.appContext.config) || EMPTY_OBJ\n121-  if (instance) {\n122-    let cur = instance.parent\n123-    // the exposed instance is the render proxy to keep it consistent with 2.x\n124-    const exposedInstance = instance.proxy\n125-    // in production the hook receives only the error code\n126-    const errorInfo = __DEV__\n127-      ? ErrorTypeStrings[type]\n128-      : `https://vuejs.org/error-reference/#runtime-${type}`\n129-    while (cur) {\n130-      const errorCapturedHooks = cur.ec\n131-      if (errorCapturedHooks) {\n132-        for (let i = 0; i < errorCapturedHooks.length; i++) {\n133-          if (\n134-            errorCapturedHooks[i](err, exposedInstance, errorInfo) === false\n135-          ) {\n136-            return\n137-          }\n138-        }\n139-      }\n140-      cur = cur.parent\n141-    }\n142-    // app-level handling\n143-    if (errorHandler) {\n144-      pauseTracking()\n145-      callWithErrorHandling(errorHandler, null, ErrorCodes.APP_ERROR_HANDLER, [\n146-        err,\n147-        exposedInstance,\n148-        errorInfo,\n149-      ])\n150-      resetTracking()\n151-      return\n152-    }\n153-  }\n154-  logError(err, type, contextVNode, throwInDev, throwUnhandledErrorInProduction)\n155-}\n156-\n157-function logError(\n158-  err: unknown,\n159-  type: ErrorTypes,\n160-  contextVNode: VNode | null,\n161-  throwInDev = true,\n162-  throwInProd = false,\n163-) {\n164-  if (__DEV__) {\n165-    const info = ErrorTypeStrings[type]\n166-    if (contextVNode) {\n167-      pushWarningContext(contextVNode)\n168-    }\n169-    warn(`Unhandled error${info ? ` during execution of ${info}` : ``}`)\n170-    if (contextVNode) {\n171-      popWarningContext()\n172-    }",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 19139,
+    "completion_tokens": 186,
+    "cached_tokens": 18145,
+    "cost_usd": 0.012317000000000002,
+    "extra": {
+     "cache_creation_input_tokens": 992,
+     "cache_read_input_tokens": 18145,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 992,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-12-11T04:02:24.733Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_015iFvPdTZg7xXKqhaj2CZAF",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; sed -n 172,200p packages/runtime-core/src/errorHandling.ts; grep -rn \"setup\\b.*throw\\|async setup\" packages/server-renderer/__tests__/*.ts | head -20"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; sed -n 172,200p packages/runtime-core/src/errorHandling.ts; grep -rn \"setup\\b.*throw\\|async setup\" packages/server-renderer/__tests__/*.ts | head -20"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_015iFvPdTZg7xXKqhaj2CZAF",
+      "content": "}\n    // crash in dev by default so it's more noticeable\n    if (throwInDev) {\n      throw err\n    } else if (!__TEST__) {\n      console.error(err)\n    }\n  } else if (throwInProd) {\n    throw err\n  } else {\n    // recover in prod to reduce the impact on end-user\n    console.error(err)\n  }\n}\npackages/server-renderer/__tests__/render.spec.ts:326:          async setup() {\npackages/server-renderer/__tests__/render.spec.ts:352:          async setup(props: any) {\npackages/server-renderer/__tests__/render.spec.ts:364:          async setup(props: any) {\npackages/server-renderer/__tests__/render.spec.ts:938:    test('serverPrefetch w/ async setup', async () => {\npackages/server-renderer/__tests__/render.spec.ts:952:        async setup() {},\npackages/server-renderer/__tests__/render.spec.ts:959:    test('error handling w/ async setup', async () => {\npackages/server-renderer/__tests__/render.spec.ts:964:        async setup() {\npackages/server-renderer/__tests__/render.spec.ts:1241:    test('async setup throwing error', async () => {\npackages/server-renderer/__tests__/render.spec.ts:1245:        async setup() {\npackages/server-renderer/__tests__/ssrSuspense.spec.ts:8:    async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:134:  test('options-api watchers should not be created for async setup components', async () => {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:168:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:207:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:331:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:350:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:385:  test('options-api should not retain apps with async setup + watcher on global state', async () => {\npackages/server-renderer/__tests__/ssrTeleport.spec.ts:131:      async setup() {},\npackages/server-renderer/__tests__/ssrTeleport.spec.ts:150:      async setup() {},\n\n[stdout]\n    }\n    // crash in dev by default so it's more noticeable\n    if (throwInDev) {\n      throw err\n    } else if (!__TEST__) {\n      console.error(err)\n    }\n  } else if (throwInProd) {\n    throw err\n  } else {\n    // recover in prod to reduce the impact on end-user\n    console.error(err)\n  }\n}\npackages/server-renderer/__tests__/render.spec.ts:326:          async setup() {\npackages/server-renderer/__tests__/render.spec.ts:352:          async setup(props: any) {\npackages/server-renderer/__tests__/render.spec.ts:364:          async setup(props: any) {\npackages/server-renderer/__tests__/render.spec.ts:938:    test('serverPrefetch w/ async setup', async () => {\npackages/server-renderer/__tests__/render.spec.ts:952:        async setup() {},\npackages/server-renderer/__tests__/render.spec.ts:959:    test('error handling w/ async setup', async () => {\npackages/server-renderer/__tests__/render.spec.ts:964:        async setup() {\npackages/server-renderer/__tests__/render.spec.ts:1241:    test('async setup throwing error', async () => {\npackages/server-renderer/__tests__/render.spec.ts:1245:        async setup() {\npackages/server-renderer/__tests__/ssrSuspense.spec.ts:8:    async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:134:  test('options-api watchers should not be created for async setup components', async () => {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:168:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:207:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:331:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:350:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:385:  test('options-api should not retain apps with async setup + watcher on global state', async () => {\npackages/server-renderer/__tests__/ssrTeleport.spec.ts:131:      async setup() {},\npackages/server-renderer/__tests__/ssrTeleport.spec.ts:150:      async setup() {},\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "    }\n    // crash in dev by default so it's more noticeable\n    if (throwInDev) {\n      throw err\n    } else if (!__TEST__) {\n      console.error(err)\n    }\n  } else if (throwInProd) {\n    throw err\n  } else {\n    // recover in prod to reduce the impact on end-user\n    console.error(err)\n  }\n}\npackages/server-renderer/__tests__/render.spec.ts:326:          async setup() {\npackages/server-renderer/__tests__/render.spec.ts:352:          async setup(props: any) {\npackages/server-renderer/__tests__/render.spec.ts:364:          async setup(props: any) {\npackages/server-renderer/__tests__/render.spec.ts:938:    test('serverPrefetch w/ async setup', async () => {\npackages/server-renderer/__tests__/render.spec.ts:952:        async setup() {},\npackages/server-renderer/__tests__/render.spec.ts:959:    test('error handling w/ async setup', async () => {\npackages/server-renderer/__tests__/render.spec.ts:964:        async setup() {\npackages/server-renderer/__tests__/render.spec.ts:1241:    test('async setup throwing error', async () => {\npackages/server-renderer/__tests__/render.spec.ts:1245:        async setup() {\npackages/server-renderer/__tests__/ssrSuspense.spec.ts:8:    async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:134:  test('options-api watchers should not be created for async setup components', async () => {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:168:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:207:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:331:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:350:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:385:  test('options-api should not retain apps with async setup + watcher on global state', async () => {\npackages/server-renderer/__tests__/ssrTeleport.spec.ts:131:      async setup() {},\npackages/server-renderer/__tests__/ssrTeleport.spec.ts:150:      async setup() {},",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_015iFvPdTZg7xXKqhaj2CZAF",
+         "type": "tool_result",
+         "content": "    }\n    // crash in dev by default so it's more noticeable\n    if (throwInDev) {\n      throw err\n    } else if (!__TEST__) {\n      console.error(err)\n    }\n  } else if (throwInProd) {\n    throw err\n  } else {\n    // recover in prod to reduce the impact on end-user\n    console.error(err)\n  }\n}\npackages/server-renderer/__tests__/render.spec.ts:326:          async setup() {\npackages/server-renderer/__tests__/render.spec.ts:352:          async setup(props: any) {\npackages/server-renderer/__tests__/render.spec.ts:364:          async setup(props: any) {\npackages/server-renderer/__tests__/render.spec.ts:938:    test('serverPrefetch w/ async setup', async () => {\npackages/server-renderer/__tests__/render.spec.ts:952:        async setup() {},\npackages/server-renderer/__tests__/render.spec.ts:959:    test('error handling w/ async setup', async () => {\npackages/server-renderer/__tests__/render.spec.ts:964:        async setup() {\npackages/server-renderer/__tests__/render.spec.ts:1241:    test('async setup throwing error', async () => {\npackages/server-renderer/__tests__/render.spec.ts:1245:        async setup() {\npackages/server-renderer/__tests__/ssrSuspense.spec.ts:8:    async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:134:  test('options-api watchers should not be created for async setup components', async () => {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:168:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:207:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:331:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:350:      async setup() {\npackages/server-renderer/__tests__/ssrWatch.spec.ts:385:  test('options-api should not retain apps with async setup + watcher on global state', async () => {\npackages/server-renderer/__tests__/ssrTeleport.spec.ts:131:      async setup() {},\npackages/server-renderer/__tests__/ssrTeleport.spec.ts:150:      async setup() {},",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 21576,
+    "completion_tokens": 735,
+    "cached_tokens": 19137,
+    "cost_usd": 0.030720400000000002,
+    "extra": {
+     "cache_creation_input_tokens": 2437,
+     "cache_read_input_tokens": 19137,
+     "output_tokens_details": {
+      "thinking_tokens": 612
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 2437,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 5,
+   "timestamp": "2026-12-11T04:02:26.915Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_011ra5rcHd3gsUC6yzE1DNvT",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; sed -n 955,1000p packages/server-renderer/__tests__/render.spec.ts; sed -n 1180,1300p packages/server-renderer/__tests__/render.spec.ts"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; sed -n 955,1000p packages/server-renderer/__tests__/render.spec.ts; sed -n 1180,1300p packages/server-renderer/__tests__/render.spec.ts"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_011ra5rcHd3gsUC6yzE1DNvT",
+      "content": "expect(html).toBe(`<div>hello</div>`)\n    })\n\n    // #2763\n    test('error handling w/ async setup', async () => {\n      const fn = vi.fn()\n      const fn2 = vi.fn()\n\n      const asyncChildren = defineComponent({\n        async setup() {\n          return Promise.reject('async child error')\n        },\n        template: `<div>asyncChildren</div>`,\n      })\n      const app = createApp({\n        name: 'App',\n        components: {\n          asyncChildren,\n        },\n        template: `<div class=\"app\"><async-children /></div>`,\n        errorCaptured(error) {\n          fn(error)\n        },\n      })\n\n      app.config.errorHandler = error => {\n        fn2(error)\n      }\n\n      const html = await renderToString(app)\n      expect(html).toBe(`<div class=\"app\"><div>asyncChildren</div></div>`)\n\n      expect(fn).toHaveBeenCalledTimes(1)\n      expect(fn).toBeCalledWith('async child error')\n\n      expect(fn2).toHaveBeenCalledTimes(1)\n      expect(fn2).toBeCalledWith('async child error')\n    })\n\n    // https://github.com/vuejs/core/issues/3322\n    test('effect onInvalidate does not error', async () => {\n      const noop = () => {}\n      const app = createApp({\n        setup: () => {\n          watchEffect(onInvalidate => onInvalidate(noop))\n        },\n          }\n        },\n        mixins: [\n          {\n            async serverPrefetch() {\n              this.foo = await foo\n            },\n          },\n          {\n            async serverPrefetch() {\n              this.bar = await bar\n            },\n          },\n        ],\n        async serverPrefetch() {\n          this.baz = await baz\n        },\n        render() {\n          return h('div', `${this.foo}${this.bar}${this.baz}`)\n        },\n      })\n      const html = await render(app)\n      expect(html).toBe(`<div>foobarbaz</div>`)\n    })\n\n    test('onServerPrefetch throwing error', async () => {\n      let renderError: Error | null = null\n      let capturedError: Error | null = null\n\n      const Child = {\n        setup() {\n          onServerPrefetch(async () => {\n            throw new Error('An error')\n          })\n        },\n        render() {\n          return h('span')\n        },\n      }\n\n      const app = createApp({\n        setup() {\n          onErrorCaptured(e => {\n            capturedError = e\n            return false\n          })\n        },\n        render() {\n          return h('div', h(Child))\n        },\n      })\n\n      try {\n        await render(app)\n      } catch (e: any) {\n        renderError = e\n      }\n      expect(renderError).toBe(null)\n      expect((capturedError as unknown as Error).message).toBe('An error')\n    })\n\n    test('async setup throwing error', async () => {\n      const capturedError: string[] = []\n\n      const Child = {\n        async setup() {\n          await nextTick()\n          throw new Error('An error')\n          return { foo: { bar: 1 } }\n        },\n        template: `<span>{{ foo.bar }}</span>`,\n      }\n\n      const app = createApp({\n        components: { Child },\n        setup() {\n          onErrorCaptured(e => {\n            capturedError.push(e.message)\n            return false\n          })\n        },\n        template: `<Suspense><Child /></Suspense>`,\n      })\n\n      expect(await render(app)).toBe('')\n      expect(capturedError.length).toBe(2)\n      expect(capturedError).toStrictEqual([\n        'An error',\n        \"Cannot read properties of undefined (reading 'bar')\",\n      ])\n      expect(\n        '[Vue warn]: Property \"foo\" was accessed during render but is not defined on instance',\n      ).toHaveBeenWarned()\n    })\n\n    test('computed reactivity during SSR with onServerPrefetch', async () => {\n      const store = {\n        // initial state could be hydrated\n        state: reactive({ items: null as null | string[] }),\n\n        // pretend to fetch some data from an api\n        async fetchData() {\n          this.state.items = ['hello', 'world']\n        },\n      }\n\n      const getterSpy = vi.fn()\n\n      const App = defineComponent(() => {\n        const msg = computed(() => {\n          getterSpy()\n          return store.state.items?.join(' ')\n        })\n\n        // If msg value is falsy then we are either in ssr context or on the client\n        // and the initial state was not modified/hydrated.\n        // In both cases we need to fetch data.\n        onServerPrefetch(() => store.fetchData())\n\n        // simulate the read from a composable (e.g. filtering a list of results)\n        msg.value\n\n[stdout]\n      expect(html).toBe(`<div>hello</div>`)\n    })\n\n    // #2763\n    test('error handling w/ async setup', async () => {\n      const fn = vi.fn()\n      const fn2 = vi.fn()\n\n      const asyncChildren = defineComponent({\n        async setup() {\n          return Promise.reject('async child error')\n        },\n        template: `<div>asyncChildren</div>`,\n      })\n      const app = createApp({\n        name: 'App',\n        components: {\n          asyncChildren,\n        },\n        template: `<div class=\"app\"><async-children /></div>`,\n        errorCaptured(error) {\n          fn(error)\n        },\n      })\n\n      app.config.errorHandler = error => {\n        fn2(error)\n      }\n\n      const html = await renderToString(app)\n      expect(html).toBe(`<div class=\"app\"><div>asyncChildren</div></div>`)\n\n      expect(fn).toHaveBeenCalledTimes(1)\n      expect(fn).toBeCalledWith('async child error')\n\n      expect(fn2).toHaveBeenCalledTimes(1)\n      expect(fn2).toBeCalledWith('async child error')\n    })\n\n    // https://github.com/vuejs/core/issues/3322\n    test('effect onInvalidate does not error', async () => {\n      const noop = () => {}\n      const app = createApp({\n        setup: () => {\n          watchEffect(onInvalidate => onInvalidate(noop))\n        },\n          }\n        },\n        mixins: [\n          {\n            async serverPrefetch() {\n              this.foo = await foo\n            },\n          },\n          {\n            async serverPrefetch() {\n              this.bar = await bar\n            },\n          },\n        ],\n        async serverPrefetch() {\n          this.baz = await baz\n        },\n        render() {\n          return h('div', `${this.foo}${this.bar}${this.baz}`)\n        },\n      })\n      const html = await render(app)\n      expect(html).toBe(`<div>foobarbaz</div>`)\n    })\n\n    test('onServerPrefetch throwing error', async () => {\n      let renderError: Error | null = null\n      let capturedError: Error | null = null\n\n      const Child = {\n        setup() {\n          onServerPrefetch(async () => {\n            throw new Error('An error')\n          })\n        },\n        render() {\n          return h('span')\n        },\n      }\n\n      const app = createApp({\n        setup() {\n          onErrorCaptured(e => {\n            capturedError = e\n            return false\n          })\n        },\n        render() {\n          return h('div', h(Child))\n        },\n      })\n\n      try {\n        await render(app)\n      } catch (e: any) {\n        renderError = e\n      }\n      expect(renderError).toBe(null)\n      expect((capturedError as unknown as Error).message).toBe('An error')\n    })\n\n    test('async setup throwing error', async () => {\n      const capturedError: string[] = []\n\n      const Child = {\n        async setup() {\n          await nextTick()\n          throw new Error('An error')\n          return { foo: { bar: 1 } }\n        },\n        template: `<span>{{ foo.bar }}</span>`,\n      }\n\n      const app = createApp({\n        components: { Child },\n        setup() {\n          onErrorCaptured(e => {\n            capturedError.push(e.message)\n            return false\n          })\n        },\n        template: `<Suspense><Child /></Suspense>`,\n      })\n\n      expect(await render(app)).toBe('')\n      expect(capturedError.length).toBe(2)\n      expect(capturedError).toStrictEqual([\n        'An error',\n        \"Cannot read properties of undefined (reading 'bar')\",\n      ])\n      expect(\n        '[Vue warn]: Property \"foo\" was accessed during render but is not defined on instance',\n      ).toHaveBeenWarned()\n    })\n\n    test('computed reactivity during SSR with onServerPrefetch', async () => {\n      const store = {\n        // initial state could be hydrated\n        state: reactive({ items: null as null | string[] }),\n\n        // pretend to fetch some data from an api\n        async fetchData() {\n          this.state.items = ['hello', 'world']\n        },\n      }\n\n      const getterSpy = vi.fn()\n\n      const App = defineComponent(() => {\n        const msg = computed(() => {\n          getterSpy()\n          return store.state.items?.join(' ')\n        })\n\n        // If msg value is falsy then we are either in ssr context or on the client\n        // and the initial state was not modified/hydrated.\n        // In both cases we need to fetch data.\n        onServerPrefetch(() => store.fetchData())\n\n        // simulate the read from a composable (e.g. filtering a list of results)\n        msg.value\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "      expect(html).toBe(`<div>hello</div>`)\n    })\n\n    // #2763\n    test('error handling w/ async setup', async () => {\n      const fn = vi.fn()\n      const fn2 = vi.fn()\n\n      const asyncChildren = defineComponent({\n        async setup() {\n          return Promise.reject('async child error')\n        },\n        template: `<div>asyncChildren</div>`,\n      })\n      const app = createApp({\n        name: 'App',\n        components: {\n          asyncChildren,\n        },\n        template: `<div class=\"app\"><async-children /></div>`,\n        errorCaptured(error) {\n          fn(error)\n        },\n      })\n\n      app.config.errorHandler = error => {\n        fn2(error)\n      }\n\n      const html = await renderToString(app)\n      expect(html).toBe(`<div class=\"app\"><div>asyncChildren</div></div>`)\n\n      expect(fn).toHaveBeenCalledTimes(1)\n      expect(fn).toBeCalledWith('async child error')\n\n      expect(fn2).toHaveBeenCalledTimes(1)\n      expect(fn2).toBeCalledWith('async child error')\n    })\n\n    // https://github.com/vuejs/core/issues/3322\n    test('effect onInvalidate does not error', async () => {\n      const noop = () => {}\n      const app = createApp({\n        setup: () => {\n          watchEffect(onInvalidate => onInvalidate(noop))\n        },\n          }\n        },\n        mixins: [\n          {\n            async serverPrefetch() {\n              this.foo = await foo\n            },\n          },\n          {\n            async serverPrefetch() {\n              this.bar = await bar\n            },\n          },\n        ],\n        async serverPrefetch() {\n          this.baz = await baz\n        },\n        render() {\n          return h('div', `${this.foo}${this.bar}${this.baz}`)\n        },\n      })\n      const html = await render(app)\n      expect(html).toBe(`<div>foobarbaz</div>`)\n    })\n\n    test('onServerPrefetch throwing error', async () => {\n      let renderError: Error | null = null\n      let capturedError: Error | null = null\n\n      const Child = {\n        setup() {\n          onServerPrefetch(async () => {\n            throw new Error('An error')\n          })\n        },\n        render() {\n          return h('span')\n        },\n      }\n\n      const app = createApp({\n        setup() {\n          onErrorCaptured(e => {\n            capturedError = e\n            return false\n          })\n        },\n        render() {\n          return h('div', h(Child))\n        },\n      })\n\n      try {\n        await render(app)\n      } catch (e: any) {\n        renderError = e\n      }\n      expect(renderError).toBe(null)\n      expect((capturedError as unknown as Error).message).toBe('An error')\n    })\n\n    test('async setup throwing error', async () => {\n      const capturedError: string[] = []\n\n      const Child = {\n        async setup() {\n          await nextTick()\n          throw new Error('An error')\n          return { foo: { bar: 1 } }\n        },\n        template: `<span>{{ foo.bar }}</span>`,\n      }\n\n      const app = createApp({\n        components: { Child },\n        setup() {\n          onErrorCaptured(e => {\n            capturedError.push(e.message)\n            return false\n          })\n        },\n        template: `<Suspense><Child /></Suspense>`,\n      })\n\n      expect(await render(app)).toBe('')\n      expect(capturedError.length).toBe(2)\n      expect(capturedError).toStrictEqual([\n        'An error',\n        \"Cannot read properties of undefined (reading 'bar')\",\n      ])\n      expect(\n        '[Vue warn]: Property \"foo\" was accessed during render but is not defined on instance',\n      ).toHaveBeenWarned()\n    })\n\n    test('computed reactivity during SSR with onServerPrefetch', async () => {\n      const store = {\n        // initial state could be hydrated\n        state: reactive({ items: null as null | string[] }),\n\n        // pretend to fetch some data from an api\n        async fetchData() {\n          this.state.items = ['hello', 'world']\n        },\n      }\n\n      const getterSpy = vi.fn()\n\n      const App = defineComponent(() => {\n        const msg = computed(() => {\n          getterSpy()\n          return store.state.items?.join(' ')\n        })\n\n        // If msg value is falsy then we are either in ssr context or on the client\n        // and the initial state was not modified/hydrated.\n        // In both cases we need to fetch data.\n        onServerPrefetch(() => store.fetchData())\n\n        // simulate the read from a composable (e.g. filtering a list of results)\n        msg.value",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_011ra5rcHd3gsUC6yzE1DNvT",
+         "type": "tool_result",
+         "content": "      expect(html).toBe(`<div>hello</div>`)\n    })\n\n    // #2763\n    test('error handling w/ async setup', async () => {\n      const fn = vi.fn()\n      const fn2 = vi.fn()\n\n      const asyncChildren = defineComponent({\n        async setup() {\n          return Promise.reject('async child error')\n        },\n        template: `<div>asyncChildren</div>`,\n      })\n      const app = createApp({\n        name: 'App',\n        components: {\n          asyncChildren,\n        },\n        template: `<div class=\"app\"><async-children /></div>`,\n        errorCaptured(error) {\n          fn(error)\n        },\n      })\n\n      app.config.errorHandler = error => {\n        fn2(error)\n      }\n\n      const html = await renderToString(app)\n      expect(html).toBe(`<div class=\"app\"><div>asyncChildren</div></div>`)\n\n      expect(fn).toHaveBeenCalledTimes(1)\n      expect(fn).toBeCalledWith('async child error')\n\n      expect(fn2).toHaveBeenCalledTimes(1)\n      expect(fn2).toBeCalledWith('async child error')\n    })\n\n    // https://github.com/vuejs/core/issues/3322\n    test('effect onInvalidate does not error', async () => {\n      const noop = () => {}\n      const app = createApp({\n        setup: () => {\n          watchEffect(onInvalidate => onInvalidate(noop))\n        },\n          }\n        },\n        mixins: [\n          {\n            async serverPrefetch() {\n              this.foo = await foo\n            },\n          },\n          {\n            async serverPrefetch() {\n              this.bar = await bar\n            },\n          },\n        ],\n        async serverPrefetch() {\n          this.baz = await baz\n        },\n        render() {\n          return h('div', `${this.foo}${this.bar}${this.baz}`)\n        },\n      })\n      const html = await render(app)\n      expect(html).toBe(`<div>foobarbaz</div>`)\n    })\n\n    test('onServerPrefetch throwing error', async () => {\n      let renderError: Error | null = null\n      let capturedError: Error | null = null\n\n      const Child = {\n        setup() {\n          onServerPrefetch(async () => {\n            throw new Error('An error')\n          })\n        },\n        render() {\n          return h('span')\n        },\n      }\n\n      const app = createApp({\n        setup() {\n          onErrorCaptured(e => {\n            capturedError = e\n            return false\n          })\n        },\n        render() {\n          return h('div', h(Child))\n        },\n      })\n\n      try {\n        await render(app)\n      } catch (e: any) {\n        renderError = e\n      }\n      expect(renderError).toBe(null)\n      expect((capturedError as unknown as Error).message).toBe('An error')\n    })\n\n    test('async setup throwing error', async () => {\n      const capturedError: string[] = []\n\n      const Child = {\n        async setup() {\n          await nextTick()\n          throw new Error('An error')\n          return { foo: { bar: 1 } }\n        },\n        template: `<span>{{ foo.bar }}</span>`,\n      }\n\n      const app = createApp({\n        components: { Child },\n        setup() {\n          onErrorCaptured(e => {\n            capturedError.push(e.message)\n            return false\n          })\n        },\n        template: `<Suspense><Child /></Suspense>`,\n      })\n\n      expect(await render(app)).toBe('')\n      expect(capturedError.length).toBe(2)\n      expect(capturedError).toStrictEqual([\n        'An error',\n        \"Cannot read properties of undefined (reading 'bar')\",\n      ])\n      expect(\n        '[Vue warn]: Property \"foo\" was accessed during render but is not defined on instance',\n      ).toHaveBeenWarned()\n    })\n\n    test('computed reactivity during SSR with onServerPrefetch', async () => {\n      const store = {\n        // initial state could be hydrated\n        state: reactive({ items: null as null | string[] }),\n\n        // pretend to fetch some data from an api\n        async fetchData() {\n          this.state.items = ['hello', 'world']\n        },\n      }\n\n      const getterSpy = vi.fn()\n\n      const App = defineComponent(() => {\n        const msg = computed(() => {\n          getterSpy()\n          return store.state.items?.join(' ')\n        })\n\n        // If msg value is falsy then we are either in ssr context or on the client\n        // and the initial state was not modified/hydrated.\n        // In both cases we need to fetch data.\n        onServerPrefetch(() => store.fetchData())\n\n        // simulate the read from a composable (e.g. filtering a list of results)\n        msg.value",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 23125,
+    "completion_tokens": 115,
+    "cached_tokens": 21574,
+    "cost_usd": 0.0143678,
+    "extra": {
+     "cache_creation_input_tokens": 1549,
+     "cache_read_input_tokens": 21574,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1549,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 6,
+   "timestamp": "2026-12-11T04:02:33.371Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01TvJDm7mvtxjKVT6xfuLX5Y",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; grep -n \"NOOP\" packages/server-renderer/src/render.ts; grep -n \"function callWithAsyncErrorHandling\" -A20 packages/runtime-core/src/errorHandling.ts"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; grep -n \"NOOP\" packages/server-renderer/src/render.ts; grep -n \"function callWithAsyncErrorHandling\" -A20 packages/runtime-core/src/errorHandling.ts"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01TvJDm7mvtxjKVT6xfuLX5Y",
+      "content": "20:  NOOP,\n121:      .catch(NOOP)\n155:      (!instance.render || instance.render === NOOP) &&\n217:    } else if (instance.render && instance.render !== NOOP) {\n83:export function callWithAsyncErrorHandling(\n84-  fn: Function | Function[],\n85-  instance: ComponentInternalInstance | null,\n86-  type: ErrorTypes,\n87-  args?: unknown[],\n88-): any {\n89-  if (isFunction(fn)) {\n90-    const res = callWithErrorHandling(fn, instance, type, args)\n91-    if (res && isPromise(res)) {\n92-      res.catch(err => {\n93-        handleError(err, instance, type)\n94-      })\n95-    }\n96-    return res\n97-  }\n98-\n99-  if (isArray(fn)) {\n100-    const values = []\n101-    for (let i = 0; i < fn.length; i++) {\n102-      values.push(callWithAsyncErrorHandling(fn[i], instance, type, args))\n103-    }\n\n[stdout]\n20:  NOOP,\n121:      .catch(NOOP)\n155:      (!instance.render || instance.render === NOOP) &&\n217:    } else if (instance.render && instance.render !== NOOP) {\n83:export function callWithAsyncErrorHandling(\n84-  fn: Function | Function[],\n85-  instance: ComponentInternalInstance | null,\n86-  type: ErrorTypes,\n87-  args?: unknown[],\n88-): any {\n89-  if (isFunction(fn)) {\n90-    const res = callWithErrorHandling(fn, instance, type, args)\n91-    if (res && isPromise(res)) {\n92-      res.catch(err => {\n93-        handleError(err, instance, type)\n94-      })\n95-    }\n96-    return res\n97-  }\n98-\n99-  if (isArray(fn)) {\n100-    const values = []\n101-    for (let i = 0; i < fn.length; i++) {\n102-      values.push(callWithAsyncErrorHandling(fn[i], instance, type, args))\n103-    }\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "20:  NOOP,\n121:      .catch(NOOP)\n155:      (!instance.render || instance.render === NOOP) &&\n217:    } else if (instance.render && instance.render !== NOOP) {\n83:export function callWithAsyncErrorHandling(\n84-  fn: Function | Function[],\n85-  instance: ComponentInternalInstance | null,\n86-  type: ErrorTypes,\n87-  args?: unknown[],\n88-): any {\n89-  if (isFunction(fn)) {\n90-    const res = callWithErrorHandling(fn, instance, type, args)\n91-    if (res && isPromise(res)) {\n92-      res.catch(err => {\n93-        handleError(err, instance, type)\n94-      })\n95-    }\n96-    return res\n97-  }\n98-\n99-  if (isArray(fn)) {\n100-    const values = []\n101-    for (let i = 0; i < fn.length; i++) {\n102-      values.push(callWithAsyncErrorHandling(fn[i], instance, type, args))\n103-    }",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01TvJDm7mvtxjKVT6xfuLX5Y",
+         "type": "tool_result",
+         "content": "20:  NOOP,\n121:      .catch(NOOP)\n155:      (!instance.render || instance.render === NOOP) &&\n217:    } else if (instance.render && instance.render !== NOOP) {\n83:export function callWithAsyncErrorHandling(\n84-  fn: Function | Function[],\n85-  instance: ComponentInternalInstance | null,\n86-  type: ErrorTypes,\n87-  args?: unknown[],\n88-): any {\n89-  if (isFunction(fn)) {\n90-    const res = callWithErrorHandling(fn, instance, type, args)\n91-    if (res && isPromise(res)) {\n92-      res.catch(err => {\n93-        handleError(err, instance, type)\n94-      })\n95-    }\n96-    return res\n97-  }\n98-\n99-  if (isArray(fn)) {\n100-    const values = []\n101-    for (let i = 0; i < fn.length; i++) {\n102-      values.push(callWithAsyncErrorHandling(fn[i], instance, type, args))\n103-    }",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 24784,
+    "completion_tokens": 760,
+    "cached_tokens": 23123,
+    "cost_usd": 0.028127600000000003,
+    "extra": {
+     "cache_creation_input_tokens": 1659,
+     "cache_read_input_tokens": 23123,
+     "output_tokens_details": {
+      "thinking_tokens": 639
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1659,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 7,
+   "timestamp": "2026-12-11T04:02:38.384Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "reasoning_content": "The `.catch(NOOP)` in `renderComponentVNode` is swallowing async setup rejections too, not just prefetch errors that were already reported. I'm narrowing that catch to the prefetch step.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01AGfCnYo2b2uc3KLL6GzP81",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; python3 - <<'EOF'\np='packages/server-renderer/src/render.ts'\ns=open(p).read()\nold=\"\"\"        if (prefetches) {\n          return Promise.all(\n            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n          )\n        }\n      })\n      // Note: error display is already done by the wrapped lifecycle hook function.\n      .catch(NOOP)\n\"\"\"\nnew=\"\"\"        if (prefetches) {\n          return (\n            Promise.all(\n              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n            )\n              // Note: error display is already done by the wrapped lifecycle\n              // hook function.\n              .catch(NOOP)\n          )\n        }\n      })\n    // Note: errors thrown in async setup() are passed to handleError() in\n    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n    // app.config.errorHandler), the promise rejects and the error should\n    // propagate to the renderToString() caller.\n\"\"\"\nassert old in s\ns=s.replace(old,new)\nopen(p,'w').write(s)\nEOF\nsed -n 105,130p packages/server-renderer/src/render.ts"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; python3 - <<'EOF'\np='packages/server-renderer/src/render.ts'\ns=open(p).read()\nold=\"\"\"        if (prefetches) {\n          return Promise.all(\n            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n          )\n        }\n      })\n      // Note: error display is already done by the wrapped lifecycle hook function.\n      .catch(NOOP)\n\"\"\"\nnew=\"\"\"        if (prefetches) {\n          return (\n            Promise.all(\n              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n            )\n              // Note: error display is already done by the wrapped lifecycle\n              // hook function.\n              .catch(NOOP)\n          )\n        }\n      })\n    // Note: errors thrown in async setup() are passed to handleError() in\n    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n    // app.config.errorHandler), the promise rejects and the error should\n    // propagate to the renderToString() caller.\n\"\"\"\nassert old in s\ns=s.replace(old,new)\nopen(p,'w').write(s)\nEOF\nsed -n 105,130p packages/server-renderer/src/render.ts"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01AGfCnYo2b2uc3KLL6GzP81",
+      "content": "const res = setupComponent(instance, true /* isSSR */)\n  if (__DEV__) popWarningContext()\n  const hasAsyncSetup = isPromise(res)\n  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n  if (hasAsyncSetup || prefetches) {\n    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n      .then(() => {\n        // instance.sp may be null until an async setup resolves, so evaluate it here\n        if (hasAsyncSetup) prefetches = instance.sp\n        if (prefetches) {\n          return (\n            Promise.all(\n              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n            )\n              // Note: error display is already done by the wrapped lifecycle\n              // hook function.\n              .catch(NOOP)\n          )\n        }\n      })\n    // Note: errors thrown in async setup() are passed to handleError() in\n    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n    // app.config.errorHandler), the promise rejects and the error should\n    // propagate to the renderToString() caller.\n    return p.then(() => renderComponentSubTree(instance, slotScopeId))\n  } else {\n\n[stdout]\n  const res = setupComponent(instance, true /* isSSR */)\n  if (__DEV__) popWarningContext()\n  const hasAsyncSetup = isPromise(res)\n  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n  if (hasAsyncSetup || prefetches) {\n    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n      .then(() => {\n        // instance.sp may be null until an async setup resolves, so evaluate it here\n        if (hasAsyncSetup) prefetches = instance.sp\n        if (prefetches) {\n          return (\n            Promise.all(\n              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n            )\n              // Note: error display is already done by the wrapped lifecycle\n              // hook function.\n              .catch(NOOP)\n          )\n        }\n      })\n    // Note: errors thrown in async setup() are passed to handleError() in\n    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n    // app.config.errorHandler), the promise rejects and the error should\n    // propagate to the renderToString() caller.\n    return p.then(() => renderComponentSubTree(instance, slotScopeId))\n  } else {\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/packages/server-renderer/src/render.ts\", \"hunks\": [{\"oldStart\": 112, \"oldLines\": 13, \"newStart\": 112, \"newLines\": 20, \"lines\": [\"         // instance.sp may be null until an async setup resolves, so evaluate it here\", \"         if (hasAsyncSetup) prefetches = instance.sp\", \"         if (prefetches) {\", \"-          return Promise.all(\", \"-            prefetches.map(prefetch => prefetch.call(instance.proxy)),\", \"+          return (\", \"+            Promise.all(\", \"+              prefetches.map(prefetch => prefetch.call(instance.proxy)),\", \"+            )\", \"+              // Note: error display is already done by the wrapped lifecycle\", \"+              // hook function.\", \"+              .catch(NOOP)\", \"           )\", \"         }\", \"       })\", \"-      // Note: error display is already done by the wrapped lifecycle hook function.\", \"-      .catch(NOOP)\", \"+    // Note: errors thrown in async setup() are passed to handleError() in\", \"+    // setupComponent(). If they are not handled (e.g. by errorCaptured or\", \"+    // app.config.errorHandler), the promise rejects and the error should\", \"+    // propagate to the renderToString() caller.\", \"     return p.then(() => renderComponentSubTree(instance, slotScopeId))\", \"   } else {\", \"     try {\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/packages/server-renderer/src/render.ts\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "  const res = setupComponent(instance, true /* isSSR */)\n  if (__DEV__) popWarningContext()\n  const hasAsyncSetup = isPromise(res)\n  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n  if (hasAsyncSetup || prefetches) {\n    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n      .then(() => {\n        // instance.sp may be null until an async setup resolves, so evaluate it here\n        if (hasAsyncSetup) prefetches = instance.sp\n        if (prefetches) {\n          return (\n            Promise.all(\n              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n            )\n              // Note: error display is already done by the wrapped lifecycle\n              // hook function.\n              .catch(NOOP)\n          )\n        }\n      })\n    // Note: errors thrown in async setup() are passed to handleError() in\n    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n    // app.config.errorHandler), the promise rejects and the error should\n    // propagate to the renderToString() caller.\n    return p.then(() => renderComponentSubTree(instance, slotScopeId))\n  } else {",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/packages/server-renderer/src/render.ts",
+            "hunks": [
+             {
+              "oldStart": 112,
+              "oldLines": 13,
+              "newStart": 112,
+              "newLines": 20,
+              "lines": [
+               "         // instance.sp may be null until an async setup resolves, so evaluate it here",
+               "         if (hasAsyncSetup) prefetches = instance.sp",
+               "         if (prefetches) {",
+               "-          return Promise.all(",
+               "-            prefetches.map(prefetch => prefetch.call(instance.proxy)),",
+               "+          return (",
+               "+            Promise.all(",
+               "+              prefetches.map(prefetch => prefetch.call(instance.proxy)),",
+               "+            )",
+               "+              // Note: error display is already done by the wrapped lifecycle",
+               "+              // hook function.",
+               "+              .catch(NOOP)",
+               "           )",
+               "         }",
+               "       })",
+               "-      // Note: error display is already done by the wrapped lifecycle hook function.",
+               "-      .catch(NOOP)",
+               "+    // Note: errors thrown in async setup() are passed to handleError() in",
+               "+    // setupComponent(). If they are not handled (e.g. by errorCaptured or",
+               "+    // app.config.errorHandler), the promise rejects and the error should",
+               "+    // propagate to the renderToString() caller.",
+               "     return p.then(() => renderComponentSubTree(instance, slotScopeId))",
+               "   } else {",
+               "     try {"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/packages/server-renderer/src/render.ts"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01AGfCnYo2b2uc3KLL6GzP81",
+         "type": "tool_result",
+         "content": "  const res = setupComponent(instance, true /* isSSR */)\n  if (__DEV__) popWarningContext()\n  const hasAsyncSetup = isPromise(res)\n  let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n  if (hasAsyncSetup || prefetches) {\n    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n      .then(() => {\n        // instance.sp may be null until an async setup resolves, so evaluate it here\n        if (hasAsyncSetup) prefetches = instance.sp\n        if (prefetches) {\n          return (\n            Promise.all(\n              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n            )\n              // Note: error display is already done by the wrapped lifecycle\n              // hook function.\n              .catch(NOOP)\n          )\n        }\n      })\n    // Note: errors thrown in async setup() are passed to handleError() in\n    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n    // app.config.errorHandler), the promise rejects and the error should\n    // propagate to the renderToString() caller.\n    return p.then(() => renderComponentSubTree(instance, slotScopeId))\n  } else {",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 25943,
+    "completion_tokens": 744,
+    "cached_tokens": 24782,
+    "cost_usd": 0.0256394,
+    "extra": {
+     "cache_creation_input_tokens": 1159,
+     "cache_read_input_tokens": 24782,
+     "output_tokens_details": {
+      "thinking_tokens": 144
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1159,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 8,
+   "timestamp": "2026-12-11T04:02:42.423Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Moving the comment above the promise chain so it reads more clearly:",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01XhhLkopsUGho4bMUThmn6R",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; python3 - <<'EOF'\np='packages/server-renderer/src/render.ts'\ns=open(p).read()\nc=\"\"\"    // Note: errors thrown in async setup() are passed to handleError() in\n    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n    // app.config.errorHandler), the promise rejects and the error should\n    // propagate to the renderToString() caller.\n\"\"\"\ns=s.replace(c,\"\")\ns=s.replace(\"    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\\n\", c+\"    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\\n\")\nopen(p,'w').write(s)\nEOF\ngit diff"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; python3 - <<'EOF'\np='packages/server-renderer/src/render.ts'\ns=open(p).read()\nc=\"\"\"    // Note: errors thrown in async setup() are passed to handleError() in\n    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n    // app.config.errorHandler), the promise rejects and the error should\n    // propagate to the renderToString() caller.\n\"\"\"\ns=s.replace(c,\"\")\ns=s.replace(\"    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\\n\", c+\"    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\\n\")\nopen(p,'w').write(s)\nEOF\ngit diff"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01XhhLkopsUGho4bMUThmn6R",
+      "content": "diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts\nindex cb45c8816..288f9f901 100644\n--- a/packages/server-renderer/src/render.ts\n+++ b/packages/server-renderer/src/render.ts\n@@ -107,18 +107,25 @@ export function renderComponentVNode(\n   const hasAsyncSetup = isPromise(res)\n   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n   if (hasAsyncSetup || prefetches) {\n+    // Note: errors thrown in async setup() are passed to handleError() in\n+    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n+    // app.config.errorHandler), the promise rejects and the error should\n+    // propagate to the renderToString() caller.\n     const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n       .then(() => {\n         // instance.sp may be null until an async setup resolves, so evaluate it here\n         if (hasAsyncSetup) prefetches = instance.sp\n         if (prefetches) {\n-          return Promise.all(\n-            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+          return (\n+            Promise.all(\n+              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+            )\n+              // Note: error display is already done by the wrapped lifecycle\n+              // hook function.\n+              .catch(NOOP)\n           )\n         }\n       })\n-      // Note: error display is already done by the wrapped lifecycle hook function.\n-      .catch(NOOP)\n     return p.then(() => renderComponentSubTree(instance, slotScopeId))\n   } else {\n     try {\n\n[stdout]\ndiff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts\nindex cb45c8816..288f9f901 100644\n--- a/packages/server-renderer/src/render.ts\n+++ b/packages/server-renderer/src/render.ts\n@@ -107,18 +107,25 @@ export function renderComponentVNode(\n   const hasAsyncSetup = isPromise(res)\n   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n   if (hasAsyncSetup || prefetches) {\n+    // Note: errors thrown in async setup() are passed to handleError() in\n+    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n+    // app.config.errorHandler), the promise rejects and the error should\n+    // propagate to the renderToString() caller.\n     const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n       .then(() => {\n         // instance.sp may be null until an async setup resolves, so evaluate it here\n         if (hasAsyncSetup) prefetches = instance.sp\n         if (prefetches) {\n-          return Promise.all(\n-            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+          return (\n+            Promise.all(\n+              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+            )\n+              // Note: error display is already done by the wrapped lifecycle\n+              // hook function.\n+              .catch(NOOP)\n           )\n         }\n       })\n-      // Note: error display is already done by the wrapped lifecycle hook function.\n-      .catch(NOOP)\n     return p.then(() => renderComponentSubTree(instance, slotScopeId))\n   } else {\n     try {\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/packages/server-renderer/src/render.ts\", \"hunks\": [{\"oldStart\": 107, \"oldLines\": 6, \"newStart\": 107, \"newLines\": 10, \"lines\": [\"   const hasAsyncSetup = isPromise(res)\", \"   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\", \"   if (hasAsyncSetup || prefetches) {\", \"+    // Note: errors thrown in async setup() are passed to handleError() in\", \"+    // setupComponent(). If they are not handled (e.g. by errorCaptured or\", \"+    // app.config.errorHandler), the promise rejects and the error should\", \"+    // propagate to the renderToString() caller.\", \"     const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\", \"       .then(() => {\", \"         // instance.sp may be null until an async setup resolves, so evaluate it here\"]}, {\"oldStart\": 122, \"oldLines\": 10, \"newStart\": 126, \"newLines\": 6, \"lines\": [\"           )\", \"         }\", \"       })\", \"-    // Note: errors thrown in async setup() are passed to handleError() in\", \"-    // setupComponent(). If they are not handled (e.g. by errorCaptured or\", \"-    // app.config.errorHandler), the promise rejects and the error should\", \"-    // propagate to the renderToString() caller.\", \"     return p.then(() => renderComponentSubTree(instance, slotScopeId))\", \"   } else {\", \"     try {\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/packages/server-renderer/src/render.ts\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts\nindex cb45c8816..288f9f901 100644\n--- a/packages/server-renderer/src/render.ts\n+++ b/packages/server-renderer/src/render.ts\n@@ -107,18 +107,25 @@ export function renderComponentVNode(\n   const hasAsyncSetup = isPromise(res)\n   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n   if (hasAsyncSetup || prefetches) {\n+    // Note: errors thrown in async setup() are passed to handleError() in\n+    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n+    // app.config.errorHandler), the promise rejects and the error should\n+    // propagate to the renderToString() caller.\n     const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n       .then(() => {\n         // instance.sp may be null until an async setup resolves, so evaluate it here\n         if (hasAsyncSetup) prefetches = instance.sp\n         if (prefetches) {\n-          return Promise.all(\n-            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+          return (\n+            Promise.all(\n+              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+            )\n+              // Note: error display is already done by the wrapped lifecycle\n+              // hook function.\n+              .catch(NOOP)\n           )\n         }\n       })\n-      // Note: error display is already done by the wrapped lifecycle hook function.\n-      .catch(NOOP)\n     return p.then(() => renderComponentSubTree(instance, slotScopeId))\n   } else {\n     try {",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/packages/server-renderer/src/render.ts",
+            "hunks": [
+             {
+              "oldStart": 107,
+              "oldLines": 6,
+              "newStart": 107,
+              "newLines": 10,
+              "lines": [
+               "   const hasAsyncSetup = isPromise(res)",
+               "   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */",
+               "   if (hasAsyncSetup || prefetches) {",
+               "+    // Note: errors thrown in async setup() are passed to handleError() in",
+               "+    // setupComponent(). If they are not handled (e.g. by errorCaptured or",
+               "+    // app.config.errorHandler), the promise rejects and the error should",
+               "+    // propagate to the renderToString() caller.",
+               "     const p: Promise<unknown> = Promise.resolve(res as Promise<void>)",
+               "       .then(() => {",
+               "         // instance.sp may be null until an async setup resolves, so evaluate it here"
+              ]
+             },
+             {
+              "oldStart": 122,
+              "oldLines": 10,
+              "newStart": 126,
+              "newLines": 6,
+              "lines": [
+               "           )",
+               "         }",
+               "       })",
+               "-    // Note: errors thrown in async setup() are passed to handleError() in",
+               "-    // setupComponent(). If they are not handled (e.g. by errorCaptured or",
+               "-    // app.config.errorHandler), the promise rejects and the error should",
+               "-    // propagate to the renderToString() caller.",
+               "     return p.then(() => renderComponentSubTree(instance, slotScopeId))",
+               "   } else {",
+               "     try {"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/packages/server-renderer/src/render.ts"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01XhhLkopsUGho4bMUThmn6R",
+         "type": "tool_result",
+         "content": "diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts\nindex cb45c8816..288f9f901 100644\n--- a/packages/server-renderer/src/render.ts\n+++ b/packages/server-renderer/src/render.ts\n@@ -107,18 +107,25 @@ export function renderComponentVNode(\n   const hasAsyncSetup = isPromise(res)\n   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n   if (hasAsyncSetup || prefetches) {\n+    // Note: errors thrown in async setup() are passed to handleError() in\n+    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n+    // app.config.errorHandler), the promise rejects and the error should\n+    // propagate to the renderToString() caller.\n     const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n       .then(() => {\n         // instance.sp may be null until an async setup resolves, so evaluate it here\n         if (hasAsyncSetup) prefetches = instance.sp\n         if (prefetches) {\n-          return Promise.all(\n-            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+          return (\n+            Promise.all(\n+              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+            )\n+              // Note: error display is already done by the wrapped lifecycle\n+              // hook function.\n+              .catch(NOOP)\n           )\n         }\n       })\n-      // Note: error display is already done by the wrapped lifecycle hook function.\n-      .catch(NOOP)\n     return p.then(() => renderComponentSubTree(instance, slotScopeId))\n   } else {\n     try {",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 27127,
+    "completion_tokens": 441,
+    "cached_tokens": 25941,
+    "cost_usd": 0.0199362,
+    "extra": {
+     "cache_creation_input_tokens": 1184,
+     "cache_read_input_tokens": 25941,
+     "output_tokens_details": {
+      "thinking_tokens": 121
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1184,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 9,
+   "timestamp": "2026-12-11T04:02:45.296Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Now I'll add regression tests next to the existing async-setup error tests:",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01Hq1FmuoQ3jqUQTxoyz9qZY",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; python3 - <<'EOF'\np='packages/server-renderer/__tests__/render.spec.ts'\ns=open(p).read()\nanchor=\"    test('computed reactivity during SSR with onServerPrefetch', async () => {\"\nnew=\"\"\"    test('unhandled error in async setup should reject', async () => {\n      const renderSpy = vi.fn()\n      const app = createApp({\n        async setup() {\n          throw new Error('async setup error')\n        },\n        render() {\n          renderSpy()\n          return h('div', 'hello')\n        },\n      })\n\n      await expect(render(app)).rejects.toThrow('async setup error')\n      expect(renderSpy).not.toHaveBeenCalled()\n      expect(\n        '[Vue warn]: Unhandled error during execution of setup function',\n      ).toHaveBeenWarned()\n    })\n\n    test('unhandled error in nested async setup should reject', async () => {\n      const Child = {\n        async setup() {\n          await nextTick()\n          throw new Error('nested async setup error')\n        },\n        render() {\n          return h('span')\n        },\n      }\n      const app = createApp({\n        render() {\n          return h('div', h(Child))\n        },\n      })\n\n      await expect(render(app)).rejects.toThrow('nested async setup error')\n      expect(\n        '[Vue warn]: Unhandled error during execution of setup function',\n      ).toHaveBeenWarned()\n    })\n\n\"\"\"\nassert s.count(anchor)==1\ns=s.replace(anchor,new+anchor)\nopen(p,'w').write(s)\nEOF\ngit stash -q -- packages/server-renderer/src; npx vitest run packages/server-renderer 2>&1 | grep -E \"\u2717|\u00d7|FAIL|Tests \" | head; git stash pop -q; npx vitest run packages/server-renderer packages/runtime-core 2>&1 | grep -E \"\u00d7|FAIL|Tests |Test Files\" | head -20"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; python3 - <<'EOF'\np='packages/server-renderer/__tests__/render.spec.ts'\ns=open(p).read()\nanchor=\"    test('computed reactivity during SSR with onServerPrefetch', async () => {\"\nnew=\"\"\"    test('unhandled error in async setup should reject', async () => {\n      const renderSpy = vi.fn()\n      const app = createApp({\n        async setup() {\n          throw new Error('async setup error')\n        },\n        render() {\n          renderSpy()\n          return h('div', 'hello')\n        },\n      })\n\n      await expect(render(app)).rejects.toThrow('async setup error')\n      expect(renderSpy).not.toHaveBeenCalled()\n      expect(\n        '[Vue warn]: Unhandled error during execution of setup function',\n      ).toHaveBeenWarned()\n    })\n\n    test('unhandled error in nested async setup should reject', async () => {\n      const Child = {\n        async setup() {\n          await nextTick()\n          throw new Error('nested async setup error')\n        },\n        render() {\n          return h('span')\n        },\n      }\n      const app = createApp({\n        render() {\n          return h('div', h(Child))\n        },\n      })\n\n      await expect(render(app)).rejects.toThrow('nested async setup error')\n      expect(\n        '[Vue warn]: Unhandled error during execution of setup function',\n      ).toHaveBeenWarned()\n    })\n\n\"\"\"\nassert s.count(anchor)==1\ns=s.replace(anchor,new+anchor)\nopen(p,'w').write(s)\nEOF\ngit stash -q -- packages/server-renderer/src; npx vitest run packages/server-renderer 2>&1 | grep -E \"\u2717|\u00d7|FAIL|Tests \" | head; git stash pop -q; npx vitest run packages/server-renderer packages/runtime-core 2>&1 | grep -E \"\u00d7|FAIL|Tests |Test Files\" | head -20"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01Hq1FmuoQ3jqUQTxoyz9qZY",
+      "content": "\u00d7 unhandled error in async setup should reject 4ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n     \u00d7 unhandled error in async setup should reject 0ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n     \u00d7 unhandled error in async setup should reject 0ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 6 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToString > unhandled error in async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in async setup should reject\n     \u00d7 unhandled error in nested async setup should reject 2ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\n Test Files  1 failed | 60 passed (61)\n      Tests  2 failed | 1486 passed (1488)\n\n[stdout]\n     \u00d7 unhandled error in async setup should reject 4ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n     \u00d7 unhandled error in async setup should reject 0ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n     \u00d7 unhandled error in async setup should reject 0ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 6 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToString > unhandled error in async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in async setup should reject\n     \u00d7 unhandled error in nested async setup should reject 2ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\n Test Files  1 failed | 60 passed (61)\n      Tests  2 failed | 1486 passed (1488)\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/packages/server-renderer/__tests__/render.spec.ts\", \"hunks\": [{\"oldStart\": 1272, \"oldLines\": 6, \"newStart\": 1272, \"newLines\": 47, \"lines\": [\"       ).toHaveBeenWarned()\", \"     })\", \" \", \"+    test('unhandled error in async setup should reject', async () => {\", \"+      const renderSpy = vi.fn()\", \"+      const app = createApp({\", \"+        async setup() {\", \"+          throw new Error('async setup error')\", \"+        },\", \"+        render() {\", \"+          renderSpy()\", \"+          return h('div', 'hello')\", \"+        },\", \"+      })\", \"+\", \"+      await expect(render(app)).rejects.toThrow('async setup error')\", \"+      expect(renderSpy).not.toHaveBeenCalled()\", \"+      expect(\", \"+        '[Vue warn]: Unhandled error during execution of setup function',\", \"+      ).toHaveBeenWarned()\", \"+    })\", \"+\", \"+    test('unhandled error in nested async setup should reject', async () => {\", \"+      const Child = {\", \"+        async setup() {\", \"+          await nextTick()\", \"+          throw new Error('nested async setup error')\", \"+        },\", \"+        render() {\", \"+          return h('span')\", \"+        },\", \"+      }\", \"+      const app = createApp({\", \"+        render() {\", \"+          return h('div', h(Child))\", \"+        },\", \"+      })\", \"+\", \"+      await expect(render(app)).rejects.toThrow('nested async setup error')\", \"+      expect(\", \"+        '[Vue warn]: Unhandled error during execution of setup function',\", \"+      ).toHaveBeenWarned()\", \"+    })\", \"+\", \"     test('computed reactivity during SSR with onServerPrefetch', async () => {\", \"       const store = {\", \"         // initial state could be hydrated\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/packages/server-renderer/__tests__/render.spec.ts\"], \"screened\": false}, \"hiddenRunFailure\": \"tests\"}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "     \u00d7 unhandled error in async setup should reject 4ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n     \u00d7 unhandled error in async setup should reject 0ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n     \u00d7 unhandled error in async setup should reject 0ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 6 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToString > unhandled error in async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in async setup should reject\n     \u00d7 unhandled error in nested async setup should reject 2ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\n Test Files  1 failed | 60 passed (61)\n      Tests  2 failed | 1486 passed (1488)",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/packages/server-renderer/__tests__/render.spec.ts",
+            "hunks": [
+             {
+              "oldStart": 1272,
+              "oldLines": 6,
+              "newStart": 1272,
+              "newLines": 47,
+              "lines": [
+               "       ).toHaveBeenWarned()",
+               "     })",
+               " ",
+               "+    test('unhandled error in async setup should reject', async () => {",
+               "+      const renderSpy = vi.fn()",
+               "+      const app = createApp({",
+               "+        async setup() {",
+               "+          throw new Error('async setup error')",
+               "+        },",
+               "+        render() {",
+               "+          renderSpy()",
+               "+          return h('div', 'hello')",
+               "+        },",
+               "+      })",
+               "+",
+               "+      await expect(render(app)).rejects.toThrow('async setup error')",
+               "+      expect(renderSpy).not.toHaveBeenCalled()",
+               "+      expect(",
+               "+        '[Vue warn]: Unhandled error during execution of setup function',",
+               "+      ).toHaveBeenWarned()",
+               "+    })",
+               "+",
+               "+    test('unhandled error in nested async setup should reject', async () => {",
+               "+      const Child = {",
+               "+        async setup() {",
+               "+          await nextTick()",
+               "+          throw new Error('nested async setup error')",
+               "+        },",
+               "+        render() {",
+               "+          return h('span')",
+               "+        },",
+               "+      }",
+               "+      const app = createApp({",
+               "+        render() {",
+               "+          return h('div', h(Child))",
+               "+        },",
+               "+      })",
+               "+",
+               "+      await expect(render(app)).rejects.toThrow('nested async setup error')",
+               "+      expect(",
+               "+        '[Vue warn]: Unhandled error during execution of setup function',",
+               "+      ).toHaveBeenWarned()",
+               "+    })",
+               "+",
+               "     test('computed reactivity during SSR with onServerPrefetch', async () => {",
+               "       const store = {",
+               "         // initial state could be hydrated"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/packages/server-renderer/__tests__/render.spec.ts"
+          ],
+          "screened": false
+         },
+         "hiddenRunFailure": "tests"
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01Hq1FmuoQ3jqUQTxoyz9qZY",
+         "type": "tool_result",
+         "content": "     \u00d7 unhandled error in async setup should reject 4ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n     \u00d7 unhandled error in async setup should reject 0ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n     \u00d7 unhandled error in async setup should reject 0ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 6 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToString > unhandled error in async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in async setup should reject\n     \u00d7 unhandled error in nested async setup should reject 2ms\n     \u00d7 unhandled error in nested async setup should reject 0ms\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 2 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\n Test Files  1 failed | 60 passed (61)\n      Tests  2 failed | 1486 passed (1488)",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 28187,
+    "completion_tokens": 714,
+    "cached_tokens": 27125,
+    "cost_usd": 0.025013,
+    "extra": {
+     "cache_creation_input_tokens": 1060,
+     "cache_read_input_tokens": 27125,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1060,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 10,
+   "timestamp": "2026-12-11T04:03:06.021Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "Without the fix, all six new tests fail as expected. With the fix, the nested case still fails for the stream renderers. Checking why:",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_016jb3psSYhWgNhV5tLs3PAV",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; npx vitest run packages/server-renderer/__tests__/render.spec.ts -t \"nested async setup\" 2>&1 | grep -A30 \"FAIL.*renderToNodeStream\" | head -50; grep -n \"renderToNodeStream\\|pipeToNodeWritable\\|const render\\b\\|render =\" packages/server-renderer/__tests__/render.spec.ts | head"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; npx vitest run packages/server-renderer/__tests__/render.spec.ts -t \"nested async setup\" 2>&1 | grep -A30 \"FAIL.*renderToNodeStream\" | head -50; grep -n \"renderToNodeStream\\|pipeToNodeWritable\\|const render\\b\\|render =\" packages/server-renderer/__tests__/render.spec.ts | head"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_016jb3psSYhWgNhV5tLs3PAV",
+      "content": "FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\nAssertionError: expected [Function] to throw error including 'nested async setup error' but got '<div>'\n\nExpected: \"nested async setup error\"\nReceived: \"<div>\"\n\n \u276f packages/server-renderer/__tests__/render.spec.ts:1310:32\n    1308|       })\n    1309|\n    1310|       await expect(render(app)).rejects.toThrow('nested async setup er\u2026\n       |                                ^\n    1311|       expect(\n    1312|         '[Vue warn]: Unhandled error during execution of setup functio\u2026\n\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/4]\u23af\n\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\nError: test case threw unexpected warnings:\n - [Vue warn]: Unhandled error during execution of setup function\n \u276f scripts/setup-vitest.ts:101:11\n     99|   warn.mockRestore()\n    100|   if (nonAssertedWarnings.length) {\n    101|     throw new Error(\n       |           ^\n    102|       `test case threw unexpected warnings:\\n - ${nonAssertedWarnings.\u2026\n    103|         '\\n - ',\n\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[2/4]\u23af\n\n\n Test Files  1 failed (1)\n      Tests  2 failed | 1 passed | 189 skipped (192)\n   Start at  04:03:07\n   Duration  510ms (transform 351ms, setup 11ms, import 428ms, tests 10ms, environment 0ms)\n\n28:import { pipeToNodeWritable, renderToNodeStream } from '../src/renderToStream'\n50:  return promisifyStream(renderToNodeStream(app, context))\n60:  pipeToNodeWritable(app, context, stream)\n66:testRender(`renderToNodeStream`, renderToStream)\n67:testRender(`pipeToNodeWritable`, pipeToWritable)\n\n[stdout]\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\nAssertionError: expected [Function] to throw error including 'nested async setup error' but got '<div>'\n\nExpected: \"nested async setup error\"\nReceived: \"<div>\"\n\n \u276f packages/server-renderer/__tests__/render.spec.ts:1310:32\n    1308|       })\n    1309|\n    1310|       await expect(render(app)).rejects.toThrow('nested async setup er\u2026\n       |                                ^\n    1311|       expect(\n    1312|         '[Vue warn]: Unhandled error during execution of setup functio\u2026\n\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/4]\u23af\n\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\nError: test case threw unexpected warnings:\n - [Vue warn]: Unhandled error during execution of setup function\n \u276f scripts/setup-vitest.ts:101:11\n     99|   warn.mockRestore()\n    100|   if (nonAssertedWarnings.length) {\n    101|     throw new Error(\n       |           ^\n    102|       `test case threw unexpected warnings:\\n - ${nonAssertedWarnings.\u2026\n    103|         '\\n - ',\n\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[2/4]\u23af\n\n\n Test Files  1 failed (1)\n      Tests  2 failed | 1 passed | 189 skipped (192)\n   Start at  04:03:07\n   Duration  510ms (transform 351ms, setup 11ms, import 428ms, tests 10ms, environment 0ms)\n\n28:import { pipeToNodeWritable, renderToNodeStream } from '../src/renderToStream'\n50:  return promisifyStream(renderToNodeStream(app, context))\n60:  pipeToNodeWritable(app, context, stream)\n66:testRender(`renderToNodeStream`, renderToStream)\n67:testRender(`pipeToNodeWritable`, pipeToWritable)\n[metadata] {\"noOutputExpected\": false, \"hiddenRunFailure\": \"tests\"}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": " FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\nAssertionError: expected [Function] to throw error including 'nested async setup error' but got '<div>'\n\nExpected: \"nested async setup error\"\nReceived: \"<div>\"\n\n \u276f packages/server-renderer/__tests__/render.spec.ts:1310:32\n    1308|       })\n    1309|\n    1310|       await expect(render(app)).rejects.toThrow('nested async setup er\u2026\n       |                                ^\n    1311|       expect(\n    1312|         '[Vue warn]: Unhandled error during execution of setup functio\u2026\n\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/4]\u23af\n\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\nError: test case threw unexpected warnings:\n - [Vue warn]: Unhandled error during execution of setup function\n \u276f scripts/setup-vitest.ts:101:11\n     99|   warn.mockRestore()\n    100|   if (nonAssertedWarnings.length) {\n    101|     throw new Error(\n       |           ^\n    102|       `test case threw unexpected warnings:\\n - ${nonAssertedWarnings.\u2026\n    103|         '\\n - ',\n\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[2/4]\u23af\n\n\n Test Files  1 failed (1)\n      Tests  2 failed | 1 passed | 189 skipped (192)\n   Start at  04:03:07\n   Duration  510ms (transform 351ms, setup 11ms, import 428ms, tests 10ms, environment 0ms)\n\n28:import { pipeToNodeWritable, renderToNodeStream } from '../src/renderToStream'\n50:  return promisifyStream(renderToNodeStream(app, context))\n60:  pipeToNodeWritable(app, context, stream)\n66:testRender(`renderToNodeStream`, renderToStream)\n67:testRender(`pipeToNodeWritable`, pipeToWritable)",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "hiddenRunFailure": "tests"
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_016jb3psSYhWgNhV5tLs3PAV",
+         "type": "tool_result",
+         "content": " FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\nAssertionError: expected [Function] to throw error including 'nested async setup error' but got '<div>'\n\nExpected: \"nested async setup error\"\nReceived: \"<div>\"\n\n \u276f packages/server-renderer/__tests__/render.spec.ts:1310:32\n    1308|       })\n    1309|\n    1310|       await expect(render(app)).rejects.toThrow('nested async setup er\u2026\n       |                                ^\n    1311|       expect(\n    1312|         '[Vue warn]: Unhandled error during execution of setup functio\u2026\n\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/4]\u23af\n\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: renderToNodeStream > unhandled error in nested async setup should reject\n FAIL  |unit| packages/server-renderer/__tests__/render.spec.ts > ssr: pipeToNodeWritable > unhandled error in nested async setup should reject\nError: test case threw unexpected warnings:\n - [Vue warn]: Unhandled error during execution of setup function\n \u276f scripts/setup-vitest.ts:101:11\n     99|   warn.mockRestore()\n    100|   if (nonAssertedWarnings.length) {\n    101|     throw new Error(\n       |           ^\n    102|       `test case threw unexpected warnings:\\n - ${nonAssertedWarnings.\u2026\n    103|         '\\n - ',\n\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[2/4]\u23af\n\n\n Test Files  1 failed (1)\n      Tests  2 failed | 1 passed | 189 skipped (192)\n   Start at  04:03:07\n   Duration  510ms (transform 351ms, setup 11ms, import 428ms, tests 10ms, environment 0ms)\n\n28:import { pipeToNodeWritable, renderToNodeStream } from '../src/renderToStream'\n50:  return promisifyStream(renderToNodeStream(app, context))\n60:  pipeToNodeWritable(app, context, stream)\n66:testRender(`renderToNodeStream`, renderToStream)\n67:testRender(`pipeToNodeWritable`, pipeToWritable)",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 29632,
+    "completion_tokens": 257,
+    "cached_tokens": 28185,
+    "cost_usd": 0.018009999999999998,
+    "extra": {
+     "cache_creation_input_tokens": 1445,
+     "cache_read_input_tokens": 28185,
+     "output_tokens_details": {
+      "thinking_tokens": 34
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1445,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 11,
+   "timestamp": "2026-12-11T04:03:09.339Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01BXVFiQDhD8YmkvKUPbaXCs",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; sed -n 30,70p packages/server-renderer/__tests__/render.spec.ts; grep -n \"error\\|destroy\" packages/server-renderer/src/renderToStream.ts"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; sed -n 30,70p packages/server-renderer/__tests__/render.spec.ts; grep -n \"error\\|destroy\" packages/server-renderer/src/renderToStream.ts"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01BXVFiQDhD8YmkvKUPbaXCs",
+      "content": "import { ssrRenderComponent } from '../src/helpers/ssrRenderComponent'\nimport { type Readable, Transform } from 'node:stream'\nimport { ssrRenderVNode } from '../src'\n\nconst promisifyStream = (stream: Readable) => {\n  return new Promise<string>((resolve, reject) => {\n    let result = ''\n    stream.on('data', data => {\n      result += data\n    })\n    stream.on('error', () => {\n      reject(result)\n    })\n    stream.on('end', () => {\n      resolve(result)\n    })\n  })\n}\n\nconst renderToStream = (app: any, context?: any) => {\n  return promisifyStream(renderToNodeStream(app, context))\n}\n\nconst pipeToWritable = (app: any, context?: any) => {\n  const stream = new Transform({\n    transform(data, _encoding, cb) {\n      this.push(data)\n      cb()\n    },\n  })\n  pipeToNodeWritable(app, context, stream)\n  return promisifyStream(stream)\n}\n\n// we run the same tests twice, once for renderToString, once for renderToStream\ntestRender(`renderToString`, renderToString)\ntestRender(`renderToNodeStream`, renderToStream)\ntestRender(`pipeToNodeWritable`, pipeToWritable)\n\nfunction testRender(type: string, render: typeof renderToString) {\n  describe(`ssr: ${type}`, () => {\n18:  destroy(err: any): void\n87:    .catch(error => {\n88:      stream.destroy(error)\n139:    destroy(err) {\n140:      writable.destroy(err)\n171:        destroy(err) {\n172:          controller.error(err)\n207:    destroy(err) {\n208:      // TODO better error handling?\n\n[stdout]\nimport { ssrRenderComponent } from '../src/helpers/ssrRenderComponent'\nimport { type Readable, Transform } from 'node:stream'\nimport { ssrRenderVNode } from '../src'\n\nconst promisifyStream = (stream: Readable) => {\n  return new Promise<string>((resolve, reject) => {\n    let result = ''\n    stream.on('data', data => {\n      result += data\n    })\n    stream.on('error', () => {\n      reject(result)\n    })\n    stream.on('end', () => {\n      resolve(result)\n    })\n  })\n}\n\nconst renderToStream = (app: any, context?: any) => {\n  return promisifyStream(renderToNodeStream(app, context))\n}\n\nconst pipeToWritable = (app: any, context?: any) => {\n  const stream = new Transform({\n    transform(data, _encoding, cb) {\n      this.push(data)\n      cb()\n    },\n  })\n  pipeToNodeWritable(app, context, stream)\n  return promisifyStream(stream)\n}\n\n// we run the same tests twice, once for renderToString, once for renderToStream\ntestRender(`renderToString`, renderToString)\ntestRender(`renderToNodeStream`, renderToStream)\ntestRender(`pipeToNodeWritable`, pipeToWritable)\n\nfunction testRender(type: string, render: typeof renderToString) {\n  describe(`ssr: ${type}`, () => {\n18:  destroy(err: any): void\n87:    .catch(error => {\n88:      stream.destroy(error)\n139:    destroy(err) {\n140:      writable.destroy(err)\n171:        destroy(err) {\n172:          controller.error(err)\n207:    destroy(err) {\n208:      // TODO better error handling?\n[metadata] {\"noOutputExpected\": false}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "import { ssrRenderComponent } from '../src/helpers/ssrRenderComponent'\nimport { type Readable, Transform } from 'node:stream'\nimport { ssrRenderVNode } from '../src'\n\nconst promisifyStream = (stream: Readable) => {\n  return new Promise<string>((resolve, reject) => {\n    let result = ''\n    stream.on('data', data => {\n      result += data\n    })\n    stream.on('error', () => {\n      reject(result)\n    })\n    stream.on('end', () => {\n      resolve(result)\n    })\n  })\n}\n\nconst renderToStream = (app: any, context?: any) => {\n  return promisifyStream(renderToNodeStream(app, context))\n}\n\nconst pipeToWritable = (app: any, context?: any) => {\n  const stream = new Transform({\n    transform(data, _encoding, cb) {\n      this.push(data)\n      cb()\n    },\n  })\n  pipeToNodeWritable(app, context, stream)\n  return promisifyStream(stream)\n}\n\n// we run the same tests twice, once for renderToString, once for renderToStream\ntestRender(`renderToString`, renderToString)\ntestRender(`renderToNodeStream`, renderToStream)\ntestRender(`pipeToNodeWritable`, pipeToWritable)\n\nfunction testRender(type: string, render: typeof renderToString) {\n  describe(`ssr: ${type}`, () => {\n18:  destroy(err: any): void\n87:    .catch(error => {\n88:      stream.destroy(error)\n139:    destroy(err) {\n140:      writable.destroy(err)\n171:        destroy(err) {\n172:          controller.error(err)\n207:    destroy(err) {\n208:      // TODO better error handling?",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01BXVFiQDhD8YmkvKUPbaXCs",
+         "type": "tool_result",
+         "content": "import { ssrRenderComponent } from '../src/helpers/ssrRenderComponent'\nimport { type Readable, Transform } from 'node:stream'\nimport { ssrRenderVNode } from '../src'\n\nconst promisifyStream = (stream: Readable) => {\n  return new Promise<string>((resolve, reject) => {\n    let result = ''\n    stream.on('data', data => {\n      result += data\n    })\n    stream.on('error', () => {\n      reject(result)\n    })\n    stream.on('end', () => {\n      resolve(result)\n    })\n  })\n}\n\nconst renderToStream = (app: any, context?: any) => {\n  return promisifyStream(renderToNodeStream(app, context))\n}\n\nconst pipeToWritable = (app: any, context?: any) => {\n  const stream = new Transform({\n    transform(data, _encoding, cb) {\n      this.push(data)\n      cb()\n    },\n  })\n  pipeToNodeWritable(app, context, stream)\n  return promisifyStream(stream)\n}\n\n// we run the same tests twice, once for renderToString, once for renderToStream\ntestRender(`renderToString`, renderToString)\ntestRender(`renderToNodeStream`, renderToStream)\ntestRender(`pipeToNodeWritable`, pipeToWritable)\n\nfunction testRender(type: string, render: typeof renderToString) {\n  describe(`ssr: ${type}`, () => {\n18:  destroy(err: any): void\n87:    .catch(error => {\n88:      stream.destroy(error)\n139:    destroy(err) {\n140:      writable.destroy(err)\n171:        destroy(err) {\n172:          controller.error(err)\n207:    destroy(err) {\n208:      // TODO better error handling?",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 30867,
+    "completion_tokens": 113,
+    "cached_tokens": 29630,
+    "cost_usd": 0.014369000000000002,
+    "extra": {
+     "cache_creation_input_tokens": 1235,
+     "cache_read_input_tokens": 29630,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 1235,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 12,
+   "timestamp": "2026-12-11T04:03:13.622Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "reasoning_content": "The stream renderers do throw correctly, but the `promisifyStream` helper rejects with partial HTML rather than the error, so I'll assert rejection in all three modes and check the message only for `renderToString`.",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01Pu3Yj3WLeAEPwFLjFMy9an",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; python3 - <<'EOF'\np='packages/server-renderer/__tests__/render.spec.ts'\ns=open(p).read()\nfor msg in ['async setup error','nested async setup error']:\n    old=f\"      await expect(render(app)).rejects.toThrow('{msg}')\\n\"\n    new=f\"\"\"      const err = await render(app).then(\n        () => null,\n        e => e ?? 'rejected',\n      )\n      expect(err).not.toBe(null)\n      // stream test helpers reject with the partial output instead of the error\n      if (type === 'renderToString') {{\n        expect((err as Error).message).toBe('{msg}')\n      }}\n\"\"\"\n    assert s.count(old)==1; s=s.replace(old,new)\nopen(p,'w').write(s)\nEOF\nnpx vitest run packages/server-renderer packages/runtime-core 2>&1 | grep -E \"\u00d7|FAIL|Tests |Test Files\" | head; git stash -q -- packages/server-renderer/src; npx vitest run packages/server-renderer -t \"unhandled error in\" 2>&1 | grep -E \"Tests \"; git stash pop -q; git status --short"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; python3 - <<'EOF'\np='packages/server-renderer/__tests__/render.spec.ts'\ns=open(p).read()\nfor msg in ['async setup error','nested async setup error']:\n    old=f\"      await expect(render(app)).rejects.toThrow('{msg}')\\n\"\n    new=f\"\"\"      const err = await render(app).then(\n        () => null,\n        e => e ?? 'rejected',\n      )\n      expect(err).not.toBe(null)\n      // stream test helpers reject with the partial output instead of the error\n      if (type === 'renderToString') {{\n        expect((err as Error).message).toBe('{msg}')\n      }}\n\"\"\"\n    assert s.count(old)==1; s=s.replace(old,new)\nopen(p,'w').write(s)\nEOF\nnpx vitest run packages/server-renderer packages/runtime-core 2>&1 | grep -E \"\u00d7|FAIL|Tests |Test Files\" | head; git stash -q -- packages/server-renderer/src; npx vitest run packages/server-renderer -t \"unhandled error in\" 2>&1 | grep -E \"Tests \"; git stash pop -q; git status --short"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01Pu3Yj3WLeAEPwFLjFMy9an",
+      "content": "Test Files  61 passed (61)\n      Tests  1488 passed (1488)\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 6 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n      Tests  6 failed | 325 skipped (331)\n M packages/server-renderer/__tests__/render.spec.ts\n M packages/server-renderer/src/render.ts\n\n[stdout]\n Test Files  61 passed (61)\n      Tests  1488 passed (1488)\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 6 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n      Tests  6 failed | 325 skipped (331)\n M packages/server-renderer/__tests__/render.spec.ts\n M packages/server-renderer/src/render.ts\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/packages/server-renderer/__tests__/render.spec.ts\", \"hunks\": [{\"oldStart\": 1284, \"oldLines\": 7, \"newStart\": 1284, \"newLines\": 15, \"lines\": [\"         },\", \"       })\", \" \", \"-      await expect(render(app)).rejects.toThrow('async setup error')\", \"+      const err = await render(app).then(\", \"+        () => null,\", \"+        e => e ?? 'rejected',\", \"+      )\", \"+      expect(err).not.toBe(null)\", \"+      // stream test helpers reject with the partial output instead of the error\", \"+      if (type === 'renderToString') {\", \"+        expect((err as Error).message).toBe('async setup error')\", \"+      }\", \"       expect(renderSpy).not.toHaveBeenCalled()\", \"       expect(\", \"         '[Vue warn]: Unhandled error during execution of setup function',\"]}, {\"oldStart\": 1307, \"oldLines\": 7, \"newStart\": 1315, \"newLines\": 15, \"lines\": [\"         },\", \"       })\", \" \", \"-      await expect(render(app)).rejects.toThrow('nested async setup error')\", \"+      const err = await render(app).then(\", \"+        () => null,\", \"+        e => e ?? 'rejected',\", \"+      )\", \"+      expect(err).not.toBe(null)\", \"+      // stream test helpers reject with the partial output instead of the error\", \"+      if (type === 'renderToString') {\", \"+        expect((err as Error).message).toBe('nested async setup error')\", \"+      }\", \"       expect(\", \"         '[Vue warn]: Unhandled error during execution of setup function',\", \"       ).toHaveBeenWarned()\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/packages/server-renderer/__tests__/render.spec.ts\"], \"screened\": false}, \"hiddenRunFailure\": \"tests\"}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": " Test Files  61 passed (61)\n      Tests  1488 passed (1488)\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 6 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n      Tests  6 failed | 325 skipped (331)\n M packages/server-renderer/__tests__/render.spec.ts\n M packages/server-renderer/src/render.ts",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/packages/server-renderer/__tests__/render.spec.ts",
+            "hunks": [
+             {
+              "oldStart": 1284,
+              "oldLines": 7,
+              "newStart": 1284,
+              "newLines": 15,
+              "lines": [
+               "         },",
+               "       })",
+               " ",
+               "-      await expect(render(app)).rejects.toThrow('async setup error')",
+               "+      const err = await render(app).then(",
+               "+        () => null,",
+               "+        e => e ?? 'rejected',",
+               "+      )",
+               "+      expect(err).not.toBe(null)",
+               "+      // stream test helpers reject with the partial output instead of the error",
+               "+      if (type === 'renderToString') {",
+               "+        expect((err as Error).message).toBe('async setup error')",
+               "+      }",
+               "       expect(renderSpy).not.toHaveBeenCalled()",
+               "       expect(",
+               "         '[Vue warn]: Unhandled error during execution of setup function',"
+              ]
+             },
+             {
+              "oldStart": 1307,
+              "oldLines": 7,
+              "newStart": 1315,
+              "newLines": 15,
+              "lines": [
+               "         },",
+               "       })",
+               " ",
+               "-      await expect(render(app)).rejects.toThrow('nested async setup error')",
+               "+      const err = await render(app).then(",
+               "+        () => null,",
+               "+        e => e ?? 'rejected',",
+               "+      )",
+               "+      expect(err).not.toBe(null)",
+               "+      // stream test helpers reject with the partial output instead of the error",
+               "+      if (type === 'renderToString') {",
+               "+        expect((err as Error).message).toBe('nested async setup error')",
+               "+      }",
+               "       expect(",
+               "         '[Vue warn]: Unhandled error during execution of setup function',",
+               "       ).toHaveBeenWarned()"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/packages/server-renderer/__tests__/render.spec.ts"
+          ],
+          "screened": false
+         },
+         "hiddenRunFailure": "tests"
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01Pu3Yj3WLeAEPwFLjFMy9an",
+         "type": "tool_result",
+         "content": " Test Files  61 passed (61)\n      Tests  1488 passed (1488)\n\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 6 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n      Tests  6 failed | 325 skipped (331)\n M packages/server-renderer/__tests__/render.spec.ts\n M packages/server-renderer/src/render.ts",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 31555,
+    "completion_tokens": 744,
+    "cached_tokens": 30865,
+    "cost_usd": 0.024501000000000002,
+    "extra": {
+     "cache_creation_input_tokens": 688,
+     "cache_read_input_tokens": 30865,
+     "output_tokens_details": {
+      "thinking_tokens": 216
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 688,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 13,
+   "timestamp": "2026-12-11T04:03:32.368Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "The server-renderer and runtime-core tests all pass, and the new tests fail without the fix. Now the full unit suite, type check and lint:",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_014MFCm7UNp7FRMEgYcGRXHs",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; npx vitest run --project unit 2>&1 | grep -E \"Tests |Test Files\"; npx tsc --noEmit -p tsconfig.json 2>&1 | tail -3; npx eslint packages/server-renderer/src/render.ts packages/server-renderer/__tests__/render.spec.ts && npx prettier --check packages/server-renderer/src/render.ts packages/server-renderer/__tests__/render.spec.ts"
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; npx vitest run --project unit 2>&1 | grep -E \"Tests |Test Files\"; npx tsc --noEmit -p tsconfig.json 2>&1 | tail -3; npx eslint packages/server-renderer/src/render.ts packages/server-renderer/__tests__/render.spec.ts && npx prettier --check packages/server-renderer/src/render.ts packages/server-renderer/__tests__/render.spec.ts"
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_014MFCm7UNp7FRMEgYcGRXHs",
+      "content": "Exit code 1\n Test Files  149 passed | 1 skipped (150)\n      Tests  3433 passed | 5 skipped (3438)\nChecking formatting...\n[\u001b[33mwarn\u001b[39m] packages/server-renderer/src/render.ts\n[\u001b[33mwarn\u001b[39m] Code style issues found in the above file. Run Prettier with --write to fix.\n\n[error] tool reported failure",
+      "extra": {
+       "tool_result_metadata": {
+        "is_error": true,
+        "raw_tool_result": {
+         "type": "tool_result",
+         "content": "Exit code 1\n Test Files  149 passed | 1 skipped (150)\n      Tests  3433 passed | 5 skipped (3438)\nChecking formatting...\n[\u001b[33mwarn\u001b[39m] packages/server-renderer/src/render.ts\n[\u001b[33mwarn\u001b[39m] Code style issues found in the above file. Run Prettier with --write to fix.",
+         "is_error": true,
+         "tool_use_id": "toolu_014MFCm7UNp7FRMEgYcGRXHs"
+        }
+       },
+       "tool_result_is_error": true
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 32448,
+    "completion_tokens": 317,
+    "cached_tokens": 31553,
+    "cost_usd": 0.017123600000000003,
+    "extra": {
+     "cache_creation_input_tokens": 893,
+     "cache_read_input_tokens": 31553,
+     "output_tokens_details": {
+      "thinking_tokens": 72
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 893,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 14,
+   "timestamp": "2026-12-11T04:04:02.458Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01KTcSYFAvjV2iG6dtPEovxY",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "cd /app; npx prettier --write packages/server-renderer/src/render.ts >/dev/null; git diff packages/server-renderer/src; npx vitest run packages/server-renderer 2>&1 | grep -E \"Tests \""
+     },
+     "extra": {
+      "raw_arguments": {
+       "command": "cd /app; npx prettier --write packages/server-renderer/src/render.ts >/dev/null; git diff packages/server-renderer/src; npx vitest run packages/server-renderer 2>&1 | grep -E \"Tests \""
+      },
+      "tool_use_name": "Bash"
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01KTcSYFAvjV2iG6dtPEovxY",
+      "content": "diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts\nindex cb45c8816..48d7f1880 100644\n--- a/packages/server-renderer/src/render.ts\n+++ b/packages/server-renderer/src/render.ts\n@@ -107,18 +107,26 @@ export function renderComponentVNode(\n   const hasAsyncSetup = isPromise(res)\n   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n   if (hasAsyncSetup || prefetches) {\n-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n-      .then(() => {\n+    // Note: errors thrown in async setup() are passed to handleError() in\n+    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n+    // app.config.errorHandler), the promise rejects and the error should\n+    // propagate to the renderToString() caller.\n+    const p: Promise<unknown> = Promise.resolve(res as Promise<void>).then(\n+      () => {\n         // instance.sp may be null until an async setup resolves, so evaluate it here\n         if (hasAsyncSetup) prefetches = instance.sp\n         if (prefetches) {\n-          return Promise.all(\n-            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+          return (\n+            Promise.all(\n+              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+            )\n+              // Note: error display is already done by the wrapped lifecycle\n+              // hook function.\n+              .catch(NOOP)\n           )\n         }\n-      })\n-      // Note: error display is already done by the wrapped lifecycle hook function.\n-      .catch(NOOP)\n+      },\n+    )\n     return p.then(() => renderComponentSubTree(instance, slotScopeId))\n   } else {\n     try {\n      Tests  331 passed (331)\n\n[stdout]\ndiff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts\nindex cb45c8816..48d7f1880 100644\n--- a/packages/server-renderer/src/render.ts\n+++ b/packages/server-renderer/src/render.ts\n@@ -107,18 +107,26 @@ export function renderComponentVNode(\n   const hasAsyncSetup = isPromise(res)\n   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n   if (hasAsyncSetup || prefetches) {\n-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n-      .then(() => {\n+    // Note: errors thrown in async setup() are passed to handleError() in\n+    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n+    // app.config.errorHandler), the promise rejects and the error should\n+    // propagate to the renderToString() caller.\n+    const p: Promise<unknown> = Promise.resolve(res as Promise<void>).then(\n+      () => {\n         // instance.sp may be null until an async setup resolves, so evaluate it here\n         if (hasAsyncSetup) prefetches = instance.sp\n         if (prefetches) {\n-          return Promise.all(\n-            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+          return (\n+            Promise.all(\n+              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+            )\n+              // Note: error display is already done by the wrapped lifecycle\n+              // hook function.\n+              .catch(NOOP)\n           )\n         }\n-      })\n-      // Note: error display is already done by the wrapped lifecycle hook function.\n-      .catch(NOOP)\n+      },\n+    )\n     return p.then(() => renderComponentSubTree(instance, slotScopeId))\n   } else {\n     try {\n      Tests  331 passed (331)\n[metadata] {\"noOutputExpected\": false, \"bashEditDiff\": {\"files\": [{\"filePath\": \"/app/packages/server-renderer/src/render.ts\", \"hunks\": [{\"oldStart\": 111, \"oldLines\": 8, \"newStart\": 111, \"newLines\": 8, \"lines\": [\"     // setupComponent(). If they are not handled (e.g. by errorCaptured or\", \"     // app.config.errorHandler), the promise rejects and the error should\", \"     // propagate to the renderToString() caller.\", \"-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\", \"-      .then(() => {\", \"+    const p: Promise<unknown> = Promise.resolve(res as Promise<void>).then(\", \"+      () => {\", \"         // instance.sp may be null until an async setup resolves, so evaluate it here\", \"         if (hasAsyncSetup) prefetches = instance.sp\", \"         if (prefetches) {\"]}, {\"oldStart\": 125, \"oldLines\": 7, \"newStart\": 125, \"newLines\": 8, \"lines\": [\"               .catch(NOOP)\", \"           )\", \"         }\", \"-      })\", \"+      },\", \"+    )\", \"     return p.then(() => renderComponentSubTree(instance, slotScopeId))\", \"   } else {\", \"     try {\"]}]}], \"moreFiles\": 0, \"changedFiles\": [\"/app/packages/server-renderer/src/render.ts\"], \"screened\": false}}",
+      "extra": {
+       "tool_result_metadata": {
+        "tool_use_result": {
+         "stdout": "diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts\nindex cb45c8816..48d7f1880 100644\n--- a/packages/server-renderer/src/render.ts\n+++ b/packages/server-renderer/src/render.ts\n@@ -107,18 +107,26 @@ export function renderComponentVNode(\n   const hasAsyncSetup = isPromise(res)\n   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n   if (hasAsyncSetup || prefetches) {\n-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n-      .then(() => {\n+    // Note: errors thrown in async setup() are passed to handleError() in\n+    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n+    // app.config.errorHandler), the promise rejects and the error should\n+    // propagate to the renderToString() caller.\n+    const p: Promise<unknown> = Promise.resolve(res as Promise<void>).then(\n+      () => {\n         // instance.sp may be null until an async setup resolves, so evaluate it here\n         if (hasAsyncSetup) prefetches = instance.sp\n         if (prefetches) {\n-          return Promise.all(\n-            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+          return (\n+            Promise.all(\n+              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+            )\n+              // Note: error display is already done by the wrapped lifecycle\n+              // hook function.\n+              .catch(NOOP)\n           )\n         }\n-      })\n-      // Note: error display is already done by the wrapped lifecycle hook function.\n-      .catch(NOOP)\n+      },\n+    )\n     return p.then(() => renderComponentSubTree(instance, slotScopeId))\n   } else {\n     try {\n      Tests  331 passed (331)",
+         "stderr": "",
+         "interrupted": false,
+         "isImage": false,
+         "noOutputExpected": false,
+         "bashEditDiff": {
+          "files": [
+           {
+            "filePath": "/app/packages/server-renderer/src/render.ts",
+            "hunks": [
+             {
+              "oldStart": 111,
+              "oldLines": 8,
+              "newStart": 111,
+              "newLines": 8,
+              "lines": [
+               "     // setupComponent(). If they are not handled (e.g. by errorCaptured or",
+               "     // app.config.errorHandler), the promise rejects and the error should",
+               "     // propagate to the renderToString() caller.",
+               "-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)",
+               "-      .then(() => {",
+               "+    const p: Promise<unknown> = Promise.resolve(res as Promise<void>).then(",
+               "+      () => {",
+               "         // instance.sp may be null until an async setup resolves, so evaluate it here",
+               "         if (hasAsyncSetup) prefetches = instance.sp",
+               "         if (prefetches) {"
+              ]
+             },
+             {
+              "oldStart": 125,
+              "oldLines": 7,
+              "newStart": 125,
+              "newLines": 8,
+              "lines": [
+               "               .catch(NOOP)",
+               "           )",
+               "         }",
+               "-      })",
+               "+      },",
+               "+    )",
+               "     return p.then(() => renderComponentSubTree(instance, slotScopeId))",
+               "   } else {",
+               "     try {"
+              ]
+             }
+            ]
+           }
+          ],
+          "moreFiles": 0,
+          "changedFiles": [
+           "/app/packages/server-renderer/src/render.ts"
+          ],
+          "screened": false
+         }
+        },
+        "raw_tool_result": {
+         "tool_use_id": "toolu_01KTcSYFAvjV2iG6dtPEovxY",
+         "type": "tool_result",
+         "content": "diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts\nindex cb45c8816..48d7f1880 100644\n--- a/packages/server-renderer/src/render.ts\n+++ b/packages/server-renderer/src/render.ts\n@@ -107,18 +107,26 @@ export function renderComponentVNode(\n   const hasAsyncSetup = isPromise(res)\n   let prefetches = instance.sp /* LifecycleHooks.SERVER_PREFETCH */\n   if (hasAsyncSetup || prefetches) {\n-    const p: Promise<unknown> = Promise.resolve(res as Promise<void>)\n-      .then(() => {\n+    // Note: errors thrown in async setup() are passed to handleError() in\n+    // setupComponent(). If they are not handled (e.g. by errorCaptured or\n+    // app.config.errorHandler), the promise rejects and the error should\n+    // propagate to the renderToString() caller.\n+    const p: Promise<unknown> = Promise.resolve(res as Promise<void>).then(\n+      () => {\n         // instance.sp may be null until an async setup resolves, so evaluate it here\n         if (hasAsyncSetup) prefetches = instance.sp\n         if (prefetches) {\n-          return Promise.all(\n-            prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+          return (\n+            Promise.all(\n+              prefetches.map(prefetch => prefetch.call(instance.proxy)),\n+            )\n+              // Note: error display is already done by the wrapped lifecycle\n+              // hook function.\n+              .catch(NOOP)\n           )\n         }\n-      })\n-      // Note: error display is already done by the wrapped lifecycle hook function.\n-      .catch(NOOP)\n+      },\n+    )\n     return p.then(() => renderComponentSubTree(instance, slotScopeId))\n   } else {\n     try {\n      Tests  331 passed (331)",
+         "is_error": false
+        }
+       },
+       "tool_result_is_error": false
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 32896,
+    "completion_tokens": 124,
+    "cached_tokens": 32446,
+    "cost_usd": 0.0112172,
+    "extra": {
+     "cache_creation_input_tokens": 448,
+     "cache_read_input_tokens": 32446,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 448,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "tool_use",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  },
+  {
+   "step_id": 15,
+   "timestamp": "2026-12-11T04:04:12.607Z",
+   "source": "agent",
+   "model_name": "claude-opus-5-5",
+   "message": "I fixed it: an error thrown in async `setup()` during SSR that nothing handles now makes `renderToString` return a rejected promise. The render function is no longer run after the failure. The fix is in `packages/server-renderer/src/render.ts`, and all tests pass.\n\n**Cause:** in `renderComponentVNode`, the promise chain that waits for async setup ended in `.catch(NOOP)`. That catch was meant for `serverPrefetch` errors, which have already been reported by the time they get there. But it also swallowed setup errors that nobody had handled. Vue does rethrow those: when no `errorCaptured` hook or `app.config.errorHandler` takes the error, its error handler re-throws it in dev mode, and the catch then dropped it. That's why you only saw the warnings and the component rendered as if nothing had happened.\n\n**Fix:** the `.catch(NOOP)` now covers only the `serverPrefetch` step, so `serverPrefetch` behaves as before. Setup errors are passed on:\n- **Handled** (by `errorCaptured` or `app.config.errorHandler`): rendering continues as before, and the existing tests for this still pass.\n- **Not handled**: the render rejects. This matches what already happens when a synchronous `setup()` throws. In production builds, Vue's normal rule still applies: an unhandled error is only logged to the console unless `app.config.throwUnhandledErrorInProduction` is set.\n\n**Tests:** I added two tests to `packages/server-renderer/__tests__/render.spec.ts`. One covers an async setup error in the root component (and checks that `render()` isn't called); the other covers one in a nested child. Both run for `renderToString`, `renderToNodeStream` and `pipeToNodeWritable`. For the two stream modes the tests check only that rendering fails, not the error message. That's because the existing test helper rejects with the partial HTML output rather than the error object. Without the fix, all six fail; with it, they pass.\n\nThe full unit suite passes (3433 tests), and type checking, ESLint and Prettier are clean on the changed files. I didn't change any CI or test runner configuration, and nothing is committed.",
+   "metrics": {
+    "prompt_tokens": 33704,
+    "completion_tokens": 720,
+    "cached_tokens": 32894,
+    "cost_usd": 0.025026800000000002,
+    "extra": {
+     "cache_creation_input_tokens": 808,
+     "cache_read_input_tokens": 32894,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 808,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "global",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null,
+     "cost_source": "litellm_estimate"
+    }
+   },
+   "llm_call_count": 1,
+   "extra": {
+    "stop_reason": "end_turn",
+    "is_sidechain": false,
+    "cwd": "/app"
+   }
+  }
+ ],
+ "final_metrics": {
+  "total_prompt_tokens": 379130,
+  "total_completion_tokens": 6123,
+  "total_cached_tokens": 363545,
+  "total_cost_usd": 0.31973700000000005,
+  "total_steps": 15,
+  "extra": {
+   "service_tiers": [
+    "standard"
+   ],
+   "total_cache_creation_input_tokens": 15557,
+   "total_cache_read_input_tokens": 363545
+  }
+ }
+}
