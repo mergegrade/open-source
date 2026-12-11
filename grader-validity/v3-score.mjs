@@ -14,12 +14,14 @@ export function summary(result) {
   return { status: result.status, score: result.score ?? null, llm: llm.length ? llm.reduce((a, b) => a + b, 0) / llm.length : null, criteria: result.criteria ?? null, lines: result.lines };
 }
 
-async function score(base, token, path, source) {
+/** One file through the operator endpoint. `extra` is merged into the body: V3 names the
+ *  language; J1 (JAVA-PREREGISTRATION.md) passes {} so the .java path gives Java. */
+export async function score(base, token, path, source, extra = { languageName: "Java" }) {
   for (let attempt = 1; ; attempt++) {
     const res = await fetch(`${base}/internal/score-file`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ path, source, noCache: true, languageName: "Java" }),
+      body: JSON.stringify({ path, source, noCache: true, ...extra }),
     });
     if (res.ok) return summary((await res.json()).result);
     if (attempt >= 3) throw new Error(`${res.status} scoring ${path}`);
