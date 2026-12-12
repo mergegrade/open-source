@@ -103,7 +103,7 @@ def apply_section(before: str | None, info: dict, section: str) -> str | None:
             src.parent.mkdir(parents=True, exist_ok=True)
             src.write_text(before, encoding="utf-8")
         (Path(tmp) / ".x.patch").write_text(section if section.endswith("\n") else section + "\n", encoding="utf-8")
-        proc = subprocess.run(["git", "apply", "--unsafe-paths", "--whitespace=nowarn", ".x.patch"], cwd=tmp,
+        proc = subprocess.run(["git", "apply", "--whitespace=nowarn", ".x.patch"], cwd=tmp,
                               capture_output=True, text=True, check=False)
         target = Path(tmp) / info["new"]
         if proc.returncode != 0 or not target.exists():
@@ -115,8 +115,15 @@ def sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def safe_path(path: str | None) -> bool:
+    """A repository-relative path that stays inside its folder: not absolute, no `..` part."""
+    return path is None or (bool(path) and not path.startswith("/") and ".." not in path.split("/"))
+
+
 def classify(path: str, info: dict) -> str | None:
     """Why a section is left out before any fetch, or None for a kept source file."""
+    if not (safe_path(info["old"]) and safe_path(info["new"])):
+        return "unsafe_path"
     if not is_source(path):
         return "not_source"
     if info["status"] == "deleted":

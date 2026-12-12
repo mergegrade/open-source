@@ -1,7 +1,7 @@
 """Tests for v6e_prepare.py and v6e_analyze.py (made-up patches and scores):
 uv run --python 3.12 --with pytest --with pandas --with numpy --with scipy --with statsmodels pytest -q test_v6e.py"""
 from v6e_analyze import reading, resolve_scores, run_scores, wmean
-from v6e_prepare import apply_section, classify, is_source, is_test, language_name, section_info, sections
+from v6e_prepare import apply_section, classify, safe_path, is_source, is_test, language_name, section_info, sections
 
 PATCH = """diff --git a/src/a.rs b/src/a.rs
 index 1..2 100644
@@ -59,6 +59,13 @@ def test_classify_and_routes():
     assert language_name("a.ts") is None and language_name("a.h") == "C++" and language_name("a.c") == "C"
     assert not is_source("types.d.ts") and is_source("a.kt")
     assert is_test("src/__tests__/a.ts") and is_test("pkg/foo_test.go") and is_test("FooTest.java") and not is_test("src/contest.rs")
+
+
+def test_unsafe_paths_are_left_out():
+    assert not safe_path("/etc/x.rs") and not safe_path("a/../../x.rs") and not safe_path("")
+    assert safe_path("src/a..b.rs") and safe_path(None)
+    info = section_info("diff --git a/../x.rs b/../x.rs\n@@ -1 +1 @@\n-a\n+b\n")
+    assert classify("../x.rs", info) == "unsafe_path"
 
 
 def test_apply_section_modified_and_added():
