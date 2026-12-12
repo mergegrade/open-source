@@ -5,7 +5,7 @@
 //   node c-run.mjs c3 <analyzer-dir>                  the C3 sample: sparse checkout + importCycles
 //   node c-run.mjs c2 <analyzer-dir> <tools-dir>      C2: full head checkout, ours (--all) vs ESLint / grimp
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { partPath } from "./e1-transform.mjs";
@@ -145,7 +145,7 @@ async function c2(analyzer, tools) {
   for (const s of c2Subset(sampleRows())) {
     const key = `C2:${s.repo}#${s.pr}`;
     if (seen.has(key)) continue;
-    const dir = mkdtempSync(join(tmpdir(), "c2-"));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "c2-"))); // real path: macOS tmpdir is under the /var symlink (amendment 1)
     const row = { key, study: "C2", group: s.group, repo: s.repo, pr: Number(s.pr) };
     try {
       git(dir, ["init", "-q"]);

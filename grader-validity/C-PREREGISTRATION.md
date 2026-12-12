@@ -132,3 +132,19 @@ reader that wrote the check, which is a limit stated in the results.
 Committed: this file, the scripts, `c1-labels.csv`, `c3-sample.csv` (repository, PR, SHAs, path
 counts), per-run result rows (`c-results.jsonl`: paths, line numbers, verdicts, timings) and
 `results-c.md`. Not committed: any source file of E1 or of the sampled repositories.
+
+## Amendment 1 (2026-12-12, after the first C2 run, before any C2 review)
+
+Script fix only; the check, the samples and the pass marks are unchanged.
+
+- **Bug:** `c-run.mjs c2` made its checkout in `os.tmpdir()`. On macOS that path is
+  `/var/folders/...`, and `/var` is a symlink to `/private/var`. The TypeScript resolver returns
+  real paths, so `import-x/no-cycle` saw every resolved file as outside the linted tree. With
+  `ignoreExternal`, it then reported no cycle for any file.
+- **How it was found:** the one C3 cycle (Fission-AI/OpenSpec#2394, checked by hand against both
+  commits) got "no cycle" from ESLint in the C2 run. The same files in a checkout at a real path
+  got "cycle". Moving that checkout behind a symlink gave "no cycle" again.
+- **Fix:** the checkout directory goes through `realpathSync`.
+- **Rerun:** C2 was rerun for all 120 PRs. The first run's rows are kept in
+  `c2-run1-symlink-bug.jsonl`, are not analysed, and are reported only as this note. grimp's
+  answers did not depend on the path.
