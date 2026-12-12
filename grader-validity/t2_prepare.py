@@ -16,7 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from e1_transform import permutation, syntax_ok
 from t1_checks import WINDOW, definitions, names, significant, tokens_by_line, window_hashes
@@ -185,13 +185,13 @@ def judge(data: Path) -> None:
 
 def render(cards) -> str:
     def side(label, files):
-        body = "".join(f'<div class="fname">{html.escape(p)}</div><pre>{html.escape(t)}</pre>' for p, t in files)
+        body = "".join(f'<div class="fname">{html.escape(PurePosixPath(p).name)}</div><pre>{html.escape(t)}</pre>' for p, t in files)
         return f'<div class="side"><h3>{label}</h3>{body}</div>'
     parts = []
     for n, (a, b) in cards:
         parts.append(f'<section data-n="{n}"><h2>Pair {n} of {len(cards)}</h2><div class="pair">{side("A", a)}{side("B", b)}</div>'
-                     f'<div class="btns"><button data-v="A">A is easier to maintain</button><button data-v="=">About the same</button>'
-                     f'<button data-v="B">B is easier to maintain</button></div></section>')
+                     f'<div class="btns"><button data-v="A">A easier</button><button data-v="=">Same</button>'
+                     f'<button data-v="B">B easier</button></div></section>')
     return """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>T2 blind judging</title>
 <meta name="claude:search" content="A blind judging page: pairs of source code shown side by side as A and B, with buttons to pick which side is easier to maintain or call them the same. A line of answers to copy builds up at the bottom. Plain grey code panels on a white page.">
@@ -201,23 +201,24 @@ def render(cards) -> str:
 *{box-sizing:border-box;min-width:0}
 body{font:15px/1.5 system-ui,sans-serif;margin:0;padding:16px;background:var(--bg);color:var(--ink);overflow-x:clip}
 h1{font-size:18px}h2{font-size:15px;margin:24px 0 8px}h3{margin:0 0 6px;font-size:14px}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:800px){.pair{grid-template-columns:1fr}}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}@media(max-width:800px){.pair{grid-template-columns:minmax(0,1fr)}}
 .side{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0}
 .fname{font:13px ui-monospace,monospace;opacity:.75;margin:8px 0 2px}
 pre{font:13px/1.4 ui-monospace,monospace;max-height:520px;overflow:auto;background:var(--code);padding:8px;margin:0;white-space:pre}
-.btns{display:flex;gap:8px;margin:10px 0 0;flex-wrap:wrap}button{min-height:44px;padding:8px 12px;border:1px solid #888;border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0 0}.btns button{min-height:56px;font-weight:600}button{min-height:44px;padding:8px 12px;border:1px solid #888;border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
 button.on{background:var(--ink);color:var(--bg)}#out{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px;margin:16px -16px -16px}
 code{font:13px ui-monospace,monospace}</style></head><body>
 <h1>Which version is easier to maintain?</h1>
-<p>Each pair shows the same code in two forms. One side is a single file; the other may be two files. Judge which side you would rather maintain. Nothing tells you which side is which.</p>
+<p>Each pair shows the same code in two forms. One side is a single file; the other may be two files. Judge which side you would rather maintain. Code panels scroll sideways. Your answers are kept on this device if you reload.</p>
 """ + "".join(parts) + """
 <div id="out">Answered <b id="cnt">0</b>. Copy this into the thread when done: <code id="res"></code> <button id="copy">Copy</button></div>
 <script>
-const ans={};const secs=[...document.querySelectorAll('section')];
+let ans={};try{ans=JSON.parse(localStorage.getItem('t2-judge')||'{}')}catch(e){}const secs=[...document.querySelectorAll('section')];
 function upd(){const s=secs.map(x=>x.dataset.n+(ans[x.dataset.n]||'?')).join(' ');document.getElementById('res').textContent=s;
 document.getElementById('cnt').textContent=Object.keys(ans).length+' / '+secs.length;}
 secs.forEach(sec=>sec.querySelectorAll('button').forEach(b=>b.onclick=()=>{ans[sec.dataset.n]=b.dataset.v;
-sec.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));upd();}));
+sec.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));try{localStorage.setItem('t2-judge',JSON.stringify(ans))}catch(e){}upd();}));
+secs.forEach(sec=>{const v=ans[sec.dataset.n];if(v)sec.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v===v))});
 document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById('res').textContent);document.getElementById('copy').textContent='Copied'}catch(e){document.getElementById('copy').textContent='Select the line and copy it'}};upd();
 </script></body></html>"""
 
