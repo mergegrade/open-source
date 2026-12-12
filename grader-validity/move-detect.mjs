@@ -16,10 +16,18 @@ export const WINDOW = 30; // tokens in one matching window
 export const MIN_MOVED = 60; // tokens moved from A to B before the pair counts as a move
 export const SPLIT_SHARE = 0.5; // a new file counts as split out when at least this share of it was moved
 export const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs|py)$/;
+// Amendment 1: built or vendored output, and any file with a changed line this long, is not source.
+export const GENERATED_PATH = /(^|\/)(dist|build|out|vendor|node_modules)\/|\.(min|bundle)\.(js|mjs|cjs)$/;
+export const GENERATED_LINE = 1000;
 
 /** Files the product scores: TypeScript/JavaScript and Python sources, no declaration or minified files. */
 export function isSource(path) {
   return SOURCE.test(path) && !/\.d\.ts$/.test(path) && !/\.min\.js$/.test(path);
+}
+
+/** Amendment 1: a generated, bundled or vendored file (by path, or by a changed line of GENERATED_LINE characters or more). */
+export function isGenerated(f) {
+  return GENERATED_PATH.test(f.path) || [...f.removed, ...f.added].some((l) => l.length >= GENERATED_LINE);
 }
 
 const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|#)/;
@@ -82,7 +90,8 @@ function windows(tokens) {
  * @param {{path: string, oldPath?: string|null, isNew?: boolean, removed: string[], added: string[]}[]} files
  */
 export function detectMoves(files) {
-  const streams = files.map((f) => ({ ...f, rem: tokensOf(f.removed), add: tokensOf(f.added) }));
+  // Amendment 1: generated files are left out before matching.
+  const streams = files.filter((f) => !isGenerated(f)).map((f) => ({ ...f, rem: tokensOf(f.removed), add: tokensOf(f.added) }));
   // Window → indexes of files whose added code holds it.
   const addedIndex = new Map();
   streams.forEach((f, j) => {
@@ -93,10 +102,13 @@ export function detectMoves(files) {
   });
   const moves = [];
   streams.forEach((a, i) => {
-    const remWindows = windows(a.rem);
-    const remSet = new Set(remWindows);
+    // Amendment 1: code A removes and adds back (re-indented, re-wrapped) stayed in A, so it is not moved.
+    const ownAdded = new Set(windows(a.add));
+    const remWindows = windows(a.rem).map((w) => (ownAdded.has(w) ? null : w));
+    const remSet = new Set(remWindows.filter(Boolean));
     const coveredFrom = new Map(); // j → Set of token positions in a.rem
     remWindows.forEach((w, pos) => {
+      if (!w) return;
       for (const j of addedIndex.get(w) ?? []) {
         if (j === i) continue;
         if (!coveredFrom.has(j)) coveredFrom.set(j, new Set());
@@ -117,6 +129,7 @@ export function detectMoves(files) {
   const counted = moves.filter((m) => m.tokens >= MIN_MOVED);
   return {
     files: files.length,
+    generated: files.length - streams.length,
     moves: counted.sort((x, y) => y.tokens - x.tokens),
     flagged: counted.length > 0,
     // A split leaves the old file in place and puts the moved code in a new one.

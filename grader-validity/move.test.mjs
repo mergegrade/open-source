@@ -182,3 +182,39 @@ test("a member's new import is hoisted after the primary's imports", () => {
   const v = groupFile({ path: "b.ts", text: main }, [{ path: "b_part.ts", text: part }]);
   assert.equal(v, 'import { a } from "./a";\nimport { c } from "./c";\n\nexport const x = a + b;\n\nexport const b = c * 2;\n');
 });
+
+test("amendment 1: two files that each re-indent shared boilerplate are not a move", () => {
+  const boiler = module(3, "modal").split("\n");
+  const reindent = (lines) => lines.map((l) => (l ? `  ${l}` : l));
+  const out = detectMoves([
+    { path: "a.ts", removed: boiler, added: reindent(boiler) },
+    { path: "b.ts", removed: boiler, added: reindent(boiler) },
+  ]);
+  assert.equal(out.flagged, false);
+});
+
+test("amendment 1: a split whose source file is also re-indented is still a move", () => {
+  const text = module(6);
+  const r = s1("src/calc.ts", text);
+  const main = r.main.split("\n").map((l) => (l ? `  ${l}` : l)).join("\n");
+  const dir = tmp({ "before/calc.ts": text, "main/calc.ts": main, "part/calc_part.ts": r.part });
+  const out = detectMoves([filePair(join(dir, "before/calc.ts"), join(dir, "main/calc.ts"), "src/calc.ts"), filePair(null, join(dir, "part/calc_part.ts"), r.partPath)]);
+  assert.equal(out.splitOut, true);
+});
+
+test("amendment 1: generated and bundled files are left out", () => {
+  const code = module(4).split("\n");
+  const bundle = [code.join(" ")]; // one long line, as a minified bundle
+  assert.ok(bundle[0].length >= 1000);
+  const long = detectMoves([
+    { path: "src/a.js", removed: bundle, added: [] },
+    { path: "src/b.js", isNew: true, removed: [], added: bundle },
+  ]);
+  assert.equal(long.flagged, false);
+  assert.equal(long.generated, 2);
+  const byPath = detectMoves([
+    { path: "dist/a.js", removed: code, added: [] },
+    { path: "dist/b.js", isNew: true, removed: [], added: code },
+  ]);
+  assert.equal(byPath.flagged, false);
+});

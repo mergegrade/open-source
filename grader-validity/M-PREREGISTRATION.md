@@ -144,3 +144,43 @@ Committed: this file, the scripts and tests, `m-variants.csv`, `m-detect.csv`, `
 `m-moves.csv` (repository paths, token counts), `m-review.csv`, `m-gcb.csv` (ids and numbers),
 `m-scores.jsonl` (scores only) and the results. Not committed: any source file of E1, T2, the
 sampled repositories or GoodCodeBench.
+
+## Amendment 1 (2026-12-12, after `results-m.md`; the user chose "감지기 고쳐 재검증")
+
+M1, M3, M4 and M5 passed; M2 failed (89 of 150 reviewed moves true, 59.3%). The group scoring is
+not changed or rerun. This amendment changes the detector and tests M1 and M2 again, M2 on PRs
+the detector has never seen. The pass marks are unchanged.
+
+- **Known before writing:** `results-m.md` and `m-review.csv`. The 61 false moves came from 5 PRs:
+  34 between built, minified bundles whose lines are 80k–900k characters long, 18 between modal
+  files that each re-indented their own code and shared boilerplate, 9 of the same kind in 3 other
+  PRs. After the change, only the detector's 14 unit tests (on made-up code) and MergeGrade's own
+  code (the same 40 app commits and 16 files as before, results unchanged: 14 commits flagged, 12 of
+  14 splits found) have been run.
+- **Change** (`move-detect.mjs`):
+  1. **Code a file removes and adds back is not moved.** A window of A's removed tokens that also
+     appears in A's own added tokens is left out before matching (re-indenting, re-wrapping or
+     reordering within A).
+  2. **Generated files are left out.** A file whose path has a `dist/`, `build/`, `out/`, `vendor/`
+     or `node_modules/` folder or ends in `.min.js`/`.bundle.js` (and `.mjs`/`.cjs`), or that has a
+     changed line of 1,000 characters or more, takes no part in matching.
+  `WINDOW`, `MIN_MOVED` and `SPLIT_SHARE` are unchanged.
+- **M1 again:** `M_TAG=a1 node m-run.mjs detect ~/Programming/e1-data` → `m-detect-a1.csv`, same
+  rule (split-out for at least 95% of S1, 0 flags on the controls).
+- **M2 on a new sample (round 3):** `C_ROUND=r3 node c-sample.mjs <analyzer>` builds it with C's
+  procedure, seed 20261220, **150 PRs per language group** (450), and every repository of rounds 1
+  and 2 left out. `c3-sample-r3.csv` and `c3-paths-r3.jsonl` are committed before the detector runs
+  on any of it. Then `M_TAG=a1 M_SAMPLES=c3-sample-r3.csv node m-run.mjs prs`, `review-list`, and
+  the review into `m-review-a1.csv` by the same rule. Pass as before: at least 95% true and Wilson
+  lower bound at least 90% (fewer than 20 reviewed: at most 1 false; none reviewed: not passed).
+- **Secondary (reported, nothing decided):**
+  - the rounds 1–2 PRs rerun with the amended detector (`M_TAG=a1-old node m-run.mjs prs`): how many
+    of the 150 moves reviewed before it still flags, how many true ones it drops, how many new ones
+    appear;
+  - per-PR precision on round 3: share of flagged PRs whose reviewed moves are all true;
+  - flag and split-out rates on round 3 by language group.
+- **Decision:** if M1 and M2 pass, the moved-code signal is valid, and with the group scoring that
+  already passed, a product design (a reviewer line and group scoring of split-outs) is shown to the
+  user as a mockup before any code. If M2 fails again, record it and stop tuning the detector on
+  real PRs without a new decision from the user.
+- **Analysis:** `M_TAG=a1 python3 m_analyze.py` → `results-m-a1.json`; write `results-m-a1.md`.

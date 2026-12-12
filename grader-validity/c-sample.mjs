@@ -4,19 +4,23 @@
 //   node c-sample.mjs <analyzer-dir>      → c3-sample.csv and c3-paths.jsonl
 //   C_ROUND=r2 node c-sample.mjs <dir>     → c3-sample-r2.csv and c3-paths-r2.jsonl (amendment 3:
 //                                           seed 20261218, every repository of round 1 left out)
+//   C_ROUND=r3 node c-sample.mjs <dir>     → c3-sample-r3.csv and c3-paths-r3.jsonl (M amendment 1:
+//                                           seed 20261220, 150 per group, rounds 1 and 2 left out)
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const GROUPS = ["TypeScript", "JavaScript", "Python"];
 export const ROUND = process.env.C_ROUND ? `-${process.env.C_ROUND}` : "";
-export const SEED = ROUND ? 20261218 : 20261217;
-const PER_GROUP = 100;
+const SEEDS = { "": 20261217, "-r2": 20261218, "-r3": 20261220 };
+export const SEED = SEEDS[ROUND];
+const PER_GROUP = ROUND === "-r3" ? 150 : 100;
 const PER_REPO = 4;
 const CUTOFF = "2026-12-12T00:00:00Z";
-/** Round 2 leaves out every repository round 1 sampled, so its PRs are new. */
-const roundOneRepos = () => (ROUND && existsSync("c3-sample.csv") ? readFileSync("c3-sample.csv", "utf8").trim().split("\n").slice(1).map((l) => l.split(",")[2]) : []);
-const EXCLUDED_REPOS = new Set(["vitejs/vite", ...roundOneRepos()]);
+/** A later round leaves out every repository an earlier round sampled, so its PRs are new. */
+const reposOf = (file) => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").slice(1).map((l) => l.split(",")[2]) : []);
+const EARLIER = { "": [], "-r2": ["c3-sample.csv"], "-r3": ["c3-sample.csv", "c3-sample-r2.csv"] };
+const EXCLUDED_REPOS = new Set(["vitejs/vite", ...EARLIER[ROUND].flatMap(reposOf)]);
 
 /** mulberry32: a small seeded generator, so the shuffle is the same on every machine. */
 export function rng(seed) {

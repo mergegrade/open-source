@@ -13,11 +13,14 @@ Primary:
 import csv
 import json
 import math
+import os
 import random
 from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Amendment 1: M_TAG=a1 reads m-detect-a1.csv, m-prs-a1.csv, m-review-a1.csv and writes results-m-a1.json.
+TAG = f"-{os.environ['M_TAG']}" if os.environ.get("M_TAG") else ""
 SEED = 20261219
 B = 10000
 
@@ -76,7 +79,7 @@ def scores_by(rows_, version_key="version"):
 
 
 def detection():
-    det = rows("m-detect.csv")
+    det = rows(f"m-detect{TAG}.csv")
     by = defaultdict(list)
     for r in det:
         by[r["case"]].append(r)
@@ -102,11 +105,13 @@ def detection():
 
 
 def precision():
-    rev = rows("m-review.csv")
+    rev = rows(f"m-review{TAG}.csv")
     n = len(rev)
     k = sum(r["verdict"] == "true" for r in rev)
     lo = wilson(k, n)[0]
-    if n < 20:
+    if n == 0:
+        ok = False
+    elif n < 20:
         ok = n - k <= 1
     else:
         ok = k / n >= 0.95 and lo is not None and lo >= 0.90
@@ -114,7 +119,7 @@ def precision():
 
 
 def prevalence():
-    prs = rows("m-prs.csv")
+    prs = rows(f"m-prs{TAG}.csv")
     out = {"prs": len(prs), "by_status": defaultdict(int), "groups": {}}
     for r in prs:
         out["by_status"][r["status"]] += 1
@@ -217,7 +222,37 @@ def gcb():
     return out
 
 
+def pr_precision():
+    """Secondary (amendment 1): a PR counts as right when every reviewed move of it is a true move."""
+    by = defaultdict(list)
+    for r in rows(f"m-review{TAG}.csv"):
+        by[(r["repo"], r["pr"])].append(r["verdict"] == "true")
+    k = sum(all(v) for v in by.values())
+    return {"prs": len(by), "all_true": k, "share": round(k / len(by), 4) if by else None, "wilson": wilson(k, len(by))}
+
+
+def old_recheck():
+    """Secondary (amendment 1): the round 1–2 moves reviewed before, and which the amended detector still flags."""
+    new = {(r["repo"], r["pr"], r["from"], r["to"]) for r in rows("m-moves-a1-old.csv")}
+    rev = rows("m-review.csv")
+    kept = [r for r in rev if (r["repo"], r["pr"], r["from"], r["to"]) in new]
+    k = sum(r["verdict"] == "true" for r in kept)
+    return {"reviewed_before": len(rev), "still_flagged": len(kept), "true_among_kept": k,
+            "true_dropped": sum(r["verdict"] == "true" for r in rev) - k,
+            "new_moves_not_reviewed_before": len(new - {(r["repo"], r["pr"], r["from"], r["to"]) for r in rev})}
+
+
+def main_amendment():
+    res = {"detection": detection(), "M2_precision": precision(), "prevalence": prevalence(), "pr_precision": pr_precision(), "old_sample_recheck": old_recheck()}
+    res["verdict"] = {"M1": res["detection"]["M1"]["pass"], "M2": res["M2_precision"]["pass"],
+                      "move_signal_valid": res["detection"]["M1"]["pass"] and res["M2_precision"]["pass"]}
+    (HERE / f"results-m{TAG}.json").write_text(json.dumps(res, indent=2) + "\n")
+    print(json.dumps(res["verdict"], indent=2))
+
+
 def main():
+    if TAG:
+        return main_amendment()
     res = {"detection": detection(), "M2_precision": precision(), "prevalence": prevalence(), "scores": group_scores(), "real_prs": real_prs(), "gcb_exploratory": gcb()}
     d, s = res["detection"], res["scores"]
     res["verdict"] = {

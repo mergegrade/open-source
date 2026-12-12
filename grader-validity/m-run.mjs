@@ -7,6 +7,8 @@
 //   node m-run.mjs gcb <gcb-data>              the detector on GoodCodeBench patches → m-gcb.csv (exploratory)
 //   ENGINE=… INTERNAL_TOKEN=… node m-run.mjs check|score <e1-data> [base-url]     → m-scores.jsonl
 //   ENGINE=… INTERNAL_TOKEN=… node m-run.mjs real [base-url]                       → m-scores.jsonl (secondary)
+// Amendment 1: M_TAG=a1 suffixes the detect, prs and review files (m-detect-a1.csv, …); M_SAMPLES lists the
+// PR samples to read (default: rounds 1 and 2), e.g. M_SAMPLES=c3-sample-r3.csv.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +20,9 @@ import { groupFile } from "./move-group.mjs";
 import { score } from "./v6-score.mjs";
 
 export const SEED = 20261219;
+const TAG = process.env.M_TAG ? `-${process.env.M_TAG}` : "";
+const SAMPLES = (process.env.M_SAMPLES ?? "c3-sample.csv,c3-sample-r2.csv").split(",");
+const roundOf = (file) => file.match(/-(r\d+)\.csv$/)?.[1] ?? "r1";
 export const REVIEW_MAX = 150;
 export const REAL_MAX = 60;
 export const MAX_SOURCE_FILES = 300;
@@ -128,18 +133,18 @@ function detect(data) {
       rows.push({ id: f.id, language: f.language, case: name, flagged: r.flagged, split_out: r.splitOut, moves: r.moves.length, top_tokens: top?.tokens ?? 0, top_to_share: top?.toShare ?? 0 });
     }
   }
-  writeCsv("m-detect.csv", rows, ["id", "language", "case", "flagged", "split_out", "moves", "top_tokens", "top_to_share"]);
+  writeCsv(`m-detect${TAG}.csv`, rows, ["id", "language", "case", "flagged", "split_out", "moves", "top_tokens", "top_to_share"]);
   console.log(`${rows.length} cases`);
 }
 
 // ---- prs (C3 sample, both rounds) ------------------------------------------------------------------
 
 function prs() {
-  const out = "m-prs.csv";
+  const out = `m-prs${TAG}.csv`;
   const keys = ["round", "group", "repo", "pr", "head", "base", "status", "source_files", "flagged", "split_out", "moves", "ms", "error"];
   const moveKeys = ["round", "repo", "pr", "from", "to", "tokens", "from_deleted", "to_new", "to_share"];
   const done = new Set(readCsv(out).map((r) => `${r.repo}#${r.pr}`));
-  const sample = [...parseCsv(readFileSync("c3-sample.csv", "utf8")).map((r) => ({ ...r, round: "r1" })), ...parseCsv(readFileSync("c3-sample-r2.csv", "utf8")).map((r) => ({ ...r, round: "r2" }))];
+  const sample = SAMPLES.flatMap((f) => parseCsv(readFileSync(f, "utf8")).map((r) => ({ ...r, round: roundOf(f) })));
   for (const s of sample) {
     if (done.has(`${s.repo}#${s.pr}`)) continue;
     const row = { round: s.round, group: s.group, repo: s.repo, pr: s.pr, head: s.head, base: s.base };
@@ -156,7 +161,7 @@ function prs() {
         continue;
       }
       const r = detectMoves(repoDiff(dir, s.base, s.head));
-      for (const m of r.moves) appendCsv("m-moves.csv", { round: s.round, repo: s.repo, pr: s.pr, from: m.from, to: m.to, tokens: m.tokens, from_deleted: m.fromDeleted, to_new: m.toNew, to_share: m.toShare }, moveKeys);
+      for (const m of r.moves) appendCsv(`m-moves${TAG}.csv`, { round: s.round, repo: s.repo, pr: s.pr, from: m.from, to: m.to, tokens: m.tokens, from_deleted: m.fromDeleted, to_new: m.toNew, to_share: m.toShare }, moveKeys);
       appendCsv(out, { ...row, status: "ok", source_files: names.length, flagged: r.flagged, split_out: r.splitOut, moves: r.moves.length, ms: Date.now() - started }, keys);
     } catch (err) {
       appendCsv(out, { ...row, status: "error", error: String(err.message).split("\n")[0].slice(0, 200), ms: Date.now() - started }, keys);
@@ -281,8 +286,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   else if (step === "detect" && a) detect(a);
   else if (step === "prs") prs();
   else if (step === "review-list") {
-    const moves = readCsv("m-moves.csv");
-    writeCsv("m-review-todo.csv", reviewList(moves), ["round", "repo", "pr", "from", "to", "tokens", "to_new", "to_share"]);
+    const moves = readCsv(`m-moves${TAG}.csv`);
+    writeCsv(`m-review-todo${TAG}.csv`, reviewList(moves), ["round", "repo", "pr", "from", "to", "tokens", "to_new", "to_share"]);
     console.log(`${Math.min(moves.length, REVIEW_MAX)} of ${moves.length} moves to review`);
   } else if (step === "gcb" && a) gcb(a);
   else if (["check", "score", "real"].includes(step) && token && engine) {
