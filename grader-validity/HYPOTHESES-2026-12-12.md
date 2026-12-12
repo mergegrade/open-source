@@ -1,8 +1,8 @@
-# What the grader-validity results point to: hypotheses and the plan to test H1 and H2
+# What the grader-validity results point to: hypotheses and the test plan
 
 Written 2026-12-12 KST, after V6, V6b, V6c, V6d, W6, the score-jitter check and the gate experiment.
 These are hypotheses, not findings. Each lists the evidence that suggests it and a test that could
-show it wrong. The user asked to record them and to plan preregistered tests of H1 and H2.
+show it wrong. The user asked to record them and to plan preregistered tests of items 1 and 2 of the agreed list (E1, E2). The agreed plan is also in the project doc "유지보수성 채점기의 본질적 문제: 가설과 검증 계획".
 
 ## Hypotheses
 
@@ -20,48 +20,42 @@ Reading so far: H1 and H2 look the most basic. Scoring one file with an absolute
 "is this file pleasant to read", not "did this change leave the codebase easier to maintain"; H3 and
 H5 look like the ways that mismatch shows up.
 
-## Plan for H1 and H2
+## Test plan
 
-Both use GoodCodeBench (same runs, labels, subsets and bootstrap as V6–V6d), run the engine locally
-with `wrangler dev` (production not called), and are preregistered and committed before any score
-they use exists. Order: H1 first (its code is the ordinary engine), then H2 (needs a new judge mode
-on the experiment branch). After each, the result is reported and the next one waits for the user.
+Each step is preregistered and committed before any score it uses exists, runs the engine locally with
+`wrangler dev` (production not called), and is reported before the next starts. Nothing below has
+been preregistered, scored or paid for yet; each waits for the user to start it.
 
-### Step 1: H1, patch-level scoring (V6e)
+### Step 1: E1, form-only sensitivity check (tests H3; about US$1)
 
-- Draft preregistration: `V6E-PREREGISTRATION.md` (kept uncommitted until the user starts this run).
-- Score every code file the patch touches, before and after; the run's score is the line-weighted mean
-  over its touched files (primary), with the before-to-after change as secondary.
-- Primary test as V6: conditional logit by task with size covariates over all touched files.
-  Pass: OR per 10 points ≥ 1.25, CI lower bound > 1. Also: concordance difference against the
-  single-file score on the same pairs (better: CI lower bound > 0; not worse: > −0.03).
-- About 4,600 new requests, US$9–12, about 3 hours; stop at US$20.
-- H1 is supported if patch-level scoring passes or ranks better; weakened if it changes nothing.
+- 60 real pull-request files (TypeScript, JavaScript, Python), each scored as is and after edits that
+  change only the code's form, not its behaviour:
+  - **N1 reformat:** whitespace, line breaks and formatting only.
+  - **N2 reorder:** top-level functions in a different order.
+  - **S1 split:** half of the functions moved to a sibling file (both files scored).
+  - **P1 rename (positive control):** identifiers renamed to meaningless names, which should lower
+    the score; if it does not, the check cannot detect anything.
+- Neutral edits (N1, N2) should leave the score within a small band; S1 shows how much splitting
+  alone moves the score (the "short means clean" shortcut). Bands and readings fixed in its
+  preregistration.
 
-### Step 2: H2, direct before/after comparison (V6f)
+### Step 2: E2, direct before/after comparison on GoodCodeBench (tests H2; about US$10–14)
 
-- Engine: on the experiment branch only, an operator mode that sends the judge the before and after
-  versions of the reviewed file and asks, for each of the eight judged criteria, which version is
-  easier to maintain (before / after / no difference). Each run is asked twice with the order swapped,
-  to cancel position bias; a preference counts only as the mean of both orders.
-- Run score: mean over criteria of (+1 after better, 0 no difference, −1 before better), in [−1, 1],
-  production weights. Because every run of a task shares the same before file, this is a relative
-  score that is comparable within a task.
-- Primary test: conditional logit by task with V6's size covariates; the score is entered per
-  within-task SD so its OR can be put next to the single-file score's on the same unit. Pass: OR per
-  within-task SD ≥ 1.25, CI lower bound > 1, ≥ 50 tasks. Also the concordance difference against the
-  single-file score, the V6b subsets, and position-bias agreement between the two orders (reported).
-- Setup check before scoring: on 30 seeded runs, the two orders must agree on the direction for at
-  least 60% of criterion judgements; otherwise the judge cannot do the task reliably and the run stops.
-- About 2,500 requests with two files each, US$10–14; stop at US$25.
-- H2 is supported if the direct comparison passes and ranks better than the score difference;
-  weakened if not.
+- On the experiment branch only, an operator mode that sends the judge the before and after versions
+  of the reviewed file and asks, for each of the eight judged criteria, which is easier to maintain
+  (before / after / no difference). Each run is asked in both orders and the two are averaged, to
+  cancel position bias. Run score: mean over criteria of (+1 after better, 0 no difference, −1 before
+  better), production weights.
+- 15 development tasks first, to settle the prompt; then the prompt is frozen and preregistered and
+  run on the remaining test tasks (about 76) with V6's labels, size covariates and subsets.
+- Stop if, on the development tasks, the two orders agree on the direction of fewer than 60% of
+  criterion judgements.
+- Primary test: conditional logit by task with V6's size covariates, score entered per within-task
+  SD so it sits on the same unit as the single-file score; plus the concordance difference against
+  the single-file score on the same pairs, and the V6b subsets.
 
-### What follows
+### Later follow-up: patch-level scoring (tests H1; about US$9–12)
 
-| H1 (V6e) | H2 (V6f) | next |
-|---|---|---|
-| supported | supported | prototype a pull-request comparison over all changed files (mock-up first) |
-| supported | not | patch-level absolute scores for the product display; keep the gate as "do not make it worse" |
-| not | supported | direct comparison of the reviewed change; then extend to several files |
-| not | not | the judge itself is the limit: test H3 (length sensitivity) and build a human-labelled set (H7) |
+- Score every code file a patch touches, before and after, combined as a line-weighted mean, against
+  the single-file score. A draft preregistration exists locally (`V6E-PREREGISTRATION.md`, not
+  committed); it is on hold until E1 and E2 are done and the user picks it.
