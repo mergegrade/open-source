@@ -193,15 +193,20 @@ def render(cards) -> str:
                      f'<div class="btns"><button data-v="A">A is easier to maintain</button><button data-v="=">About the same</button>'
                      f'<button data-v="B">B is easier to maintain</button></div></section>')
     return """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>T2 blind judging</title><style>
-body{font:14px/1.45 system-ui,sans-serif;margin:0;padding:16px;background:#fafafa;color:#1a1a1a}
+<title>T2 blind judging</title>
+<meta name="claude:search" content="A blind judging page: pairs of source code shown side by side as A and B, with buttons to pick which side is easier to maintain or call them the same. A line of answers to copy builds up at the bottom. Plain grey code panels on a white page.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fafafa,#121417);--ink:light-dark(#1a1a1a,#e8e8e8);--card:light-dark(#fff,#1b1e23);--code:light-dark(#f4f4f4,#23272e);--line:light-dark(#ddd,#3a3f47)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{font:15px/1.5 system-ui,sans-serif;margin:0;padding:16px;background:var(--bg);color:var(--ink);overflow-x:clip}
 h1{font-size:18px}h2{font-size:15px;margin:24px 0 8px}h3{margin:0 0 6px;font-size:14px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:800px){.pair{grid-template-columns:1fr}}
-.side{background:#fff;border:1px solid #ddd;border-radius:6px;padding:8px;min-width:0}
-.fname{font:12px ui-monospace,monospace;color:#555;margin:8px 0 2px}
-pre{font:12px/1.4 ui-monospace,monospace;max-height:520px;overflow:auto;background:#f4f4f4;padding:8px;margin:0;white-space:pre}
-.btns{display:flex;gap:8px;margin:10px 0 0;flex-wrap:wrap}button{padding:8px 12px;border:1px solid #888;border-radius:6px;background:#fff;cursor:pointer}
-button.on{background:#1a1a1a;color:#fff}#out{position:sticky;bottom:0;background:#fff;border-top:1px solid #ccc;padding:10px;margin:16px -16px -16px}
+.side{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0}
+.fname{font:13px ui-monospace,monospace;opacity:.75;margin:8px 0 2px}
+pre{font:13px/1.4 ui-monospace,monospace;max-height:520px;overflow:auto;background:var(--code);padding:8px;margin:0;white-space:pre}
+.btns{display:flex;gap:8px;margin:10px 0 0;flex-wrap:wrap}button{min-height:44px;padding:8px 12px;border:1px solid #888;border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+button.on{background:var(--ink);color:var(--bg)}#out{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px;margin:16px -16px -16px}
 code{font:13px ui-monospace,monospace}</style></head><body>
 <h1>Which version is easier to maintain?</h1>
 <p>Each pair shows the same code in two forms. One side is a single file; the other may be two files. Judge which side you would rather maintain. Nothing tells you which side is which.</p>
@@ -213,7 +218,7 @@ function upd(){const s=secs.map(x=>x.dataset.n+(ans[x.dataset.n]||'?')).join(' '
 document.getElementById('cnt').textContent=Object.keys(ans).length+' / '+secs.length;}
 secs.forEach(sec=>sec.querySelectorAll('button').forEach(b=>b.onclick=()=>{ans[sec.dataset.n]=b.dataset.v;
 sec.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));upd();}));
-document.getElementById('copy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('res').textContent);upd();
+document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById('res').textContent);document.getElementById('copy').textContent='Copied'}catch(e){document.getElementById('copy').textContent='Select the line and copy it'}};upd();
 </script></body></html>"""
 
 
