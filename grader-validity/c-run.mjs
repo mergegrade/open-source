@@ -10,7 +10,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { partPath } from "./e1-transform.mjs";
 
-const OUT = "c-results.jsonl";
+/** C_ROUND=r2 (amendment 3) reads c3-sample-r2.csv and c3-paths-r2.jsonl and writes c-results-r2.jsonl. */
+const ROUND = process.env.C_ROUND ? `-${process.env.C_ROUND}` : "";
+const OUT = `c-results${ROUND}.jsonl`;
 export const C2_PER_GROUP = 40;
 export const C2_MAX_KB = 500 * 1024;
 
@@ -98,8 +100,8 @@ async function c1(data, analyzer) {
 }
 
 function sampleRows() {
-  const paths = new Map(readFileSync("c3-paths.jsonl", "utf8").trim().split("\n").map((l) => JSON.parse(l)).map((r) => [`${r.repo}#${r.pr}`, r.paths]));
-  return parseCsv(readFileSync("c3-sample.csv", "utf8")).map((r) => ({ ...r, paths: paths.get(`${r.repo}#${r.pr}`) ?? [] }));
+  const paths = new Map(readFileSync(`c3-paths${ROUND}.jsonl`, "utf8").trim().split("\n").map((l) => JSON.parse(l)).map((r) => [`${r.repo}#${r.pr}`, r.paths]));
+  return parseCsv(readFileSync(`c3-sample${ROUND}.csv`, "utf8")).map((r) => ({ ...r, paths: paths.get(`${r.repo}#${r.pr}`) ?? [] }));
 }
 
 async function c3(analyzer) {

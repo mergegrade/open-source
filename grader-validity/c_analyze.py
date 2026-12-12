@@ -1,6 +1,8 @@
 """C1, C2, C3 and C5 verdicts (C-PREREGISTRATION.md) from c-results.jsonl and the review files.
 
     python3 c_analyze.py            -> prints the verdicts and writes results-c.json
+    python3 c_analyze.py r2         -> the same for amendment 3's round: c-results-r2.jsonl,
+                                       c3-review-r2.csv, c2-review-r2.csv -> results-c-r2.json
 
 Inputs (all in this folder): c-results.jsonl (c-run.mjs), e1-files.csv, c1-labels.csv
 (id,mutual[,note]; mutual is yes or no, written before C1 ran), c3-review.csv
@@ -14,9 +16,11 @@ from __future__ import annotations
 import csv
 import json
 import statistics
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
+ROUND = f"-{sys.argv[1]}" if len(sys.argv) > 1 else ""
 
 
 def rows(name: str) -> list[dict[str, str]]:
@@ -28,7 +32,7 @@ def rows(name: str) -> list[dict[str, str]]:
 
 
 def results() -> list[dict]:
-    path = HERE / "c-results.jsonl"
+    path = HERE / f"c-results{ROUND}.jsonl"
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text(encoding="utf8").splitlines() if line.strip()]
@@ -84,7 +88,7 @@ def kappa(pairs: list[tuple[bool, bool]]) -> float | None:
 
 
 def c2(res: list[dict]) -> dict:
-    review = {(r["repo"], int(r["pr"]), r["file"]): r["category"].strip().lower() for r in rows("c2-review.csv")}
+    review = {(r["repo"], int(r["pr"]), r["file"]): r["category"].strip().lower() for r in rows(f"c2-review{ROUND}.csv")}
     runs = [r for r in res if r.get("study") == "C2"]
     by_group: dict[str, list[tuple[bool, bool]]] = {}
     categories: dict[str, int] = {}
@@ -119,7 +123,7 @@ def c2(res: list[dict]) -> dict:
 
 
 def c3_c5(res: list[dict]) -> tuple[dict, dict]:
-    review = {(r["repo"], int(r["pr"]), r["cycle"].strip()): r["verdict"].strip().lower() == "true" for r in rows("c3-review.csv")}
+    review = {(r["repo"], int(r["pr"]), r["cycle"].strip()): r["verdict"].strip().lower() == "true" for r in rows(f"c3-review{ROUND}.csv")}
     runs = [r for r in res if r.get("study") == "C3"]
     ok = [r for r in runs if "error" not in r]
     flagged = [r for r in ok if r.get("cycles")]
@@ -155,7 +159,7 @@ def main() -> None:
     res = results()
     c3, c5 = c3_c5(res)
     out = {"C1": c1(res), "C2": c2(res), "C3": c3, "C5": c5}
-    (HERE / "results-c.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf8")
+    (HERE / f"results-c{ROUND}.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf8")
     for name, part in out.items():
         print(name, part["verdict"], json.dumps({k: v for k, v in part.items() if k != "verdict"}))
 

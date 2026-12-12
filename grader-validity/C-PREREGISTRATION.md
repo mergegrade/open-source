@@ -162,3 +162,30 @@ No script or check change. One retry is recorded here.
 - **Retry:** the failed row was removed and the PR rerun once; it completed. A completed row is a
   valid grimp answer, because the error cannot turn a "cycle" into "no cycle".
 - **Review:** the C2 review's recheck script skips such a pair instead of stopping.
+
+## Amendment 3 (2026-12-12, after results-c.md; the user chose "속도 고치고 새 표본으로 재검증")
+
+The check changed, so this round re-validates it on new PRs. The pass marks are unchanged.
+
+- **Change** (mergegrade-analyzer `7176e9f` on top of the grade-loop round `d38fbe7`, which changed
+  no behaviour):
+  1. The base commit is fetched explicitly at depth 1 in a partial clone, and git is never asked
+     about it first. Before, `cat-file -t <base>` made git lazily fetch the base with its whole
+     history. That took 12–110 s on cpython and openclaw and caused the C5 failure. A clone that is
+     not partial (the C1 and C2 clones) fetches nothing, as before.
+  2. A 25 s budget (`CYCLE_LIMITS.maxMs`). Once it is spent, no further level of the graph is
+     loaded and the result says `incomplete`.
+  3. A relative specifier's `?query` or `#fragment` is dropped before resolving. This was the one
+     category (f) C2 disagreement, odysseus `./theme.js?v=…`.
+- **Known before writing:** the round-1 results. Also one timing each, in the cloud session with
+  the change, on the two slowest round-1 PRs: python/cpython#163453 28 s → 0.9 s and
+  openclaw/openclaw#218672 112 s → 3.7 s. No round-2 sample exists yet.
+- **Round 2** (`C_ROUND=r2`; files `c3-sample-r2.csv`, `c3-paths-r2.jsonl`, `c-results-r2.jsonl`,
+  `c3-review-r2.csv`, `c2-review-r2.csv`, `results-c-r2.json` and `results-c-r2.md`):
+  - C1: rerun as before with the new analyzer, against the same labels (`c1-labels.csv`).
+  - C3 and C5: a new sample built by the same procedure, with seed 20261218 and every repository
+    of round 1's sample left out. It is committed before any run.
+  - C2: the first 40 PRs per group of the new sample, by the same rule.
+  - Reviews and verdicts follow the same rules as round 1.
+- **Decision:** if C1, C2, C3 and C5 all pass in round 2, stage 3 may start. The comment mockup
+  comes first.
