@@ -66,6 +66,8 @@ def test_unsafe_paths_are_left_out():
     assert safe_path("src/a..b.rs") and safe_path(None)
     info = section_info("diff --git a/../x.rs b/../x.rs\n@@ -1 +1 @@\n-a\n+b\n")
     assert classify("../x.rs", info) == "unsafe_path"
+    link = section_info("diff --git a/l.rs b/l.rs\nnew file mode 120000\n--- /dev/null\n+++ b/l.rs\n@@ -0,0 +1 @@\n+/etc/passwd\n")
+    assert classify("l.rs", link) == "unsafe_path"
 
 
 def test_apply_section_modified_and_added():

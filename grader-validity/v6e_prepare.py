@@ -67,6 +67,7 @@ def section_info(section: str) -> dict:
     m = re.match(r"^diff --git a/(.+) b/(.+)$", lines[0])
     old, new = (m.group(1), m.group(2)) if m else ("", "")
     status = "modified"
+    symlink = bool(re.search(r"(?m)^(new file mode|new mode|old mode|deleted file mode) 120000", section))
     added, removed = [], []
     in_hunk = False
     for line in lines[1:]:
@@ -87,7 +88,7 @@ def section_info(section: str) -> dict:
         elif line.startswith("-"):
             removed.append(line[1:])
     return {"old": None if status == "added" else old, "new": None if status == "deleted" else new, "status": status,
-            "added": added, "removed": removed}
+            "added": added, "removed": removed, "symlink": symlink}
 
 
 def is_generated(path: str, info: dict) -> bool:
@@ -106,7 +107,8 @@ def apply_section(before: str | None, info: dict, section: str) -> str | None:
         proc = subprocess.run(["git", "apply", "--whitespace=nowarn", ".x.patch"], cwd=tmp,
                               capture_output=True, text=True, check=False)
         target = Path(tmp) / info["new"]
-        if proc.returncode != 0 or not target.exists():
+        # A symlink (mode 120000) could point outside the folder: never read through one.
+        if proc.returncode != 0 or target.is_symlink() or not target.exists() or not target.resolve().is_relative_to(Path(tmp).resolve()):
             return None
         return target.read_text(encoding="utf-8")
 
@@ -122,7 +124,7 @@ def safe_path(path: str | None) -> bool:
 
 def classify(path: str, info: dict) -> str | None:
     """Why a section is left out before any fetch, or None for a kept source file."""
-    if not (safe_path(info["old"]) and safe_path(info["new"])):
+    if not (safe_path(info["old"]) and safe_path(info["new"])) or info.get("symlink"):
         return "unsafe_path"
     if not is_source(path):
         return "not_source"
