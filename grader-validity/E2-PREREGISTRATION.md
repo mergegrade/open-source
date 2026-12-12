@@ -105,3 +105,25 @@ tasks, seed 20261215, 2,000 resamples), exactly as `v6_analyze.py`.
   `uv run --with statsmodels --with pandas --with scipy --with pytest python3 -m pytest e2_analyze_test.py`
   (order pairing, order consistency, setup check, pooled within-task SD, readings).
 - Nothing from the GoodCodeBench data (patches, sources) is committed.
+
+## Amendment 1 (2026-12-12 KST, after the setup check, before any dev or test request)
+
+The setup check (commit bad4ef1) drew 30 dev-task after files without asking whether each fits the
+compare endpoint as two copies. 7 of the 30 (files of about 3,600 lines) were over the 180,000
+character limit and came back `too_large`, unscored; the other 23 were scored and all 23 passed.
+By the rule as written (27 of 30) the run stopped.
+
+Known when writing this: those counts (23 scored, 23 passed, 7 too large). Nothing from the dev or
+test phase exists.
+
+Change: the setup check draws its 30 files, in the same seeded order (seed 20261213), only from
+files that fit as both versions (2 × after ≤ 180,000 characters). Files that do not fit are
+unscored in every phase anyway (see Engine), so the check now samples the same population the
+analysis uses. The rule stays 27 of 30 scored. The 23 rows already scored are reused (the script
+resumes by key); the next 7 fitting files in seeded order are added. The 7 `too_large` rows stay in
+`e2-scores.jsonl` and are reported apart. Not chosen: judging the 23 alone against a share
+threshold, since that would set the bar after seeing the result.
+
+Also added, as the preregistration allowed once E1 finished: the comparison mode is asked about
+E1's original vs S1-main pairs (secondary, no decision). Its script is added before those requests
+are sent.

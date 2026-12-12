@@ -166,7 +166,10 @@ def main() -> None:
     out["check"] = {}
     for engine in sorted({r["engine"] for r in rows if r["phase"] == "check"}):
         chk = [r for r in rows if r["phase"] == "check" and r["engine"] == engine]
-        out["check"][engine] = {"rows": len(chk), "passed": sum(check_passes(r) for r in chk)}
+        # Amendment 1: too_large rows (drawn before the amendment) are reported apart; the rule is 27 of the 30 scored.
+        fit = [r for r in chk if r.get("status") != "too_large"]
+        out["check"][engine] = {"rows": len(fit), "passed": sum(check_passes(r) for r in fit),
+                                "too_large_before_amendment": len(chk) - len(fit)}
     out["dev"] = {engine: phase_summary([r for r in rows if r["phase"] == "dev" and r["engine"] == engine], s)
                   for engine in sorted({r["engine"] for r in rows if r["phase"] == "dev"})}
 

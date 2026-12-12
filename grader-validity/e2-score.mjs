@@ -78,7 +78,9 @@ async function run(phase, data, base, token, engine) {
   const scored = v6Scored(readFileSync("v6-scores.jsonl", "utf8"));
   const { dev, test } = splitTasks(runs, scored);
   const done = new Set(existsSync(OUT) ? readFileSync(OUT, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.engine === engine).map((r) => `${r.phase}:${r.order}:${r.key}`) : []);
-  const list = phase === "check" ? seeded(jobs(data, runs, scored, dev), SPLIT_SEED).slice(0, CHECK_FILES) : jobs(data, runs, scored, phase === "dev" ? dev : test);
+  // Amendment 1: the setup check draws only files that fit as both versions (2 × after ≤ MAX_CHARS).
+  const fitsTwice = (j) => 2 * readFileSync(j.after, "utf8").length <= MAX_CHARS;
+  const list = phase === "check" ? seeded(jobs(data, runs, scored, dev), SPLIT_SEED).filter(fitsTwice).slice(0, CHECK_FILES) : jobs(data, runs, scored, phase === "dev" ? dev : test);
   const orders = phase === "check" ? ["before_first"] : ORDERS;
   const todo = list.flatMap((j) => orders.map((order) => ({ ...j, order }))).filter((j) => !done.has(`${phase}:${j.order}:${j.key}`));
   console.log(`${phase}: ${list.length} runs, ${todo.length} requests to make (dev ${dev.size} tasks, test ${test.size})`);
