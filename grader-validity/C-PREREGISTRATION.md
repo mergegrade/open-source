@@ -148,3 +148,17 @@ Script fix only; the check, the samples and the pass marks are unchanged.
 - **Rerun:** C2 was rerun for all 120 PRs. The first run's rows are kept in
   `c2-run1-symlink-bug.jsonl`, are not analysed, and are reported only as this note. grimp's
   answers did not depend on the path.
+
+## Amendment 2 (2026-12-12, during the C2 rerun, before C2 review)
+
+No script or check change. One retry is recorded here.
+
+- **What failed:** in the rerun, the grimp step for Textualize/rich#4253 exited with an error, so
+  the whole PR row was an error.
+- **Cause:** `c2_grimp.py`'s `verdict()` calls grimp's `find_shortest_chain`. grimp raises
+  "Modules overlap" when the module it is given is a parent or child of the target, for example
+  `rich` and `rich.pretty`. The module set is iterated in hash order, which differs from run to
+  run. So the crash appears only when such a pair comes up before a chain is found.
+- **Retry:** the failed row was removed and the PR rerun once; it completed. A completed row is a
+  valid grimp answer, because the error cannot turn a "cycle" into "no cycle".
+- **Review:** the C2 review's recheck script skips such a pair instead of stopping.
