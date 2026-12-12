@@ -46,7 +46,7 @@ are about the same size, and the CI of their difference includes 0.
    pull-request code, without obvious duplication, and the model changed about 3% of lines. A
    stronger cleanup (larger removals) might separate further. As run, the prediction "no more than
    the split" holds in the point estimate, but the CI does not rule out a gain of up to 0.7 points.
-3. **Outside judgement (Grok, not a human, amendment 1):** Grok picked the cleanup in all 20
+3. **Outside judgement (Grok 4.7, not a human, amendment 1):** Grok picked the cleanup in all 20
    pairs and agreed with the grader's preference in only 7 of 20. But in 19 of 20 reasons it
    pointed to the split's file structure, mostly circular imports. So it likely recognised the
    split, and this says more about how visible a mechanical split is than about cleanup quality.
@@ -54,8 +54,8 @@ are about the same size, and the CI of their difference includes 0.
 ## Blind outside judgement: Grok (amendment 1; a reference point, no decision)
 
 The owner could not judge the pairs, so `T2-AMENDMENT-1.md` (471ab50, pushed before any answers)
-moved the judging to a Grok model. The owner ran it. The model name was not given, so it is
-recorded as "Grok (model not stated)". The 20 pairs went out in 8 bundles, each in a new
+moved the judging to a Grok model. The owner ran it. The model was Grok 4.7, as the owner reported
+(2026-12-12 02:36Z). The 20 pairs went out in 8 bundles, each in a new
 conversation.
 - **Pairs:** the same 20 pairs and A/B order as the judging page.
 - **Answer key:** `key.json`, SHA-256 `d662b1ed…7c97012`, checked unchanged before scoring.
