@@ -136,6 +136,12 @@ verdict and reports the count; it does not mine more.
 
 The spot check in "Labels" is dropped: Aside is the labeller.
 
+**Amendment 2a (2026-12-13 13:08 KST, before any batch is run).** At the user's instruction the 16
+prompt files are run through the Aside CLI on the user's Mac instead of by hand: one call per file,
+the file's text unchanged, each answer table saved raw (`~/Programming/v2c-data/aside/answers/`,
+not committed) and parsed without edits into `v2c-labels.csv`. A batch whose table cannot be parsed
+or misses items is re-run once whole; a second failure is reported and V2c waits. Nothing else changes.
+
 ## Sample
 
 Refactor candidates labelled Y are matched to controls with V2's `pairs()`. Two rules change from
