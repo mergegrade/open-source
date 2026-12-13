@@ -5,7 +5,8 @@
 //
 //   INTERNAL_TOKEN=… node dt-score.mjs check         30 V2c file versions, current rubric, within 0.1 of v2c-scores.jsonl
 //   INTERNAL_TOKEN=… node dt-score.mjs pairs         both sides of every dt-pairs.csv change, current and revised
-//   INTERNAL_TOKEN=… node dt-score.mjs guards <v3>   revised rubric on V1 (originals and I1–I3), V3 (Java) and V4;
+//   INTERNAL_TOKEN=… node dt-score.mjs v2c           revised rubric on V2c's 143 pairs (descriptive)
+//   INTERNAL_TOKEN=… node dt-score.mjs guards <v3>   revised rubric on V1 (originals and I1–I3), V3 (Java) and V4 (its 745 analysed files);
 //                                                    plus 20 files of each with the current rubric, against the stored scores
 // Every request is a row in dt-scores.jsonl: {set, key, side, rubric, status, score, criteria, lines, inputTokens}.
 // Resumable. Stops before the running cost, everything included, would pass US$8.
@@ -81,14 +82,14 @@ function check(token) {
   });
 }
 
-function pairs(token) {
+function pairs(token, file = "dt-pairs.csv", set = "pairs", rubrics = ["current", "revised"]) {
   const jobs = [];
-  for (const r of changes(parseCsv(readFileSync("dt-pairs.csv", "utf8")))) {
+  for (const r of changes(parseCsv(readFileSync(file, "utf8")))) {
     for (const side of ["before", "after"]) {
       const rev = side === "after" ? r.sha : r.parent;
       let cached;
       const text = () => (cached ??= raw(r.repo, rev, r.path));
-      for (const rubric of ["current", "revised"]) jobs.push({ set: "pairs", key: changeKey(r), side, rubric, path: r.path, text });
+      for (const rubric of rubrics) jobs.push({ set, key: changeKey(r), side, rubric, path: r.path, text });
     }
   }
   return run(jobs, token);
@@ -119,7 +120,9 @@ function guards(token, v3dir) {
   for (const f of seeded(v3.filter((x) => v3Stored.has(x.file)), SEED).slice(0, 20)) jobs.push(v3Job(f, "current", v3Stored.get(f.file)));
   // V4: every listed file at its PR's reference commit, as V4 sent them (no languageName).
   const refs = new Map(parseCsv(readFileSync("v4-prs.csv", "utf8")).map((p) => [`${p.repo}#${p.pr}`, p.ref]));
-  const v4 = parseCsv(readFileSync("v4-files.csv", "utf8"));
+  // Only the 745 files of V4's analysis (informative PRs, flagged or clean): dt-v4-keys.txt.
+  const keep = new Set(readFileSync("dt-v4-keys.txt", "utf8").trim().split("\n"));
+  const v4 = parseCsv(readFileSync("v4-files.csv", "utf8")).filter((f) => keep.has(`${f.repo}#${f.pr}:${f.path}`));
   const v4Stored = new Map(jsonl("v4-scores.jsonl").filter((r) => r.status === "scored").map((r) => [r.key, r.score]));
   const v4Key = (f) => `${f.repo}#${f.pr}:${f.path}`;
   const v4Job = (f, rubric, expected) => ({ set: "v4", key: v4Key(f), side: "file", rubric, path: f.path, expected, text: () => raw(f.repo, refs.get(`${f.repo}#${f.pr}`), f.path, true) });
@@ -136,6 +139,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const b of Object.values(BASES)) if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(b)) throw new Error("DT scores with local engines only");
   if (mode === "check") await check(token);
   else if (mode === "pairs") await pairs(token);
+  else if (mode === "v2c") await pairs(token, "v2c-pairs.csv", "v2c", ["revised"]);
   else if (mode === "guards") await guards(token, arg);
-  else throw new Error("usage: node dt-score.mjs check | pairs | guards <v3 data>");
+  else throw new Error("usage: node dt-score.mjs check | pairs | v2c | guards <v3 data>");
 }
