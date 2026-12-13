@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { finished } from "./v2c-mine.mjs";
+import { agreement, itemText, kappa, parseTable, sections } from "./v2c-label.mjs";
 import { reasonOut, shuffled } from "./v2c-repos.mjs";
 import { rng } from "./sample.mjs";
 import { pairs } from "./v2-sample.mjs";
@@ -32,4 +33,26 @@ test("pairs() keeps V2's default cap and takes a larger one", () => {
   for (let i = 0; i < 300; i++) for (const group of ["refactor", "control"]) rows.push({ repo: `r${i % 60}`, sha: `${group}${i}`, path: "a.ts", group, linesBefore: "100", linesAfter: "100", added: "10", deleted: "10" });
   assert.equal(pairs(rows, rng(1)).length, 200);
   assert.equal(pairs(rows, rng(1), 400).length, 300);
+});
+
+test("the labeller's table must answer every item once", () => {
+  const { labels } = parseTable("| item | Y/N | reason |\n|---|---|---|\n| 1 | Y | a | b |\n| 2 | **N** | c |", ["1", "2"]);
+  assert.deepEqual([...labels], [["1", "Y"], ["2", "N"]]);
+  assert.throws(() => parseTable("| 1 | Y | a |", ["1", "2"]), /missing 2/);
+  assert.throws(() => parseTable("| 1 | Y | a |\n| 1 | N | a |", ["1"]), /twice/);
+});
+
+test("sections() cuts a prompt back into the items it was built from", () => {
+  const it = (item) => ({ item, subject: `refactor ${item}`, path: `f${item}.ts`, repo: "a/b" });
+  const text = `header\n${itemText(it("7"), "-a\n+b")}\n${itemText(it("8"), "-c\n+## Item 9")}`;
+  const s = sections(text);
+  assert.deepEqual([...s.keys()], ["7", "8"]);
+  assert.equal(s.get("7"), itemText(it("7"), "-a\n+b"));
+});
+
+test("agreement and kappa", () => {
+  const a = new Map([["1", "Y"], ["2", "N"], ["3", "Y"], ["4", "N"]]);
+  const b = new Map([["1", "Y"], ["2", "N"], ["3", "N"], ["4", "N"]]);
+  assert.equal(agreement(a, b).share, 0.75);
+  assert.equal(kappa(a, b), 0.5);
 });

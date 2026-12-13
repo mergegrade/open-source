@@ -34,7 +34,7 @@ export function cut(diff) {
   return `${lines.slice(0, MAX_DIFF_LINES).join("\n")}\n(diff cut at ${MAX_DIFF_LINES} lines)`;
 }
 
-const HEADER = (n, total) => `# V2b labels, batch ${n}: ${total} 'refactor' file changes
+export const HEADER = (n, total) => `# V2b labels, batch ${n}: ${total} 'refactor' file changes
 
 You are reviewing commits from open-source projects. For each item below, read the commit subject and the diff of one file, then decide:
 
