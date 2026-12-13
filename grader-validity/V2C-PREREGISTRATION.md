@@ -78,6 +78,35 @@ decides whether to label with Aside instead.
 **Spot check.** 40 V2c items, drawn with seed 20261221, 20 Y and 20 N, are written as an Aside
 prompt file. The user may run it. If run, the agreement is reported, but it does not gate.
 
+## Amendment 1 (2026-12-13 KST, after the labeller check failed, before any V2c candidate is mined)
+
+The labeller check agreed 78.7% (188/239, below 85%; `v2c-check.md`, 4bba389). The user chose to
+revise the labeller's wording and check it again on items it was not revised on. Nothing else in
+this preregistration changes.
+
+**Split.** V2b's 239 items are split with seed 20261222, within each Aside label (Y and N), into a
+tuning half (120) and a test half (119). The split (`v2c-split.csv`: item, half) is committed before
+any new wording is run.
+
+**Tuning (tuning half only).** The question and V2b's rules may be reworded, for example to say what
+does not count as a refactor (behaviour change, new feature, fix, dependency or config bump,
+formatting only). At most 3 versions. For each version the tuning half's agreement and its
+disagreements may be read. Test-half labels and test-half answers are not read before the wording is
+frozen. Each version's prompt is committed with its tuning agreement.
+
+**Freeze.** The chosen version's prompt is committed as the frozen labeller before it sees the test
+half. The pick is the version with the highest tuning agreement (ties: the later version).
+
+**Test (once).** The frozen labeller labels the test half once. It passes when agreement with
+Aside on the test half is ≥ 85%. Cohen's kappa and, descriptively, agreement with V2's 40 audited
+items are reported. The test half is not re-run and the wording is not changed after it.
+
+- **pass:** the frozen labeller labels every V2c candidate, and V2c continues as preregistered.
+- **below 85%:** V2c stops with no verdict. The user decides between Aside labelling and stopping.
+
+Limit added: the labeller is tuned to agree with Aside, so it inherits Aside's reading of
+"refactor".
+
 ## Sample
 
 Refactor candidates labelled Y are matched to controls with V2's `pairs()`. Two rules change from
