@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { finished } from "./v2c-mine.mjs";
+import { cutRefactors, header, renumber } from "./v2c-aside.mjs";
 import { splitOuts } from "./v2c-sample.mjs";
 import { checkJobs, parseKey } from "./v2c-score.mjs";
 import { direction } from "./v2c-analyze.mjs";
@@ -89,4 +90,15 @@ test("the tuning and test halves split each Aside label in two", () => {
   const s = split(items, aside, rng(5));
   const count = (h, v) => s.filter((r) => r.half === h && aside.get(r.item) === v).length;
   assert.deepEqual([count("tune", "Y"), count("test", "Y"), count("tune", "N"), count("test", "N")], [52, 51, 68, 68]);
+});
+
+test("cutting keeps the first refactors in order and every control", () => {
+  const rows = ["refactor", "control", "refactor", "refactor", "control"].map((group, i) => ({ group, i }));
+  assert.deepEqual(cutRefactors(rows, 2).map((r) => r.i), [0, 1, 2, 4]);
+});
+
+test("V2b sections are renumbered and the header keeps V2b's question", () => {
+  assert.equal(renumber("## Item 17\n\nCommit subject: x\n", 5), "## Item 5\n\nCommit subject: x\n");
+  assert.match(header(3, 40), /^# V2c labels, batch 3: 40/);
+  assert.match(header(3, 40), /keeps the program's behaviour and aims at clearer or simpler code/);
 });

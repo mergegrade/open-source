@@ -1,0 +1,66 @@
+// V2c Amendment 2: Aside prompt files for the first 600 refactor candidates plus V2's 40 audited
+// items (unmarked), shuffled with seed 20261223, 40 a file. V2b's question and rules word for word.
+//   node v2c-aside.mjs cut              v2c-candidates.csv → refactor rows cut to the first 600 (controls kept)
+//   node v2c-aside.mjs prompts <data>   → v2c-label-items.csv (committed); <data>/aside/v2c-label-batchNN-prompt.md (not)
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { formatCsv, parseCsv } from "../validity-study/csv.mjs";
+import { rng } from "./sample.mjs";
+import { HEADER } from "./v2b-label.mjs";
+import { changeKey } from "./v2-score.mjs";
+import { itemText, sections } from "./v2c-label.mjs";
+import { shuffled } from "./v2c-repos.mjs";
+
+export const CANDIDATES = 600;
+export const PER_FILE = 40;
+const SEED = 20261223;
+
+const read = (f) => parseCsv(readFileSync(f, "utf8").replace(/\r\n/g, "\n"));
+
+/** Keep the first `n` refactor rows in file order; every control row stays. */
+export function cutRefactors(rows, n) {
+  let seen = 0;
+  return rows.filter((r) => r.group !== "refactor" || ++seen <= n);
+}
+
+/** V2b's header, with only the study name in its title changed. */
+export const header = (n, total) => HEADER(n, total).replace("# V2b labels,", "# V2c labels,");
+
+/** A V2b item section renumbered. */
+export const renumber = (section, item) => section.replace(/^## Item \d+/, `## Item ${item}`);
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [step, data] = process.argv.slice(2);
+  if (step === "cut") {
+    const rows = read("v2c-candidates.csv");
+    const kept = cutRefactors(rows, CANDIDATES);
+    writeFileSync("v2c-candidates.csv", formatCsv(kept));
+    console.log(`refactors ${kept.filter((r) => r.group === "refactor").length} (of ${rows.filter((r) => r.group === "refactor").length}), controls ${kept.filter((r) => r.group === "control").length}`);
+  } else if (step === "prompts") {
+    if (existsSync("v2c-label-items.csv")) throw new Error("v2c-label-items.csv exists");
+    const diffs = new Map(readFileSync(join(data, "diffs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).map((d) => [d.key, d.diff]));
+    const refactors = read("v2c-candidates.csv").filter((r) => r.group === "refactor");
+    if (refactors.length !== CANDIDATES) throw new Error(`${refactors.length} refactor candidates, expected ${CANDIDATES}`);
+    // V2's audited items, with the text Aside saw in V2b.
+    const text = new Map();
+    for (let b = 1; b <= 6; b++) for (const [k, v] of sections(readFileSync(`v2b-label-batch${b}-prompt.md`, "utf8"))) text.set(k, v);
+    const audited = read("v2b-items.csv").filter((it) => it.audited === "1" || it.audited === "true" || it.audited === "yes");
+    if (audited.length !== 40) throw new Error(`${audited.length} audited items, expected 40`);
+    const pool = [
+      ...refactors.map((r) => ({ repo: r.repo, sha: r.sha, path: r.path, body: (item) => itemText({ ...r, item }, diffs.get(changeKey(r))) })),
+      ...audited.map((it) => ({ repo: it.repo, sha: it.sha, path: it.path, body: (item) => renumber(text.get(it.item), item) })),
+    ];
+    if (pool.some((p) => p.body(1) === undefined || p.body(1).includes("undefined\n```"))) throw new Error("an item has no diff");
+    const order = shuffled(pool, rng(SEED));
+    const items = order.map((p, i) => ({ item: i + 1, repo: p.repo, commit: p.sha, path: p.path, batch: Math.floor(i / PER_FILE) + 1 }));
+    const dir = join(data, "aside");
+    mkdirSync(dir, { recursive: true });
+    for (let b = 1; b <= Math.ceil(order.length / PER_FILE); b++) {
+      const slice = order.slice((b - 1) * PER_FILE, b * PER_FILE);
+      const body = slice.map((p, i) => p.body((b - 1) * PER_FILE + i + 1));
+      writeFileSync(join(dir, `v2c-label-batch${String(b).padStart(2, "0")}-prompt.md`), [header(b, slice.length), ...body].join("\n"));
+    }
+    writeFileSync("v2c-label-items.csv", formatCsv(items));
+    console.log(`${items.length} items in ${Math.ceil(items.length / PER_FILE)} files → ${dir}`);
+  } else throw new Error("usage: node v2c-aside.mjs cut | prompts <data>");
+}
