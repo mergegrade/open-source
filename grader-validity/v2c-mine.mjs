@@ -13,7 +13,7 @@ import { formatCsv, parseCsv } from "../validity-study/csv.mjs";
 import { detectMoves, repoDiff } from "./move-detect.mjs";
 import { changeKey } from "./v2-score.mjs";
 
-export const MAX_REFACTORS = 2000;
+export const MAX_REFACTORS = 600; // Amendment 2 (was 2,000)
 export const MAX_REPOS = 200;
 const SHALLOW_SINCE = "2024-12-15";
 const CLONE_MINUTES = 30;

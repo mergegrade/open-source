@@ -25,9 +25,9 @@ test("the seeded order is repeatable", () => {
   assert.notDeepEqual(shuffled(xs, rng(1)), xs);
 });
 
-test("mining stops at 2,000 refactors or 200 repositories", () => {
-  assert.equal(finished(10, 1999), false);
-  assert.equal(finished(10, 2000), true);
+test("mining stops at 600 refactors (Amendment 2) or 200 repositories", () => {
+  assert.equal(finished(10, 599), false);
+  assert.equal(finished(10, 600), true);
   assert.equal(finished(200, 5), true);
 });
 
