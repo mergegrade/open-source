@@ -2,13 +2,17 @@
 // items (unmarked), shuffled with seed 20261223, 40 a file. V2b's question and rules word for word.
 //   node v2c-aside.mjs cut              v2c-candidates.csv → refactor rows cut to the first 600 (controls kept)
 //   node v2c-aside.mjs prompts <data>   → v2c-label-items.csv (committed); <data>/aside/v2c-label-batchNN-prompt.md (not)
+// Amendment 2a: the files go through the Aside CLI, one call per file, the text unchanged.
+//   node v2c-aside.mjs run <data>       → <data>/aside/answers/batchNN.md (raw answer; a batch that does not parse is run once more)
+//   node v2c-aside.mjs collect <data>   → v2c-labels.csv (item, label), the tables parsed without edits
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatCsv, parseCsv } from "../validity-study/csv.mjs";
 import { rng } from "./sample.mjs";
 import { HEADER } from "./v2b-label.mjs";
 import { changeKey } from "./v2-score.mjs";
-import { itemText, sections } from "./v2c-label.mjs";
+import { itemText, parseTable, sections } from "./v2c-label.mjs";
 import { shuffled } from "./v2c-repos.mjs";
 
 export const CANDIDATES = 600;
@@ -62,5 +66,45 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     writeFileSync("v2c-label-items.csv", formatCsv(items));
     console.log(`${items.length} items in ${Math.ceil(items.length / PER_FILE)} files → ${dir}`);
-  } else throw new Error("usage: node v2c-aside.mjs cut | prompts <data>");
+  } else if (step === "run" || step === "collect") {
+    const dir = join(data, "aside");
+    mkdirSync(join(dir, "answers"), { recursive: true });
+    const items = read("v2c-label-items.csv");
+    const batches = [...new Set(items.map((it) => it.batch))];
+    const nn = (b) => String(b).padStart(2, "0");
+    const answer = (b) => join(dir, "answers", `batch${nn(b)}.md`);
+    const asked = (b) => items.filter((it) => it.batch === b).map((it) => it.item);
+    const parses = (b) => {
+      try {
+        return existsSync(answer(b)) ? parseTable(readFileSync(answer(b), "utf8"), asked(b)).labels : null;
+      } catch {
+        return null;
+      }
+    };
+    if (step === "run") {
+      for (const b of batches) {
+        if (parses(b)) continue;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          const t = Date.now();
+          const r = spawnSync("aside", ["exec", "--agent", "claude-code", "--title", `V2c labels batch ${nn(b)}`, "--timeout", "30m", readFileSync(join(dir, `v2c-label-batch${nn(b)}-prompt.md`), "utf8")], { encoding: "utf8", maxBuffer: 64 << 20 });
+          writeFileSync(answer(b), r.stdout ?? "");
+          writeFileSync(answer(b).replace(/\.md$/, `.attempt${attempt}.err`), r.stderr ?? "");
+          const ok = parses(b);
+          console.log(`${new Date().toISOString()} batch ${nn(b)} attempt ${attempt}: exit ${r.status}, ${ok ? `parsed, Y ${[...ok.values()].filter((v) => v === "Y").length}/${ok.size}` : "did not parse"}, ${Math.round((Date.now() - t) / 1000)} s`);
+          if (ok) break;
+          if (attempt === 2) throw new Error(`batch ${nn(b)} failed twice: V2c waits (Amendment 2a)`);
+        }
+      }
+      console.log("all batches answered");
+    } else {
+      const rows = [];
+      for (const b of batches) {
+        const labels = parses(b);
+        if (!labels) throw new Error(`batch ${nn(b)} has no parsed answer`);
+        for (const item of asked(b)) rows.push({ item, label: labels.get(item) });
+      }
+      writeFileSync("v2c-labels.csv", formatCsv(rows));
+      console.log(`${rows.length} labels, Y ${rows.filter((r) => r.label === "Y").length}`);
+    }
+  } else throw new Error("usage: node v2c-aside.mjs cut | prompts <data> | run <data> | collect <data>");
 }
