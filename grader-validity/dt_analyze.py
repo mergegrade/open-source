@@ -59,10 +59,15 @@ def rose_diff(df, col):
     return up[df["group"] == "refactor"].mean() - up[df["group"] == "control"].mean()
 
 
-def boot(df, stat, level):
+def fell_diff(df, col):
+    down = (df[col].round(2) < 0).astype(float)
+    return down[df["group"] == "refactor"].mean() - down[df["group"] == "control"].mean()
+
+
+def boot(df, stat, level, seed=SEED):
     commits = df["commit"].unique()
     by = {c: df.index[df["commit"] == c].to_numpy() for c in commits}
-    rng = np.random.default_rng(SEED)
+    rng = np.random.default_rng(seed)
     out = []
     for _ in range(BOOT):
         idx = np.concatenate([by[c] for c in rng.choice(commits, len(commits))])
@@ -170,6 +175,22 @@ def main(v3dir):
     v2c = pair_table("v2c-pairs.csv", v2c_scores, "v2c", ["current", "revised"])
     res["v2c"] = {"pairs": int(v2c["pair"].nunique()), **{c: {"current": rose_diff(v2c, f"current:{c}"), "revised": rose_diff(v2c, f"revised:{c}")} for c in TARGETS + ["total"]}} if len(v2c) else {"pairs": 0}
 
+    # Addendum A (791a072): criterion-level change on the new pairs, current rubric only.
+    add_seed = 20261226
+    res["addendumA"] = {}
+    for c in ["analysability", "cohesion"]:
+        d, lo, hi = boot(df, lambda x: rose_diff(x, f"current:{c}"), 95.0, add_seed)
+        vs, vlo, vhi = boot(df, lambda x: rose_diff(x, f"current:{c}") - rose_diff(x, "current:total"), 95.0, add_seed)
+        res["addendumA"][c] = {"rose": d, "lo": lo, "hi": hi, "confirmed": bool(lo > 0), "minus_score": vs, "ms_lo": vlo, "ms_hi": vhi, "larger": bool(vlo > 0)}
+    res["addendumA"]["score_rose"] = rose_diff(df, "current:total")
+    sec = {}
+    for c in [*OTHERS[:0], "cohesion", "analysability", "naming", "error_handling", "types", "testability", "comments", "dead_code", "file_length"]:
+        r = boot(df, lambda x: rose_diff(x, f"current:{c}"), 95.0, add_seed)
+        f = boot(df, lambda x: fell_diff(x, f"current:{c}"), 95.0, add_seed)
+        n = boot(df, lambda x: rose_diff(x, f"current:{c}") - fell_diff(x, f"current:{c}"), 95.0, add_seed)
+        sec[c] = {"rose": r, "fell": f, "net": n}
+    res["addendumA"]["secondary"] = sec
+
     pts = lambda x: f"{x * 100:+.1f}"
     p = lambda x: f"{x * 100:.1f}"
     md = [
@@ -212,6 +233,17 @@ def main(v3dir):
     if res["v2c"].get("pairs"):
         md += [f"Revised rubric on V2c's {res['v2c']['pairs']} pairs (where the leads came from; not a test): "
                + "; ".join(f"{c} {pts(res['v2c'][c]['current'])} → {pts(res['v2c'][c]['revised'])}" for c in TARGETS + ["total"]) + ".", ""]
+    A = res["addendumA"]
+    ci = lambda t: f"{pts(t[0])} ({pts(t[1])} to {pts(t[2])})"
+    md += ["## Addendum A: criterion-level change (current rubric, new pairs)", "",
+           f"Preregistered in DT-PREREGISTRATION.md Addendum A (791a072). Bootstrap over refactor commits (2,000, seed 20261226), 95%. Score rose difference on the same pairs: {pts(A['score_rose'])}.", "",
+           "| criterion | rose difference (CI) | A1 confirmed | minus score rose difference (CI) | A2 larger than the score |", "|---|---|---|---|---|",
+           *[f"| {c} | {pts(A[c]['rose'])} ({pts(A[c]['lo'])} to {pts(A[c]['hi'])}) | **{'yes' if A[c]['confirmed'] else 'no'}** | {pts(A[c]['minus_score'])} ({pts(A[c]['ms_lo'])} to {pts(A[c]['ms_hi'])}) | **{'yes' if A[c]['larger'] else 'no'}** |" for c in ["analysability", "cohesion"]],
+           "", "Secondary (refactor − control, percentage points):", "",
+           "| criterion | rose difference (CI) | fell difference (CI) | net difference (CI) |", "|---|---|---|---|",
+           *[f"| {c} | {ci(v['rose'])} | {ci(v['fell'])} | {ci(v['net'])} |" for c, v in A["secondary"].items()], "",
+           ("Both confirmed → a mock-up of the PR comment with per-criterion changes beside the score, for the user to review before any code."
+            if all(A[c]["confirmed"] for c in ["analysability", "cohesion"]) else "Not both confirmed → nothing changes; the total stays the only change shown."), ""]
     better = [c for c in TARGETS if res[c]["reading"] == "better"]
     md += ["## What follows (as preregistered)", "",
            (f"- {', '.join(better)} better and every guard holds → propose a mergegrade-app PR with those anchors and a new RUBRIC_VERSION; the user decides." if better and guards
