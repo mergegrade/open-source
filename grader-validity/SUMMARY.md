@@ -23,6 +23,15 @@ In plain words: the score is **stable** (V1), **responds to the problems it name
   meets the pass rule. The preregistered main set (57 commits) was inconclusive (16.4 points,
   CI −1.7 to 34.4). Direction is consistent; the sample is small. ([results-v2b](results-v2b.md),
   [results-v2b-all](results-v2b-all.md))
+- **V2c, larger refactor test** (added 2026-12-13; 600 new candidates from 144 repositories, labelled by Aside,
+  which matched V2's independent audit on 36 of 40; 143 matched pairs from 118 refactor commits):
+  refactors raised the score in 60.1% vs 42.7% of same-repository controls, difference 17.5 points
+  (CI 5.4–29.5). Verdict **inconclusive** only because the refactor share is under the 65% bar; the
+  difference and CI meet theirs, so the **direction is confirmed**. The size is small: mean change
+  +0.58 vs +0.02 points, and with file size and churn controlled the refactor effect is 0.07 points
+  (CI −0.53 to 0.67). Leaving out the 3 split-out pairs changes nothing; pooled with V2b (204 pairs,
+  descriptive) 63.7% vs 46.6%. A Claude labeller was tried first and dropped (78.7%, then 68.9% after
+  rewording, both under 85% agreement with Aside). Scoring cost $0.55. ([results-v2c](results-v2c.md))
 - **V5, criteria vs simple code measures:** 5 of 6 move in the expected direction beyond size,
   but only `types` (ρ 0.56) reaches the preregistered strength; `error_handling` just misses
   (−0.40). Verdict "not shown". ([results-v5](results-v5.md))
@@ -72,6 +81,8 @@ In plain words: the score is **stable** (V1), **responds to the problems it name
   on an independent expert dataset)."
 - "In real open-source PRs, files scoring 10 points lower had about 1.7× the odds of drawing a
   maintainability comment from reviewers."
+- "When developers refactor a file, its score rises more often than for other changes in the same
+  repositories (60% vs 43%), though by well under a point on average." (V2c, direction only.)
 - "Among agent patches for the same maintainability request, the one AI reviewers approve scores
   higher about 61% of the time, more often than static metrics pick it (49–55%), at about $0.002 a
   file." (Not yet: "independently of how much the patch changed".)
