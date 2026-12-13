@@ -107,6 +107,35 @@ items are reported. The test half is not re-run and the wording is not changed a
 Limit added: the labeller is tuned to agree with Aside, so it inherits Aside's reading of
 "refactor".
 
+## Amendment 2 (2026-12-13 KST, after Amendment 1's test failed, before any V2c candidate is mined)
+
+Amendment 1's frozen labeller agreed 68.9% on the test half (a16ba96), so the Claude labeller is
+not used. The user chose Aside labelling with fewer candidates. Everything not named here stays.
+
+**Mining stop.** Mining stops when refactor candidates reach 600 (not 2,000), or after 200
+repositories, whichever comes first. The repository that crosses 600 is mined to its end, and the
+candidates are then cut to the first 600 in the seeded repository order and commit order.
+
+**Labeller.** Aside, run by the user, with V2b's question and rules word for word (V2b's prompt
+files are the template; not Amendment 1's wording). Each item shows the commit subject and the one
+file's diff (`-U2`, cut at 160 lines), with no score.
+
+**Batches.** The 600 candidates plus V2's 40 audited items (unmarked, for the check below) are
+shuffled with seed 20261223 and written as 16 prompt files of 40
+(`v2c-label-batch{01..16}-prompt.md`). The prompt files hold other projects' code and are not
+committed; only `v2c-label-items.csv` (item, repository, commit, path, batch; no code) is committed
+before the user runs any batch. The user's answers are saved without edits as `v2c-labels.csv`
+(item, label).
+
+**Labeller check.** On the 40 audited items, Aside's agreement with V2's independent audit must be
+≥ 85% (as in V2b). If it is below, V2c stops with no verdict. The audited items stay out of the
+primary analysis.
+
+**Minimum size.** ≥ 130 matched pairs, unchanged. If 600 candidates give fewer, V2c stops with no
+verdict and reports the count; it does not mine more.
+
+The spot check in "Labels" is dropped: Aside is the labeller.
+
 ## Sample
 
 Refactor candidates labelled Y are matched to controls with V2's `pairs()`. Two rules change from
