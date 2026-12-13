@@ -109,3 +109,10 @@ test("the audit check compares Aside's labels with V2's audit on audited items o
   const audit = new Map([["a/b@1:x", "Y"], ["a/b@2:x", "Y"]]);
   assert.deepEqual(auditCheck(items, labels, audit), { n: 2, same: 1, share: 0.5 });
 });
+
+test("DT's Aside header adds the no-tools line and keeps V2b's question", () => {
+  const h = header(2, 40, "dt");
+  assert.match(h, /^# DT labels, batch 2: 40/);
+  assert.match(h, /keeps the program's behaviour and aims at clearer or simpler code/);
+  assert.match(h, /Answer from the text only; do not use tools or search\.\n$/);
+});

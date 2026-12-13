@@ -17,7 +17,10 @@ import { shuffled } from "./v2c-repos.mjs";
 
 export const CANDIDATES = 600;
 export const PER_FILE = 40;
-const SEED = 20261223;
+// DT (DT-PREREGISTRATION.md) builds its own files with ASIDE_OUT=dt: its own seed and one added line.
+const OUT = process.env.ASIDE_OUT ?? "v2c";
+const SEED = OUT === "dt" ? 20261225 : 20261223;
+export const DT_LINE = "Answer from the text only; do not use tools or search.";
 
 const read = (f) => parseCsv(readFileSync(f, "utf8").replace(/\r\n/g, "\n"));
 
@@ -28,7 +31,10 @@ export function cutRefactors(rows, n) {
 }
 
 /** V2b's header, with only the study name in its title changed. */
-export const header = (n, total) => HEADER(n, total).replace("# V2b labels,", "# V2c labels,");
+export const header = (n, total, out = OUT) => {
+  const h = HEADER(n, total).replace("# V2b labels,", `# ${out === "dt" ? "DT" : "V2c"} labels,`);
+  return out === "dt" ? `${h.trimEnd()}\n\n${DT_LINE}\n` : h;
+};
 
 /** A V2b item section renumbered. */
 export const renumber = (section, item) => section.replace(/^## Item \d+/, `## Item ${item}`);
@@ -36,14 +42,14 @@ export const renumber = (section, item) => section.replace(/^## Item \d+/, `## I
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [step, data] = process.argv.slice(2);
   if (step === "cut") {
-    const rows = read("v2c-candidates.csv");
+    const rows = read(`${OUT}-candidates.csv`);
     const kept = cutRefactors(rows, CANDIDATES);
-    writeFileSync("v2c-candidates.csv", formatCsv(kept));
+    writeFileSync(`${OUT}-candidates.csv`, formatCsv(kept));
     console.log(`refactors ${kept.filter((r) => r.group === "refactor").length} (of ${rows.filter((r) => r.group === "refactor").length}), controls ${kept.filter((r) => r.group === "control").length}`);
   } else if (step === "prompts") {
-    if (existsSync("v2c-label-items.csv")) throw new Error("v2c-label-items.csv exists");
+    if (existsSync(`${OUT}-label-items.csv`)) throw new Error(`${OUT}-label-items.csv exists`);
     const diffs = new Map(readFileSync(join(data, "diffs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).map((d) => [d.key, d.diff]));
-    const refactors = read("v2c-candidates.csv").filter((r) => r.group === "refactor");
+    const refactors = read(`${OUT}-candidates.csv`).filter((r) => r.group === "refactor");
     if (refactors.length !== CANDIDATES) throw new Error(`${refactors.length} refactor candidates, expected ${CANDIDATES}`);
     // V2's audited items, with the text Aside saw in V2b.
     const text = new Map();
@@ -62,14 +68,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (let b = 1; b <= Math.ceil(order.length / PER_FILE); b++) {
       const slice = order.slice((b - 1) * PER_FILE, b * PER_FILE);
       const body = slice.map((p, i) => p.body((b - 1) * PER_FILE + i + 1));
-      writeFileSync(join(dir, `v2c-label-batch${String(b).padStart(2, "0")}-prompt.md`), [header(b, slice.length), ...body].join("\n"));
+      writeFileSync(join(dir, `${OUT}-label-batch${String(b).padStart(2, "0")}-prompt.md`), [header(b, slice.length), ...body].join("\n"));
     }
-    writeFileSync("v2c-label-items.csv", formatCsv(items));
+    writeFileSync(`${OUT}-label-items.csv`, formatCsv(items));
     console.log(`${items.length} items in ${Math.ceil(items.length / PER_FILE)} files → ${dir}`);
   } else if (step === "run" || step === "collect") {
     const dir = join(data, "aside");
     mkdirSync(join(dir, "answers"), { recursive: true });
-    const items = read("v2c-label-items.csv");
+    const items = read(`${OUT}-label-items.csv`);
     const batches = [...new Set(items.map((it) => it.batch))];
     const nn = (b) => String(b).padStart(2, "0");
     const answer = (b) => join(dir, "answers", `batch${nn(b)}.md`);
@@ -86,7 +92,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         if (parses(b)) continue;
         for (let attempt = 1; attempt <= 2; attempt++) {
           const t = Date.now();
-          const r = spawnSync("aside", ["exec", "--agent", "claude-code", "--title", `V2c labels batch ${nn(b)}`, "--timeout", "30m", readFileSync(join(dir, `v2c-label-batch${nn(b)}-prompt.md`), "utf8")], { encoding: "utf8", maxBuffer: 64 << 20 });
+          const r = spawnSync("aside", ["exec", "--agent", "claude-code", "--title", `${OUT === "dt" ? "DT" : "V2c"} labels batch ${nn(b)}`, "--timeout", "30m", readFileSync(join(dir, `${OUT}-label-batch${nn(b)}-prompt.md`), "utf8")], { encoding: "utf8", maxBuffer: 64 << 20 });
           writeFileSync(answer(b), r.stdout ?? "");
           writeFileSync(answer(b).replace(/\.md$/, `.attempt${attempt}.err`), r.stderr ?? "");
           const ok = parses(b);
@@ -103,7 +109,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         if (!labels) throw new Error(`batch ${nn(b)} has no parsed answer`);
         for (const item of asked(b)) rows.push({ item, label: labels.get(item) });
       }
-      writeFileSync("v2c-labels.csv", formatCsv(rows));
+      writeFileSync(`${OUT}-labels.csv`, formatCsv(rows));
       console.log(`${rows.length} labels, Y ${rows.filter((r) => r.label === "Y").length}`);
     }
   } else throw new Error("usage: node v2c-aside.mjs cut | prompts <data> | run <data> | collect <data>");
