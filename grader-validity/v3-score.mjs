@@ -7,7 +7,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseCsv } from "../validity-study/csv.mjs";
 
-const OUT = "v3-scores.jsonl";
+const OUT = process.env.V3_OUT ?? "v3-scores.jsonl"; // V3_OUT: the 2026-12-14 recheck writes v3-recheck-scores.jsonl
 
 export function summary(result) {
   const llm = Object.entries(result.criteria ?? {}).filter(([k]) => k !== "file_length" && k !== "unchecked_casts").map(([, v]) => Number(v?.score ?? v));
