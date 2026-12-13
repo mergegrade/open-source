@@ -99,3 +99,26 @@ revised rubric on V2c's 143 pairs (where the leads came from, so not a test).
 - Labels come from Aside; refactors are chosen by commit subject words.
 - One revision is tested. If it fails, a different wording would need a new preregistration and
   new pairs.
+
+## Addendum A: criterion-level change (2026-12-13 22:15 KST, before any DT pair is scored)
+
+Approved by the user ("1번을 사전등록 하고"). It adds an analysis to scores DT already makes and
+changes nothing above. The lead comes from V2c's exploratory follow-up
+(`results-v2c-followup.md`): among the eight AI criteria only analysability (rose difference
++20.3 points) and cohesion (+15.4) separated refactors from controls; the score gave +17.5.
+
+On DT's new pairs, **current rubric only** (main 81171d0; the revised anchors touch neither
+criterion, but the current rubric is the one in production):
+
+- **A1, each of analysability and cohesion:** rose difference (share of refactors whose criterion
+  rose − share of controls whose criterion rose), 95% CI by bootstrap over refactor commits (2,000,
+  seed 20261226). **Confirmed** for that criterion if the CI lower bound > 0.
+- **A2, against the score:** criterion rose difference − score rose difference, same bootstrap
+  (paired within resamples). **Larger than the score** if the CI lower bound > 0; otherwise
+  reported as not larger.
+- Secondary, reported for all eight AI criteria and file length: rose, fell and net (rose − fell)
+  differences with CIs, as in `results-v2c-followup.md` part B.
+
+What follows: both criteria confirmed → a mock-up of the PR comment showing per-criterion changes
+(for example "analysability ↑, cohesion ↑") beside the score, for the user to review before any
+code. Not confirmed → nothing changes and the total stays the only change shown.
