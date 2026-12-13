@@ -5,7 +5,7 @@ import { finished } from "./v2c-mine.mjs";
 import { splitOuts } from "./v2c-sample.mjs";
 import { checkJobs, parseKey } from "./v2c-score.mjs";
 import { direction } from "./v2c-analyze.mjs";
-import { agreement, itemText, kappa, parseTable, sections } from "./v2c-label.mjs";
+import { agreement, itemText, kappa, parseTable, sections, split } from "./v2c-label.mjs";
 import { reasonOut, shuffled } from "./v2c-repos.mjs";
 import { rng } from "./sample.mjs";
 import { pairs } from "./v2-sample.mjs";
@@ -81,4 +81,12 @@ test("direction reading", () => {
   assert.equal(direction({ ci: [0.01, 0.3], diff: 0.2 }), "confirmed");
   assert.equal(direction({ ci: [0.01, 0.3], diff: 0.1 }), "confirmed, below the preregistered size");
   assert.equal(direction({ ci: [-0.01, 0.3], diff: 0.2 }), "not confirmed");
+});
+
+test("the tuning and test halves split each Aside label in two", () => {
+  const items = Array.from({ length: 239 }, (_, i) => ({ item: String(i + 1) }));
+  const aside = new Map(items.map((it, i) => [it.item, i < 103 ? "Y" : "N"]));
+  const s = split(items, aside, rng(5));
+  const count = (h, v) => s.filter((r) => r.half === h && aside.get(r.item) === v).length;
+  assert.deepEqual([count("tune", "Y"), count("test", "Y"), count("tune", "N"), count("test", "N")], [52, 51, 68, 68]);
 });

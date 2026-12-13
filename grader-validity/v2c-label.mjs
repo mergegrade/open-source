@@ -5,6 +5,13 @@
 //   node v2c-label.mjs items <data>   every V2c refactor candidate in seeded order → v2c-items.csv
 //   node v2c-label.mjs label <data>   → v2c-labels.csv (only after the check passed)
 //   node v2c-label.mjs spot <data>    40 items for Aside → v2c-spot.csv, <data>/v2c-spot-prompt.md
+// Amendment 1 (the check failed): V2b's items split into a tuning half and a test half; the wording is
+// revised on the tuning half only, frozen, then tested once on the test half.
+//   node v2c-label.mjs split          → v2c-split.csv (item, half), before any new wording runs
+//   node v2c-label.mjs tune <N>       wording v2c-label-v<N>.md on the tuning half → v2c-tune-v<N>-labels.csv, v2c-tune.md
+//   node v2c-label.mjs freeze         the best version → v2c-label-frozen.md
+//   node v2c-label.mjs test           the frozen wording on the test half, once → v2c-test-labels.csv, v2c-test.md
+// A wording file is V2b's header with {batch} and {total} where the batch number and size go.
 // Resumable by batch. One-line reasons go to the data folder only.
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -90,7 +97,7 @@ function ask(prompt, cwd) {
 }
 
 /** Label every item not yet in `out`, a batch at a time. */
-async function labelAll(items, textOf, out, reasonsFile) {
+async function labelAll(items, textOf, out, reasonsFile, header = HEADER) {
   const done = new Set(existsSync(out) ? read(out).map((r) => r.item) : []);
   const batches = [];
   for (let i = 0; i < items.length; i += PER_CALL) batches.push({ n: i / PER_CALL + 1, items: items.slice(i, i + PER_CALL) });
@@ -99,7 +106,7 @@ async function labelAll(items, textOf, out, reasonsFile) {
   console.log(`${todo.length} of ${batches.length} calls to make`);
   const worker = async () => {
     for (let b = todo.shift(); b; b = todo.shift()) {
-      const prompt = [HEADER(b.n, b.items.length), ...b.items.map(textOf)].join("\n");
+      const prompt = [header(b.n, b.items.length), ...b.items.map(textOf)].join("\n");
       for (let attempt = 1; ; attempt++) {
         try {
           const got = await ask(prompt, cwd);
@@ -159,9 +166,104 @@ function writeItems(data) {
 }
 
 async function label(data) {
-  if (!/labeller used/.test(readFileSync("v2c-check.md", "utf8"))) throw new Error("the labeller check did not pass");
+  if (!/labeller used/.test(readFileSync("v2c-test.md", "utf8"))) throw new Error("the frozen labeller did not pass its test");
   const diffs = diffsOf(data);
-  await labelAll(read("v2c-items.csv"), (it) => itemText(it, diffs.get(changeKey(it))), "v2c-labels.csv", join(data, "label-reasons.jsonl"));
+  await labelAll(read("v2c-items.csv"), (it) => itemText(it, diffs.get(changeKey(it))), "v2c-labels.csv", join(data, "label-reasons.jsonl"), wording("v2c-label-frozen.md"));
+}
+
+// ---- Amendment 1 -------------------------------------------------------------------------------
+
+const SPLIT_SEED = 20261222;
+
+/** Within each Aside label, the first half (rounded up) of a seeded order tunes and the rest tests. */
+export function split(items, aside, random) {
+  const out = [];
+  for (const v of ["Y", "N"]) {
+    const group = shuffled(items.filter((it) => aside.get(it.item) === v), random);
+    const tune = Math.ceil(group.length / 2);
+    group.forEach((it, i) => out.push({ item: it.item, half: i < tune ? "tune" : "test" }));
+  }
+  return out.sort((a, b) => Number(a.item) - Number(b.item));
+}
+
+/** A wording file as a header function. */
+export function wording(file) {
+  const text = readFileSync(file, "utf8");
+  if (!text.includes("{batch}") || !text.includes("{total}")) throw new Error(`${file} needs {batch} and {total}`);
+  return (n, total) => text.replaceAll("{batch}", String(n)).replaceAll("{total}", String(total));
+}
+
+function v2bTexts() {
+  const text = new Map();
+  for (let b = 1; b <= 6; b++) for (const [k, v] of sections(readFileSync(`v2b-label-batch${b}-prompt.md`, "utf8"))) text.set(k, v);
+  return text;
+}
+
+const half = (h) => {
+  const keep = new Set(read("v2c-split.csv").filter((r) => r.half === h).map((r) => r.item));
+  return read("v2b-items.csv").filter((it) => keep.has(it.item));
+};
+
+function writeSplit() {
+  if (existsSync("v2c-split.csv")) throw new Error("v2c-split.csv exists");
+  const rows = split(read("v2b-items.csv"), asMap(read("v2b-labels.csv")), rng(SPLIT_SEED));
+  writeFileSync("v2c-split.csv", formatCsv(rows));
+  console.log(`tune ${rows.filter((r) => r.half === "tune").length}, test ${rows.filter((r) => r.half === "test").length}`);
+}
+
+/** Agreement of a label file with Aside on its items, as one line. */
+function agreementLine(name, file) {
+  const mine = asMap(read(file));
+  const aside = new Map([...asMap(read("v2b-labels.csv"))].filter(([k]) => mine.has(k)));
+  const a = agreement(aside, mine);
+  return { a, k: kappa(aside, mine), text: `| ${name} | ${a.same}/${a.n} | ${(a.share * 100).toFixed(1)}% | ${kappa(aside, mine).toFixed(2)} |` };
+}
+
+async function tune(data, version) {
+  if (!/^[123]$/.test(version)) throw new Error("versions 1 to 3 only");
+  const out = `v2c-tune-v${version}-labels.csv`;
+  const text = v2bTexts();
+  await labelAll(half("tune"), (it) => text.get(it.item), out, join(data, `tune-v${version}-reasons.jsonl`), wording(`v2c-label-v${version}.md`));
+  const lines = [1, 2, 3].filter((v) => existsSync(`v2c-tune-v${v}-labels.csv`)).map((v) => agreementLine(`v${v}`, `v2c-tune-v${v}-labels.csv`).text);
+  const md = ["# V2c Amendment 1: wording versions on the tuning half (120 of V2b's items)", "", "| version | agree | share | kappa |", "|---|---|---|---|", ...lines, ""].join("\n");
+  writeFileSync("v2c-tune.md", md);
+  console.log(md);
+}
+
+function freeze() {
+  if (existsSync("v2c-label-frozen.md")) throw new Error("already frozen");
+  const scored = [1, 2, 3].filter((v) => existsSync(`v2c-tune-v${v}-labels.csv`)).map((v) => ({ v, share: agreementLine("", `v2c-tune-v${v}-labels.csv`).a.share }));
+  const best = scored.reduce((b, x) => (x.share >= b.share ? x : b));
+  writeFileSync("v2c-label-frozen.md", readFileSync(`v2c-label-v${best.v}.md`, "utf8"));
+  appendFileSync("v2c-tune.md", `\nFrozen: v${best.v} (highest tuning agreement; ties go to the later version).\n`);
+  console.log(`frozen: v${best.v}`);
+}
+
+async function test(data) {
+  if (existsSync("v2c-test-labels.csv")) throw new Error("the test half is labelled once only");
+  const text = v2bTexts();
+  const items = half("test");
+  await labelAll(items, (it) => text.get(it.item), "v2c-test-labels.csv", join(data, "test-reasons.jsonl"), wording("v2c-label-frozen.md"));
+  const t = agreementLine("test half", "v2c-test-labels.csv");
+  // Descriptive: the 40 items an independent reviewer audited in V2, whichever half they are in.
+  const audit = new Map(parseCsv(readFileSync("v2-audit-result.csv", "utf8").replace(/\r\n/g, "\n")).map((r) => [`${r.repo}@${r.sha}:${r.path}`, r.label.trim().toUpperCase()]));
+  const frozen = readFileSync("v2c-tune.md", "utf8").match(/Frozen: v(\d)/)[1];
+  const labelled = new Map([...asMap(read(`v2c-tune-v${frozen}-labels.csv`)), ...asMap(read("v2c-test-labels.csv"))]);
+  const audited = read("v2b-items.csv").filter((it) => audit.has(changeKey(it)));
+  const agreeAudit = audited.filter((it) => labelled.get(it.item) === audit.get(changeKey(it))).length;
+  const md = [
+    "# V2c Amendment 1: the frozen labeller on the test half (once)",
+    "",
+    "| set | agree | share | kappa |",
+    "|---|---|---|---|",
+    t.text,
+    "",
+    `- **${t.a.share >= AGREEMENT ? "labeller used" : "below the threshold: V2c stops"}** (threshold ${AGREEMENT * 100}%).`,
+    `- Descriptive: agreement with V2's independent audit on its 40 items (tuning-half items labelled by the frozen version during tuning): ${agreeAudit}/${audited.length}.`,
+    "",
+  ].join("\n");
+  writeFileSync("v2c-test.md", md);
+  console.log(md);
 }
 
 function spot(data) {
@@ -179,7 +281,8 @@ function spot(data) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [step, data = DATA_DEFAULT] = process.argv.slice(2);
   mkdirSync(data, { recursive: true });
-  const steps = { check, items: writeItems, label, spot };
-  if (!steps[step]) throw new Error("usage: node v2c-label.mjs check|items|label|spot [data dir]");
-  await steps[step](data);
+  const steps = { check, items: writeItems, label, spot, split: writeSplit, freeze, test };
+  if (step === "tune") await tune(DATA_DEFAULT, process.argv[3]);
+  else if (steps[step]) await steps[step](data);
+  else throw new Error("usage: node v2c-label.mjs check|split|tune <N>|freeze|test|items|label|spot [data dir]");
 }
