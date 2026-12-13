@@ -45,7 +45,7 @@ export function parseKey(key) {
 }
 
 async function check(base, token) {
-  const pairsRows = parseCsv(readFileSync("v2b-pairs.csv", "utf8"));
+  const pairsRows = ["v2b-pairs.csv", "v2b-pairs-all.csv"].flatMap((f) => parseCsv(readFileSync(f, "utf8")));
   const parentOf = new Map(pairsRows.map((r) => [changeKey(r), r.parent]));
   const done = new Set(rows(CHECK).map((r) => `${r.key}|${r.side}`));
   for (const j of checkJobs(rows("v2b-scores.jsonl"))) {
