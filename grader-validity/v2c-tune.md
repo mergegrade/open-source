@@ -1,0 +1,5 @@
+# V2c Amendment 1: wording versions on the tuning half (120 of V2b's items)
+
+| version | agree | share | kappa |
+|---|---|---|---|
+| v1 | 84/120 | 70.0% | 0.33 |
