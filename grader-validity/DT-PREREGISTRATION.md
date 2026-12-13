@@ -1,6 +1,6 @@
 # DT: revised dead_code and types anchors, tested on new refactor pairs (preregistration)
 
-Status: **proposed** 2026-12-13 21:05 KST. Nothing below has been run. The wording in "Revised
+Status: **approved** 2026-12-13 21:18 KST by the user ("진행"), wording frozen in this commit. Nothing below has been run. The wording in "Revised
 anchors" is frozen in the commit that marks this file **approved**, before any new repository is
 mined; it is not changed after that.
 
