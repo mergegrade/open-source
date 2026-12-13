@@ -53,3 +53,18 @@ Rose / fell = share of file changes whose value went up / down. Net = rose − f
 | file_length | 7.0% / 2.8% | 1.4% / 13.3% | +16.1 (+7.4 to +25.2) | +5.6 (+1.4 to +10.8) | +0.094 (+0.048 to +0.142) |
 | llm | 56.6% / 35.7% | 44.8% / 47.6% | +23.8 (-1.3 to +47.1) | +11.9 (-0.7 to +23.9) | +0.014 (-0.009 to +0.037) |
 | score | 60.1% / 37.1% | 42.7% / 53.8% | +34.3 (+10.1 to +56.8) | +17.5 (+4.9 to +29.0) | +0.557 (+0.063 to +1.047) |
+
+## Added after the plan: by starting score
+
+Not in V2C-FOLLOWUP.md; added because the first reading of A suggested it. Refactors cut into
+thirds by score before (cut points 65.6, 75.3); controls in the same bins by their own score.
+
+| third | refactors | refactor rose | refactor mean Δ | controls | control rose | control mean Δ |
+|---|---|---|---|---|---|---|
+| low (< 65.6) | 47 | 76.6% | +1.69 | 61 | 49.2% | +0.46 |
+| middle | 48 | 64.6% | +0.41 | 48 | 41.7% | -0.26 |
+| high (≥ 75.3) | 48 | 39.6% | -0.35 | 34 | 32.4% | -0.38 |
+
+Of the 57 refactors that did not rise, 40 fell by less than 1 point (median −0.7). Median score
+before: 67.7 for refactors that rose, 75.3 for those that did not. Controls show the same slope, so
+part of it is regression to the mean; the refactor − control gap is still largest in the low third.
