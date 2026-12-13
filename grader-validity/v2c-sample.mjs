@@ -24,25 +24,43 @@ export function keep(candidates, items, labels) {
   return candidates.filter((r) => r.group === "control" || yes.has(changeKey(r)));
 }
 
+/** Aside's agreement with V2's independent audit on the audited items (Amendment 2's check). */
+export function auditCheck(items, labels, audit) {
+  const rows = items.filter((it) => audit.has(changeKey(it))).map((it) => ({ aside: labels.get(it.item), audit: audit.get(changeKey(it)) }));
+  const same = rows.filter((r) => r.aside === r.audit).length;
+  return { n: rows.length, same, share: same / rows.length };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const read = (f) => parseCsv(readFileSync(f, "utf8"));
+  const read = (f) => parseCsv(readFileSync(f, "utf8").replace(/\r\n/g, "\n"));
   const candidates = read("v2c-candidates.csv");
-  const items = read("v2c-items.csv");
-  const labels = new Map(read("v2c-labels.csv").map((r) => [r.item, r.label]));
+  // Amendment 2: Aside's labels on v2c-label-items.csv (item, repo, commit, path, batch).
+  const items = read("v2c-label-items.csv").map((it) => ({ ...it, sha: it.commit }));
+  const labels = new Map(read("v2c-labels.csv").map((r) => [r.item, r.label.trim().toUpperCase()]));
   if (items.some((it) => !labels.has(it.item))) throw new Error("some items have no label");
-  const split = splitOuts(read("v2c-moves.csv"));
-  const ps = pairs(keep(candidates, items, labels), rng(SEED), MAX_PAIRS);
-  const rows = ps.flatMap((p) => [p.refactor, p.control].map((r) => ({ pair: p.pair, ...r, splitOut: split.has(changeKey(r)) ? 1 : 0 })));
-  writeFileSync("v2c-pairs.csv", formatCsv(rows));
-  const y = items.filter((it) => labels.get(it.item) === "Y").length;
-  const md = [
-    "# V2c sample",
+  const audit = new Map(read("v2-audit-result.csv").map((r) => [changeKey(r), r.label.trim().toUpperCase()]));
+  const check = auditCheck(items, labels, audit);
+  if (check.n !== 40) throw new Error(`${check.n} audited items found, expected 40`);
+  const passed = check.share >= 0.85;
+  const own = items.filter((it) => !audit.has(changeKey(it)));
+  const y = own.filter((it) => labels.get(it.item) === "Y").length;
+  const lines = [
+    "# V2c sample (Amendment 2: Aside labels)",
     "",
-    `- Refactor candidates labelled Y: ${y} of ${items.length} (${((100 * y) / items.length).toFixed(1)}%).`,
-    `- Pairs: ${ps.length} from ${new Set(ps.map((p) => p.refactor.repo)).size} repositories → ${ps.length >= MIN_PAIRS ? "enough for a verdict" : `below ${MIN_PAIRS}: descriptive only`}.`,
-    `- File changes flagged as split-outs: ${rows.filter((r) => r.splitOut).length} (refactor ${rows.filter((r) => r.splitOut && r.group === "refactor").length}, control ${rows.filter((r) => r.splitOut && r.group === "control").length}).`,
-    "",
-  ].join("\n");
+    `- Labeller check: Aside agrees with V2's independent audit on ${check.same}/${check.n} audited items (${(check.share * 100).toFixed(1)}%), threshold 85% → **${passed ? "labels used" : "below the threshold: V2c stops"}**.`,
+    `- V2c refactor candidates labelled Y: ${y} of ${own.length} (${((100 * y) / own.length).toFixed(1)}%). The audited items stay out of the sample.`,
+  ];
+  if (passed) {
+    const split = splitOuts(read("v2c-moves.csv"));
+    const ps = pairs(keep(candidates, own, labels), rng(SEED), MAX_PAIRS);
+    const rows = ps.flatMap((p) => [p.refactor, p.control].map((r) => ({ pair: p.pair, ...r, splitOut: split.has(changeKey(r)) ? 1 : 0 })));
+    if (ps.length) writeFileSync("v2c-pairs.csv", formatCsv(rows));
+    lines.push(
+      `- Pairs: ${ps.length} from ${new Set(ps.map((p) => p.refactor.repo)).size} repositories → ${ps.length >= MIN_PAIRS ? "enough for a verdict" : `below ${MIN_PAIRS}: V2c stops with no verdict`}.`,
+      `- File changes flagged as split-outs: ${rows.filter((r) => r.splitOut).length} (refactor ${rows.filter((r) => r.splitOut && r.group === "refactor").length}, control ${rows.filter((r) => r.splitOut && r.group === "control").length}).`,
+    );
+  }
+  const md = [...lines, ""].join("\n");
   writeFileSync("v2c-sample.md", md);
   console.log(md);
 }

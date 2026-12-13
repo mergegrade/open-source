@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { finished } from "./v2c-mine.mjs";
 import { cutRefactors, header, renumber } from "./v2c-aside.mjs";
-import { splitOuts } from "./v2c-sample.mjs";
+import { auditCheck, splitOuts } from "./v2c-sample.mjs";
 import { checkJobs, parseKey } from "./v2c-score.mjs";
 import { direction } from "./v2c-analyze.mjs";
 import { agreement, itemText, kappa, parseTable, sections, split } from "./v2c-label.mjs";
@@ -101,4 +101,11 @@ test("V2b sections are renumbered and the header keeps V2b's question", () => {
   assert.equal(renumber("## Item 17\n\nCommit subject: x\n", 5), "## Item 5\n\nCommit subject: x\n");
   assert.match(header(3, 40), /^# V2c labels, batch 3: 40/);
   assert.match(header(3, 40), /keeps the program's behaviour and aims at clearer or simpler code/);
+});
+
+test("the audit check compares Aside's labels with V2's audit on audited items only", () => {
+  const items = [{ item: "1", repo: "a/b", sha: "1", path: "x" }, { item: "2", repo: "a/b", sha: "2", path: "x" }, { item: "3", repo: "a/b", sha: "3", path: "x" }];
+  const labels = new Map([["1", "Y"], ["2", "N"], ["3", "Y"]]);
+  const audit = new Map([["a/b@1:x", "Y"], ["a/b@2:x", "Y"]]);
+  assert.deepEqual(auditCheck(items, labels, audit), { n: 2, same: 1, share: 0.5 });
 });
