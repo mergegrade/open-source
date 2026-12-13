@@ -76,8 +76,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const data = process.argv[2];
   if (!data) throw new Error("usage: node v2c-mine.mjs <data dir>");
   mkdirSync(data, { recursive: true });
-  const repos = read("v2c-repos.csv");
-  const mined = read("v2c-mining.csv");
+  // DT (DT-PREREGISTRATION.md) mines the same list from a later position into its own files:
+  // MINE_OUT=dt MINE_FROM=145. The defaults are V2c's.
+  const out = process.env.MINE_OUT ?? "v2c";
+  const from = Number(process.env.MINE_FROM ?? 1);
+  const repos = read("v2c-repos.csv").filter((r) => Number(r.order) >= from);
+  const mined = read(`${out}-mining.csv`);
   const done = new Set(mined.map((r) => r.repo));
   let refactors = mined.reduce((s, r) => s + Number(r.refactors), 0);
   for (const r of repos) {
@@ -89,11 +93,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     rmSync(join(data, "clone"), { recursive: true, force: true });
     if (got.error && got.freeLeft < MIN_FREE_GB) throw new Error(`disk low while cloning ${r.repo}: ${got.error}`);
     // Rows first, the log row last: a crash in between is seen as a repository without a log row.
-    append("v2c-candidates.csv", got.rows);
-    append("v2c-moves.csv", got.moves);
+    append(`${out}-candidates.csv`, got.rows);
+    append(`${out}-moves.csv`, got.moves);
     for (const d of got.diffs) appendFileSync(join(data, "diffs.jsonl"), `${JSON.stringify(d)}\n`);
     const n = got.rows.filter((x) => x.group === "refactor").length;
-    append("v2c-mining.csv", [{ order: r.order, repo: r.repo, status: got.error || "ok", refactors: n, controls: got.rows.length - n, seconds: Math.round((Date.now() - t) / 1000) }]);
+    append(`${out}-mining.csv`, [{ order: r.order, repo: r.repo, status: got.error || "ok", refactors: n, controls: got.rows.length - n, seconds: Math.round((Date.now() - t) / 1000) }]);
     done.add(r.repo);
     refactors += n;
     console.log(`${new Date().toISOString()} ${done.size} ${r.repo} ${got.error || "ok"} refactors +${n} = ${refactors}, controls ${got.rows.length - n}, free ${got.freeLeft.toFixed(1)} GB`);
