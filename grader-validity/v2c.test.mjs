@@ -2,6 +2,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { finished } from "./v2c-mine.mjs";
+import { splitOuts } from "./v2c-sample.mjs";
+import { checkJobs, parseKey } from "./v2c-score.mjs";
+import { direction } from "./v2c-analyze.mjs";
 import { agreement, itemText, kappa, parseTable, sections } from "./v2c-label.mjs";
 import { reasonOut, shuffled } from "./v2c-repos.mjs";
 import { rng } from "./sample.mjs";
@@ -55,4 +58,27 @@ test("agreement and kappa", () => {
   const b = new Map([["1", "Y"], ["2", "N"], ["3", "N"], ["4", "N"]]);
   assert.equal(agreement(a, b).share, 0.75);
   assert.equal(kappa(a, b), 0.5);
+});
+
+test("a file change is a split-out when a new file took at least half its tokens from it", () => {
+  const s = splitOuts([
+    { repo: "a/b", sha: "1", from: "x.ts", to: "y.ts", fromDeleted: "false", toShare: "0.8" },
+    { repo: "a/b", sha: "2", from: "x.ts", to: "y.ts", fromDeleted: "false", toShare: "0.3" },
+    { repo: "a/b", sha: "3", from: "x.ts", to: "y.ts", fromDeleted: "true", toShare: "0.9" },
+  ]);
+  assert.deepEqual([...s], ["a/b@1:x.ts"]);
+});
+
+test("score keys parse back, and the engine check draws 30 scored versions", () => {
+  assert.deepEqual(parseKey("o/r@abc:src/a:b.ts"), { repo: "o/r", sha: "abc", path: "src/a:b.ts" });
+  const v = Array.from({ length: 40 }, (_, i) => ({ key: `o/r@${i}:a.ts`, before: { status: "scored", score: i }, after: { status: i % 2 ? "scored" : "unscored", score: i } }));
+  const jobs = checkJobs(v);
+  assert.equal(jobs.length, 30);
+  assert.ok(jobs.every((j) => j.side === "before" || Number(parseKey(j.key).sha) % 2 === 1));
+});
+
+test("direction reading", () => {
+  assert.equal(direction({ ci: [0.01, 0.3], diff: 0.2 }), "confirmed");
+  assert.equal(direction({ ci: [0.01, 0.3], diff: 0.1 }), "confirmed, below the preregistered size");
+  assert.equal(direction({ ci: [-0.01, 0.3], diff: 0.2 }), "not confirmed");
 });
