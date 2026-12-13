@@ -68,3 +68,33 @@ thirds by score before (cut points 65.6, 75.3); controls in the same bins by the
 Of the 57 refactors that did not rise, 40 fell by less than 1 point (median −0.7). Median score
 before: 67.7 for refactors that rose, 75.3 for those that did not. Controls show the same slope, so
 part of it is regression to the mean; the refactor − control gap is still largest in the low third.
+
+## A4, reading the diffs (`v2c-a4-reasons.csv`, d4ab89e; Claude Opus 5.5, $2.53)
+
+| reason | did not rise (57) | rose (86) |
+|---|---|---|
+| 1 too small for the file | 3 (5%) | 10 (12%) |
+| 2 outside the rubric | 30 (53%) | 42 (49%) |
+| 3 missed | 13 (23%) | 24 (28%) |
+| 4 made it worse | 6 (11%) | 1 (1%) |
+| 5 not a refactor | 5 (9%) | 9 (10%) |
+
+The reader saw each criterion's before and after (not the total), so "missed" partly follows the
+criteria that fell. The mix of reasons is close in both groups, so the reasons do not separate the
+two well; "made it worse" is the one clear difference.
+
+## Reading (exploratory)
+
+- Dilution is not the main reason. Refactors with a small changed share rose as often as others
+  (63.8% low third), the reader called only 5% "too small", and the gap to controls is largest in
+  the largest files (71.4% vs 41.7%).
+- Starting score matters: refactors of files below 65.6 rose 76.6% (controls 49.2%), files at 75.3
+  or above 39.6% (controls 32.4%). Part of this is regression to the mean.
+- The signal sits in analysability (net +33.6, CI +16.4 to +50.7) and cohesion (+25.2, +8.7 to
+  +41.4), plus file length. The other six AI criteria show no difference; neither of the two is
+  clearly larger than the score itself.
+- About half of the improvements happen outside the scored file (moves to shared modules,
+  cross-file renames, API swaps), which a per-file score cannot see. About a quarter of the
+  non-rising ones read as misses, mostly in dead_code and types (deleting unused code lowered
+  dead_code; string constants to an enum lowered types). Those are leads for the judge's anchors,
+  to be checked on new data before any change.
