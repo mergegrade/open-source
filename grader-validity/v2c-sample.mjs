@@ -9,7 +9,9 @@ import { rng } from "./sample.mjs";
 import { changeKey } from "./v2-score.mjs";
 import { pairs } from "./v2-sample.mjs";
 
-const SEED = 20261221;
+// DT (DT-PREREGISTRATION.md) runs the same steps on its own files with SAMPLE_OUT=dt and seed 20261225.
+const OUT = process.env.SAMPLE_OUT ?? "v2c";
+const SEED = OUT === "dt" ? 20261225 : 20261221;
 export const MAX_PAIRS = 400;
 export const MIN_PAIRS = 130;
 
@@ -33,10 +35,10 @@ export function auditCheck(items, labels, audit) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const read = (f) => parseCsv(readFileSync(f, "utf8").replace(/\r\n/g, "\n"));
-  const candidates = read("v2c-candidates.csv");
+  const candidates = read(`${OUT}-candidates.csv`);
   // Amendment 2: Aside's labels on v2c-label-items.csv (item, repo, commit, path, batch).
-  const items = read("v2c-label-items.csv").map((it) => ({ ...it, sha: it.commit }));
-  const labels = new Map(read("v2c-labels.csv").map((r) => [r.item, r.label.trim().toUpperCase()]));
+  const items = read(`${OUT}-label-items.csv`).map((it) => ({ ...it, sha: it.commit }));
+  const labels = new Map(read(`${OUT}-labels.csv`).map((r) => [r.item, r.label.trim().toUpperCase()]));
   if (items.some((it) => !labels.has(it.item))) throw new Error("some items have no label");
   const audit = new Map(read("v2-audit-result.csv").map((r) => [changeKey(r), r.label.trim().toUpperCase()]));
   const check = auditCheck(items, labels, audit);
@@ -45,22 +47,22 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const own = items.filter((it) => !audit.has(changeKey(it)));
   const y = own.filter((it) => labels.get(it.item) === "Y").length;
   const lines = [
-    "# V2c sample (Amendment 2: Aside labels)",
+    `# ${OUT === "dt" ? "DT" : "V2c"} sample (Aside labels)`,
     "",
-    `- Labeller check: Aside agrees with V2's independent audit on ${check.same}/${check.n} audited items (${(check.share * 100).toFixed(1)}%), threshold 85% → **${passed ? "labels used" : "below the threshold: V2c stops"}**.`,
+    `- Labeller check: Aside agrees with V2's independent audit on ${check.same}/${check.n} audited items (${(check.share * 100).toFixed(1)}%), threshold 85% → **${passed ? "labels used" : `below the threshold: ${OUT === "dt" ? "DT" : "V2c"} stops`}**.`,
     `- V2c refactor candidates labelled Y: ${y} of ${own.length} (${((100 * y) / own.length).toFixed(1)}%). The audited items stay out of the sample.`,
   ];
   if (passed) {
-    const split = splitOuts(read("v2c-moves.csv"));
+    const split = splitOuts(read(`${OUT}-moves.csv`));
     const ps = pairs(keep(candidates, own, labels), rng(SEED), MAX_PAIRS);
     const rows = ps.flatMap((p) => [p.refactor, p.control].map((r) => ({ pair: p.pair, ...r, splitOut: split.has(changeKey(r)) ? 1 : 0 })));
-    if (ps.length) writeFileSync("v2c-pairs.csv", formatCsv(rows));
+    if (ps.length) writeFileSync(`${OUT}-pairs.csv`, formatCsv(rows));
     lines.push(
-      `- Pairs: ${ps.length} from ${new Set(ps.map((p) => p.refactor.repo)).size} repositories → ${ps.length >= MIN_PAIRS ? "enough for a verdict" : `below ${MIN_PAIRS}: V2c stops with no verdict`}.`,
+      `- Pairs: ${ps.length} from ${new Set(ps.map((p) => p.refactor.repo)).size} repositories → ${ps.length >= MIN_PAIRS ? "enough for a verdict" : `below ${MIN_PAIRS}: ${OUT === "dt" ? "DT" : "V2c"} stops with no verdict`}.`,
       `- File changes flagged as split-outs: ${rows.filter((r) => r.splitOut).length} (refactor ${rows.filter((r) => r.splitOut && r.group === "refactor").length}, control ${rows.filter((r) => r.splitOut && r.group === "control").length}).`,
     );
   }
   const md = [...lines, ""].join("\n");
-  writeFileSync("v2c-sample.md", md);
+  writeFileSync(`${OUT}-sample.md`, md);
   console.log(md);
 }
