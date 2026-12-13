@@ -23,13 +23,14 @@ function shuffle(rows, random) {
   return out;
 }
 
-/** Refactor draws (per-repository cap, overall cap) in a seeded order, then matched controls. */
-export function pairs(rows, random) {
+/** Refactor draws (per-repository cap, overall cap `max`: 200 in V2 and V2b, 400 in V2c) in a
+ *  seeded order, then matched controls. */
+export function pairs(rows, random, max = MAX) {
   const refactors = shuffle(rows.filter((r) => r.group === "refactor"), random);
   const perRepo = new Map();
   const drawn = [];
   for (const r of refactors) {
-    if (drawn.length >= MAX) break;
+    if (drawn.length >= max) break;
     if ((perRepo.get(r.repo) ?? 0) >= PER_REPO) continue;
     perRepo.set(r.repo, (perRepo.get(r.repo) ?? 0) + 1);
     drawn.push(r);

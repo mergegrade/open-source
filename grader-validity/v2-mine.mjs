@@ -4,8 +4,9 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-export const SINCE = "2025-01-01";
-export const UNTIL = "2026-11-29";
+// V2c sets MINE_SINCE and MINE_UNTIL (V2C-PREREGISTRATION.md); the defaults are V2's.
+export const SINCE = process.env.MINE_SINCE ?? "2025-01-01";
+export const UNTIL = process.env.MINE_UNTIL ?? "2026-11-29";
 const MAX_COMMIT_FILES = 10;
 const PER_COMMIT = 3;
 

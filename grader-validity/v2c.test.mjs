@@ -1,0 +1,35 @@
+// Tests for the V2c scripts (made-up data): node --test v2c.test.mjs
+import assert from "node:assert/strict";
+import test from "node:test";
+import { finished } from "./v2c-mine.mjs";
+import { reasonOut, shuffled } from "./v2c-repos.mjs";
+import { rng } from "./sample.mjs";
+import { pairs } from "./v2-sample.mjs";
+
+test("repositories used before, or named as lists and lessons, are left out", () => {
+  const used = new Set(["a/b"]);
+  const r = (full_name, more = {}) => ({ full_name, fork: false, archived: false, private: false, ...more });
+  assert.equal(reasonOut(r("A/B"), used), "used before");
+  assert.equal(reasonOut(r("x/Awesome-things"), used), "name");
+  assert.equal(reasonOut(r("awesome-org/tool"), used), "");
+  assert.equal(reasonOut(r("x/y", { archived: true }), used), "fork, archived or private");
+});
+
+test("the seeded order is repeatable", () => {
+  const xs = Array.from({ length: 50 }, (_, i) => i);
+  assert.deepEqual(shuffled(xs, rng(1)), shuffled(xs, rng(1)));
+  assert.notDeepEqual(shuffled(xs, rng(1)), xs);
+});
+
+test("mining stops at 2,000 refactors or 200 repositories", () => {
+  assert.equal(finished(10, 1999), false);
+  assert.equal(finished(10, 2000), true);
+  assert.equal(finished(200, 5), true);
+});
+
+test("pairs() keeps V2's default cap and takes a larger one", () => {
+  const rows = [];
+  for (let i = 0; i < 300; i++) for (const group of ["refactor", "control"]) rows.push({ repo: `r${i % 60}`, sha: `${group}${i}`, path: "a.ts", group, linesBefore: "100", linesAfter: "100", added: "10", deleted: "10" });
+  assert.equal(pairs(rows, rng(1)).length, 200);
+  assert.equal(pairs(rows, rng(1), 400).length, 300);
+});
