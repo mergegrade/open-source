@@ -50,7 +50,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     `# ${OUT === "dt" ? "DT" : "V2c"} sample (Aside labels)`,
     "",
     `- Labeller check: Aside agrees with V2's independent audit on ${check.same}/${check.n} audited items (${(check.share * 100).toFixed(1)}%), threshold 85% → **${passed ? "labels used" : `below the threshold: ${OUT === "dt" ? "DT" : "V2c"} stops`}**.`,
-    `- V2c refactor candidates labelled Y: ${y} of ${own.length} (${((100 * y) / own.length).toFixed(1)}%). The audited items stay out of the sample.`,
+    `- ${OUT === "dt" ? "DT" : "V2c"} refactor candidates labelled Y: ${y} of ${own.length} (${((100 * y) / own.length).toFixed(1)}%). The audited items stay out of the sample.`,
   ];
   if (passed) {
     const split = splitOuts(read(`${OUT}-moves.csv`));
