@@ -16,6 +16,7 @@ import pandas as pd
 from v4_analyze import file_table, jsonl
 
 CLONES = os.environ.get("H19_CLONES", "/home/user/v2clones")
+WORK = os.environ.get("H19_WORK", "/tmp/h19-work")  # per-repository results, outside the repository
 WINDOWS = (90, 180, 365)
 DAY = 86400
 COVER_DAYS = 366  # every window must lie inside the clone
@@ -44,13 +45,13 @@ def base_commit(repo_dir, ref, default):
     if not is_ancestor(repo_dir, ref, default):
         base = merge_base(repo_dir, ref, default)
         return base, "squash" if base else "uncovered"
-    on_first_parent = git(repo_dir, "rev-list", "--first-parent", "--ancestry-path", f"{ref}..{default}").splitlines()
-    if not on_first_parent:
-        return None, "dropped"  # ref is the tip of the default branch
-    merge = on_first_parent[-1]
-    first_parent = git(repo_dir, "rev-parse", f"{merge}^1")
-    if first_parent == ref or is_ancestor(repo_dir, ref, first_parent):
+    first_parent_line = git(repo_dir, "rev-list", "--first-parent", default).splitlines()
+    if ref in set(first_parent_line):
         return None, "dropped"  # fast-forward: ref lies on the first-parent line itself
+    # git applies --first-parent before --ancestry-path, so the two sets are intersected here.
+    descendants = set(git(repo_dir, "rev-list", "--ancestry-path", f"{ref}..{default}").splitlines())
+    merge = [c for c in first_parent_line if c in descendants][-1]  # oldest one that contains ref
+    first_parent = git(repo_dir, "rev-parse", f"{merge}^1")
     base = merge_base(repo_dir, ref, first_parent)
     return base, "merge" if base else "uncovered"
 
@@ -94,8 +95,25 @@ def shallow_boundary(repo_dir):
         return {line.strip() for line in f if line.strip()}
 
 
+def reclone(repo_dir, default_branch, since):
+    """Replaces a clone whose shallow boundary git can no longer move with a fresh one."""
+    url = git(repo_dir, "remote", "get-url", "origin")
+    os.rename(repo_dir, repo_dir + ".broken")
+    res = subprocess.run(["git", "clone", "-q", "--single-branch", "--branch", default_branch, "--no-tags", f"--shallow-since={since:%Y-%m-%d}", url, repo_dir], capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"git clone {url}: {res.stderr.strip()[:300]}")
+
+
 def deepen(repo_dir, default_branch, refs, since):
-    git(repo_dir, "fetch", "-q", f"--shallow-since={since:%Y-%m-%d}", "origin", default_branch, *refs)
+    """Deepens to `since`; when git cannot move the shallow boundary, clones again from that date."""
+    if not shallow_boundary(repo_dir):
+        git(repo_dir, "fetch", "-q", "origin", default_branch, *refs)
+        return
+    try:
+        git(repo_dir, "fetch", "-q", f"--shallow-since={since:%Y-%m-%d}", "origin", default_branch, *refs)
+    except RuntimeError:
+        reclone(repo_dir, default_branch, since)
+        git(repo_dir, "fetch", "-q", f"--shallow-since={since:%Y-%m-%d}", "origin", default_branch, *refs)
 
 
 def prepare_repo(repo_dir, prs):
@@ -154,8 +172,16 @@ def main():
     comments["pr_key"] = comments["repo"] + "#" + comments["pr"].astype(str)
     first_comment = {k: int(pd.Timestamp(v).timestamp()) for k, v in comments.groupby("pr_key")["created"].min().items()}
     pr_rows, file_rows, log = [], [], {}
+    os.makedirs(WORK, exist_ok=True)
     for repo, repo_prs in prs.groupby("repo"):
-        p, f = collect_repo(repo, repo_prs, files, first_comment)
+        cache = os.path.join(WORK, repo.replace("/", "_") + ".json")
+        if os.path.exists(cache):  # a finished repository is not collected twice after a failed run
+            with open(cache) as fh:
+                p, f = json.load(fh)
+        else:
+            p, f = collect_repo(repo, repo_prs, files, first_comment)
+            with open(cache, "w") as fh:
+                json.dump([p, f], fh)
         pr_rows += p
         file_rows += f
         log[repo] = {"prs": len(p), "files": len(f)}
