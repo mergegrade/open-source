@@ -8,12 +8,12 @@
 //                                  (repo, path, lines, score) and h15-files.csv
 // Working data (scores with criteria, analyzer findings) stays in H15_DATA, outside the repository.
 // Run under run-env.sh's x1env so the X1 clone paths and a clean PATH apply.
-import { existsSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { REPOS } from "../agent-pairs/x1.mjs";
 import { snapshot, passesAll } from "../agent-pairs/harness.mjs";
-import { assignBands, candidateBySize, FILE_COLUMNS, nonBlankLines, sampleCandidates, selectFiles, SEED, toCsv } from "./h15-lib.mjs";
+import { assignBands, CANDIDATE_EXT, candidateBySize, FILE_COLUMNS, nonBlankLines, sampleCandidates, selectFiles, SEED, toCsv } from "./h15-lib.mjs";
 import { analyzerFiles, appModules, checkCheckouts, DATA, ensureDir, scoreLocal, spent, APP_COMMIT } from "./h15-io.mjs";
 
 const REPO_ORDER = Object.keys(REPOS);
@@ -52,7 +52,8 @@ async function candidates() {
   for (const key of kept()) {
     const dir = baseDir(key);
     const files = execFileSync("git", ["-C", dir, "ls-files"], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
-    const bySize = files.filter((p) => candidateBySize(p, readFileSync(join(dir, p), "utf8"), isScoredPath));
+    // Path rule first, so symlinked node_modules and other non-sources are never read.
+    const bySize = files.filter((p) => CANDIDATE_EXT.test(p) && isScoredPath(p) && statSync(join(dir, p)).isFile() && candidateBySize(p, readFileSync(join(dir, p), "utf8"), isScoredPath));
     const per = await analyzerFiles(dir, bySize);
     eligible[key] = bySize.filter((p) => (per[p]?.functions ?? 0) > 0);
     for (const p of eligible[key]) analyzer[`${key}:${p}`] = { functions: per[p].functions, issues: per[p].issues ?? [] };
