@@ -101,6 +101,19 @@ def h15_verdict(bands):
     return "not supported"
 
 
+def start_score_slope(df):
+    """Logistic slope of improved on the start score, per 10 points, clustered by file."""
+    import statsmodels.api as sm
+
+    x = sm.add_constant(df["score_before"] / 10)
+    try:
+        res = sm.Logit(df["improved"], x).fit(disp=False, cov_type="cluster", cov_kwds={"groups": pd.factorize(df["file_id"])[0]})
+    except Exception:  # all runs improved or none did: no slope to estimate
+        return {"per10": float("nan"), "lo": float("nan"), "hi": float("nan")}
+    b, se = float(res.params["score_before"]), float(res.bse["score_before"])
+    return {"per10": b, "lo": b - 1.96 * se, "hi": b + 1.96 * se}
+
+
 def pct(x):
     return f"{100 * x:.1f}%"
 
@@ -134,6 +147,7 @@ def analyze(runs, audit=None):
         "h15": {**bands, "verdict": h15_verdict(bands)},
         "secondary": {
             "improved_p_minus_g": improved,
+            "slope": start_score_slope(df),
             "structural_where_both_valid": paired_difference(both_valid, "structural") if len(both_valid) else None,
             "h15_by_prompt": {p: band_differences(df[df["prompt"] == p]) for p in ("G", "P")},
             "valid_by_band": band_shares(df, "valid"),
@@ -160,9 +174,12 @@ def report(df, r):
         "",
         "## H15: is the middle band where it works?",
         "",
+        "Bands are terciles of the candidates under 85 (cuts 67.4 and 76.4), because only 2 candidates scored under 50 (Amendment 2). This compares 47–67, 68–76 and 77–84; the under-50 part of H15 is not tested.",
+        "",
         f"- Improved (valid and score +{IMPROVED_BY} or more), both prompts: low {pct(h15['shares']['low'])}, middle {pct(h15['shares']['middle'])}, high {pct(h15['shares']['high'])}.",
         f"- Middle minus low {pts(h15['middle_minus_low'])}; middle minus high {pts(h15['middle_minus_high'])}.",
-        f"- **Verdict: {h15['verdict']}** (pass: both differences +15 points or more with lower bounds above 0).",
+        f"- **Tercile comparison: {h15['verdict']}** (pass: both differences +15 points or more with lower bounds above 0). H15 as stated: not testable with these files.",
+        f"- Improved against the start score, logistic slope per 10 points: {sec['slope']['per10']:+.2f} (95% CI {sec['slope']['lo']:+.2f} to {sec['slope']['hi']:+.2f}).",
         "",
         "## Secondary (no verdict)",
         "",

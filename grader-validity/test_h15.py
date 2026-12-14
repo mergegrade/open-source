@@ -34,7 +34,8 @@ def test_clear_effects_pass_and_report_renders():
     assert r["h16"]["verdict"] == "pass" and r["h16"]["structural"]["lo"] > 0
     assert r["h15"]["verdict"] == "pass"
     text = report(df, r)
-    assert "Verdict: pass" in text and "| middle | P | 20 |" in text
+    assert "Verdict: pass" in text and "Tercile comparison: pass" in text and "| middle | P | 20 |" in text
+    assert "logistic slope" in text
 
 
 def test_no_effect_is_not_a_pass():

@@ -121,3 +121,18 @@ them. Therefore:
 - The same local analyzer run supplies the measures of the flatten rule.
 
 Nothing else changes.
+
+## Amendment 2 (2026-12-14, after candidate scoring and selection, before any of the 120 runs)
+
+Of the 251 scored candidates only 2 are under 50 (95 are 50 to < 70, 138 are 70 to < 85, 16 are 85
+or more), so the tercile rule above applied: cut points 67.4 and 76.4, bands 47.4–67.4, 67.5–76.4
+and 76.8–84.3 (`h15-files.csv`). These repositories have almost no very low files.
+
+- H15 as stated (worse results under 50 than at 50 to 70) **cannot be tested** with these files and
+  gets no verdict on that part. The band comparison is still computed by the rule fixed above and is
+  reported as a **tercile comparison**: it asks whether files at 67–76 gain more often than files at
+  47–67 and at 77–84. A "pass" there would not confirm H15, whose own middle band is now the low
+  tercile.
+- Added as secondary, no verdict: the improved share against the start score as a logistic slope
+  over the 60 files (standard errors clustered by file), which uses the scores without bands.
+- H16, the files, the prompts, the measures and every other rule are unchanged.
