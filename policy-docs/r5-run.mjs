@@ -246,13 +246,17 @@ function tasks() {
 
 // ---- runs ----
 
-async function engineUp() {
-  try {
-    const r = await fetch(`${ENGINE}/`, { signal: AbortSignal.timeout(3000) });
-    return r.status < 600;
-  } catch {
-    return false;
+/** The engine must answer before a run is scored: three tries (a stale keep-alive connection can
+ *  fail once after a long agent run), then the script stops instead of leaving the score empty. */
+async function requireEngine() {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await fetch(`${ENGINE}/`, { signal: AbortSignal.timeout(5000) });
+      if (r.status < 500) return;
+    } catch { /* retry */ }
+    await new Promise((ok) => setTimeout(ok, 2000));
   }
+  throw new Error(`local engine at ${ENGINE} does not answer: start it before runs`);
 }
 
 const ledger = () => join(DATA, "engine.jsonl");
@@ -341,7 +345,8 @@ async function runOne(t, condition, seq, out) {
   if (spec.typecheck) typecheck_ok = spec.typecheck.every((cmd) => sh(cmd, work, TYPECHECK_MS, spec.env).ok) ? 1 : 0;
   let score_mean = "";
   let scored_files = "";
-  if (await engineUp()) {
+  await requireEngine();
+  {
     const sides = paths.length ? py("side", ...paths) : {};
     const toScore = scoredPaths(changes, counts, sides);
     const scores = [];
