@@ -301,7 +301,9 @@ async function runOne(t, condition, seq, out) {
     const toScore = scoredPaths(changes, counts, sides);
     const scores = [];
     for (const p of toScore) {
-      const r = await scoreLocal(p, readFileSync(join(work, p), "utf8"), `${t.task}-${condition}`);
+      // From the git index (after `git add -A`), not the disk: a symbolic link the agent made is
+      // scored as its link text, never followed.
+      const r = await scoreLocal(p, git(work, "show", `:${p}`), `${t.task}-${condition}`);
       if (r.status === "scored") scores.push(r.score);
     }
     scored_files = scores.length;
