@@ -114,6 +114,14 @@ function installFor(repo, rev, spec) {
  *  under test, not the install's base copy. */
 function linkDeps(installDir, nm, dest) {
   const realInstall = realpathSync(installDir);
+  // The tree comes from an outside repository and may hold symbolic links: the folder that gets
+  // node_modules must resolve inside `dest`, and node_modules itself must not exist yet.
+  const realDest = realpathSync(dest);
+  const parent = realpathSync(join(dest, nm, ".."));
+  if (parent !== realDest && !parent.startsWith(realDest + "/")) throw new Error(`refusing to link ${nm}: its folder resolves outside the tree`);
+  let st = null;
+  try { st = lstatSync(join(dest, nm)); } catch { /* absent */ }
+  if (st) throw new Error(`refusing to link ${nm}: it already exists in the tree`);
   const linkEntries = (rel) => {
     mkdirSync(join(dest, rel), { recursive: true });
     for (const e of readdirSync(join(installDir, rel), { withFileTypes: true })) {
