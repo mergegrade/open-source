@@ -13,7 +13,7 @@
 // r5-repos.json, per repository: { install: [[cmd, ...args]], test: [cmd, ...args] (test paths are
 // appended), typecheck: [[cmd, ...args]] | null, bash: ["Bash(...)"], env: {} }.
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, realpathSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { claudeFlags, nodeModulesDirs } from "../agent-pairs/harness.mjs";
@@ -53,25 +53,25 @@ function diskGuard() {
   if (freeGb < 10) throw new Error(`only ${freeGb.toFixed(1)} GB free under ${DATA}: stopped`);
 }
 
-/** Writes `data` (or deletes when null) at `path` inside `root` without following a symbolic link:
- *  a link at the path is removed first, and a path whose folder resolves outside `root` is refused. */
+/** Writes `data` (or deletes when null) at `path` inside `root` without following a symbolic link.
+ *  Before anything changes, every folder on the way from `root` is checked with lstat: a path through a
+ *  linked folder is refused. Then a link at the path itself is removed, not followed. */
 function safeWrite(root, path, data) {
-  const target = join(root, path);
-  let isLink = false;
-  try { isLink = lstatSync(target).isSymbolicLink(); } catch { /* absent */ }
-  if (isLink) return unlinkSync(target), data == null ? undefined : safeWrite(root, path, data);
-  const realRoot = realpathSync(root);
-  const inside = () => {
-    const parent = realpathSync(dirname(target));
-    return parent === realRoot || parent.startsWith(realRoot + "/");
-  };
-  if (data == null) {
-    // Deletes too: a folder that resolves outside the tree (a linked .claude/, say) is left alone.
-    if (existsSync(dirname(target)) && !inside()) throw new Error(`refusing to delete ${path}: its folder resolves outside the tree`);
-    return rmSync(target, { force: true });
+  const parts = path.split("/");
+  if (parts.some((p) => p === ".." || p === "") || path.startsWith("/")) throw new Error(`refusing ${path}: not a plain relative path`);
+  let dir = root;
+  for (const part of parts.slice(0, -1)) {
+    dir = join(dir, part);
+    let st;
+    try { st = lstatSync(dir); } catch { st = null; }
+    if (st?.isSymbolicLink()) throw new Error(`refusing ${path}: ${dir} is a symbolic link`);
+    if (!st) { if (data == null) return; mkdirSync(dir); }
   }
-  ensure(dirname(target));
-  if (!inside()) throw new Error(`refusing to write ${path}: its folder resolves outside the tree`);
+  const target = join(root, path);
+  let st;
+  try { st = lstatSync(target); } catch { st = null; }
+  if (st?.isSymbolicLink()) unlinkSync(target);
+  if (data == null) return rmSync(target, { force: true });
   writeFileSync(target, data);
 }
 
