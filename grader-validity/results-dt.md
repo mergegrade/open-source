@@ -81,3 +81,4 @@ Both confirmed → a mock-up of the PR comment with per-criterion changes beside
 - Labels: Aside, 640 items in 16 files, no tool or search use; audit 35/40 (87.5%). Batch 16 was re-run
   alone after the first run was cut off with the previous process.
 - Scored 3,363 requests, all scored, US$3.70.
+- **G2 rechecked (added 2026-12-14, `results-v3-recheck.md`):** against the current engine rescored on the same 304 V3 files, revised − current concordance is +0.000 (95% CI −0.019 to +0.021), which holds the bar; the stored-score gap came from the Java wording added on 2026-12-11 (D-126). DT's verdict is unchanged.
