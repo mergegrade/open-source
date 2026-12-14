@@ -13,7 +13,7 @@
 // r5-repos.json, per repository: { install: [[cmd, ...args]], test: [cmd, ...args] (test paths are
 // appended), typecheck: [[cmd, ...args]] | null, bash: ["Bash(...)"], env: {} }.
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, realpathSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { claudeFlags, nodeModulesDirs } from "../agent-pairs/harness.mjs";
@@ -51,6 +51,21 @@ function diskGuard() {
   const s = statfsSync(DATA);
   const freeGb = (s.bavail * s.bsize) / 1e9;
   if (freeGb < 10) throw new Error(`only ${freeGb.toFixed(1)} GB free under ${DATA}: stopped`);
+}
+
+/** Writes `data` (or deletes when null) at `path` inside `root` without following a symbolic link:
+ *  a link at the path is removed first, and a path whose folder resolves outside `root` is refused. */
+function safeWrite(root, path, data) {
+  const target = join(root, path);
+  let isLink = false;
+  try { isLink = lstatSync(target).isSymbolicLink(); } catch { /* absent */ }
+  if (isLink) unlinkSync(target);
+  if (data == null) return rmSync(target, { force: true });
+  ensure(dirname(target));
+  const realRoot = realpathSync(root);
+  const parent = realpathSync(dirname(target));
+  if (parent !== realRoot && !parent.startsWith(realRoot + "/")) throw new Error(`refusing to write ${path}: its folder resolves outside the tree`);
+  writeFileSync(target, data);
 }
 
 /** A command, never throwing: { ok, timedOut, code, out (tail), seconds }. */
@@ -93,17 +108,7 @@ function snapshot(repo, rev, dest, install, overlay = {}, commit = false) {
   rmSync(dest, { recursive: true, force: true });
   ensure(dest);
   execFileSync("tar", ["-x", "-C", dest], { input: gitBuf(cloneOf(repo), "archive", "--format=tar", rev), maxBuffer: 1 << 30 });
-  for (const [path, data] of Object.entries(overlay)) {
-    const target = join(dest, path);
-    let isLink = false;
-    try { isLink = lstatSync(target).isSymbolicLink(); } catch { /* absent */ }
-    if (isLink) unlinkSync(target);
-    if (data == null) rmSync(target, { force: true });
-    else {
-      ensure(dirname(target));
-      writeFileSync(target, data);
-    }
-  }
+  for (const [path, data] of Object.entries(overlay)) safeWrite(dest, path, data);
   for (const nm of nodeModulesDirs(install.dir)) if (existsSync(join(dest, nm, "..")) && !existsSync(join(dest, nm))) symlinkSync(join(install.dir, nm), join(dest, nm));
   for (const venv of [".venv", "venv"]) if (existsSync(join(install.dir, venv)) && !existsSync(join(dest, venv))) symlinkSync(join(install.dir, venv), join(dest, venv));
   if (commit) {
@@ -277,14 +282,9 @@ async function runOne(t, condition, seq, out) {
     log(t.task, condition, `harness error (exit ${a.exitCode}), re-run ${attempts}`);
   }
   const status = a.timedOut ? "timeout" : harnessError(a) ? "error" : "ok";
-  // Restore the laid-over files to the commit's version, then measure.
-  for (const [path, data] of Object.entries(laidOver)) {
-    if (data == null) rmSync(join(work, path), { force: true });
-    else {
-      ensure(dirname(join(work, path)));
-      writeFileSync(join(work, path), data);
-    }
-  }
+  // Restore the laid-over files to the commit's version, then measure. The agent may have left
+  // symbolic links: never write through one, never outside the work tree.
+  for (const [path, data] of Object.entries(laidOver)) safeWrite(work, path, data);
   git(work, "add", "-A");
   const changes = codeChanges(git(work, "diff", "--cached", "--name-status", "--no-renames", "HEAD"), laid.map((f) => f.path));
   const paths = changes.map((c) => c.path);
