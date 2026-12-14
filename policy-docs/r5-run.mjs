@@ -59,12 +59,19 @@ function safeWrite(root, path, data) {
   const target = join(root, path);
   let isLink = false;
   try { isLink = lstatSync(target).isSymbolicLink(); } catch { /* absent */ }
-  if (isLink) unlinkSync(target);
-  if (data == null) return rmSync(target, { force: true });
-  ensure(dirname(target));
+  if (isLink) return unlinkSync(target), data == null ? undefined : safeWrite(root, path, data);
   const realRoot = realpathSync(root);
-  const parent = realpathSync(dirname(target));
-  if (parent !== realRoot && !parent.startsWith(realRoot + "/")) throw new Error(`refusing to write ${path}: its folder resolves outside the tree`);
+  const inside = () => {
+    const parent = realpathSync(dirname(target));
+    return parent === realRoot || parent.startsWith(realRoot + "/");
+  };
+  if (data == null) {
+    // Deletes too: a folder that resolves outside the tree (a linked .claude/, say) is left alone.
+    if (existsSync(dirname(target)) && !inside()) throw new Error(`refusing to delete ${path}: its folder resolves outside the tree`);
+    return rmSync(target, { force: true });
+  }
+  ensure(dirname(target));
+  if (!inside()) throw new Error(`refusing to write ${path}: its folder resolves outside the tree`);
   writeFileSync(target, data);
 }
 
