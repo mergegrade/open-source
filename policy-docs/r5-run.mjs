@@ -5,6 +5,7 @@
 //
 //   node r5-run.mjs install <repo>                     install the base of the repository's first candidate (minutes printed)
 //   node r5-run.mjs check <repo>                       task check of the repository's candidates in order, stopping at 5 passes
+//   node r5-run.mjs checkone <candidate>               task check of one more candidate (for the smoke runs)
 //   node r5-run.mjs setlog <repo> <status> <reason> <minutes>   record a repository in r5-setup-log.csv
 //   node r5-run.mjs tasks                              r5-tasks.csv from the qualified repositories (first 5 passes each)
 //   INTERNAL_TOKEN=… node r5-run.mjs run               the main runs in r5-schedule.csv order (resumable)
@@ -401,6 +402,17 @@ if (step === "install") {
   const c = candidatesOf(args[0])[0];
   log(JSON.stringify(installFor(args[0], c.base, repos()[args[0]])));
 } else if (step === "check") check(args[0]);
+else if (step === "checkone") {
+  // One candidate outside the first five passes: the smoke runs' extra candidate.
+  const c = readCsv("r5-task-candidates.csv").find((x) => x.candidate === args[0]);
+  if (readJsonl(checkPath()).some((r) => r.candidate === c.candidate)) throw new Error(`${c.candidate} already checked`);
+  diskGuard();
+  let row;
+  try { row = checkOne(c, repos()[c.repo]); } finally { dropCheckWork(); }
+  appendFileSync(checkPath(), JSON.stringify(row) + "\n");
+  writeCheckCsv();
+  log(c.candidate, row.status, row.reason, `${row.seconds}s`);
+}
 else if (step === "setlog") setlog(...args);
 else if (step === "tasks") tasks();
 else if (step === "run") await run();
