@@ -14,6 +14,8 @@ coverage gate), 3 AI review or AI agent in the pull request flow. A repository h
 | agent file only | 53 | 22 | 21 | 8 | 2 | 43 (81.1%, 68.6 to 89.4) | 2 | 49 (92.5%) |
 | policy document only | 188 | 55 | 79 | 49 | 5 | 134 (71.3%, 64.4 to 77.3) | 4 | 179 (95.2%) |
 | neither | 161 | 106 | 46 | 9 | 0 | 152 (94.4%, 89.7 to 97.0) | 0 | 161 (100.0%) |
+| R2: documents carry a maintainability rule | 142 | 36 | 64 | 24 | 18 | 100 (70.4%, 62.5 to 77.3) | 3 | 121 (85.2%) |
+| R2: documents carry none | 158 | 45 | 65 | 40 | 8 | 110 (69.6%, 62.1 to 76.3) | 3 | 147 (93.0%) |
 
 ## After the hand check of every 2a and level 3 hit
 
@@ -26,5 +28,7 @@ coverage gate), 3 AI review or AI agent in the pull request flow. A repository h
 | agent file only | 53 | 23 | 21 | 7 | 2 | 44 (83.0%, 70.8 to 90.8) | 0 | 51 (96.2%) |
 | policy document only | 188 | 55 | 79 | 49 | 5 | 134 (71.3%, 64.4 to 77.3) | 3 | 180 (95.7%) |
 | neither | 161 | 106 | 46 | 9 | 0 | 152 (94.4%, 89.7 to 97.0) | 0 | 161 (100.0%) |
+| R2: documents carry a maintainability rule | 142 | 36 | 65 | 24 | 17 | 101 (71.1%, 63.2 to 77.9) | 3 | 122 (85.9%) |
+| R2: documents carry none | 158 | 45 | 65 | 40 | 8 | 110 (69.6%, 62.1 to 76.3) | 2 | 148 (93.7%) |
 
-The verdict needs R2 (which repositories' documents carry a maintainability rule) and is added then.
+**Verdict (sample A): none.** The R2 labels did not pass their precision check, so the rows that use them are for reference only; on those labels the answer would be yes (bar: half or more of the repositories whose documents carry a maintainability rule are below level 2).

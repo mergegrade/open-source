@@ -126,6 +126,16 @@ def share_row(label, part):
             f"| {part['low']:.1f}% to {part['high']:.1f}% |")
 
 
+def verdict_line(r):
+    """The preregistered verdict; withheld when the precision check ran and did not pass."""
+    bar = "(bar: 50% or more, lower bound 40% or more)"
+    if r["audit"] and not r["audit_passed"]:
+        return ("**Verdict: none.** The precision check did not pass, so by the preregistration the labeller's result "
+                f"is not used; the shares above are for reference only {bar}.")
+    carried = "carry" if r["carries_maintainability"] else "do not carry (at this bar)"
+    return f"**Verdict:** agent instruction files {carried} maintainability rules {bar}."
+
+
 def report(r):
     out = ["# R2 results: do the documents carry maintainability rules", "",
            f"Documents: {r['documents']} unique; labelled {r['labelled']}, failed {r['failed']}, not run {r['not_run']}. "
@@ -137,8 +147,7 @@ def report(r):
            share_row("contributing guide (group P)", r["contributing_p"]),
            share_row("contributing guide (both groups)", r["contributing_all"]),
            share_row("style guide (both groups)", r["style_guide_all"]), "",
-           f"**Verdict:** agent instruction files {'carry' if r['carries_maintainability'] else 'do not carry (at this bar)'} "
-           "maintainability rules (bar: 50% or more, lower bound 40% or more).", ""]
+           verdict_line(r), ""]
     if r["audit"]:
         out.append(f"- Precision check: Aside called {r['audit']['maintainability']} of {r['audit']['items']} quoted rules maintainability "
                    f"({r['audit']['share']:.1f}%); bar 85%: {'passed' if r['audit_passed'] else 'not passed'}.")

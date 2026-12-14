@@ -54,6 +54,15 @@ def rules_carriers():
     return with_rule, classified - with_rule
 
 
+def r2_labels_usable():
+    """True when the R2 precision check ran and reached its 85% bar."""
+    path = HERE / "r2-audit-result.csv"
+    if not path.exists():
+        return False
+    rows = list(csv.DictReader(path.open()))
+    return bool(rows) and sum(1 for r in rows if r["category"] == "maintainability") / len(rows) >= 0.85
+
+
 def distribution(repos, rules):
     total = len(repos)
     levels = Counter(level_of(rules[r]) for r in repos)
@@ -114,8 +123,12 @@ def report(rule_based, corrected):
     out += ["", "## After the hand check of every 2a and level 3 hit", ""] + table(corrected)
     if "documents_without_gate" in rule_based:
         verdict = "yes" if rule_based["documents_without_gate"] else "no"
-        out += ["", f"**Verdict (sample A):** documents without a quality gate: **{verdict}** "
-                    "(bar: half or more of the repositories whose documents carry a maintainability rule are below level 2)."]
+        bar = "(bar: half or more of the repositories whose documents carry a maintainability rule are below level 2)"
+        if r2_labels_usable():
+            out += ["", f"**Verdict (sample A):** documents without a quality gate: **{verdict}** {bar}."]
+        else:
+            out += ["", f"**Verdict (sample A): none.** The R2 labels did not pass their precision check, so the rows that use "
+                        f"them are for reference only; on those labels the answer would be {verdict} {bar}."]
     else:
         out += ["", "The verdict needs R2 (which repositories' documents carry a maintainability rule) and is added then."]
     return "\n".join(out) + "\n"
