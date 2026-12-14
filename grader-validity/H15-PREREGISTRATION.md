@@ -106,3 +106,18 @@ bounds how coarse.
 
 Engine cost is capped at US$3. Every result is reported whatever the verdict; an unfavourable
 result stays in this repository and is not published outside it.
+
+## Amendment 1 (2026-12-14, before any script, candidate score or run)
+
+The local endpoint `/internal/score-file` does not run the analyzer, so its result carries no line
+findings and `fixPrompt` would print none. Prompt P is meant to be the product's prompt, which has
+them. Therefore:
+
+- The score and the criteria come from `/internal/score-file` without analyzer counts, the research
+  score used from V1 to DT, for the before and the after score alike.
+- The file's analyzer findings (`issues`, and any other field that production fills from the
+  analyzer and the prompt reads) come from mergegrade-analyzer `7b5ffd1` run locally on the snapshot.
+- `fixPrompt([file], "lowest")` is called unchanged on that combined record.
+- The same local analyzer run supplies the measures of the flatten rule.
+
+Nothing else changes.
