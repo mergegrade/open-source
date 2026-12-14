@@ -63,11 +63,21 @@ export async function scoreLocal(path, source, purpose) {
   if (spent() >= COST_CAP) throw new Error(`engine spend reached US$${COST_CAP}: stopped`);
   const token = TOKEN;
   if (!token) throw new Error("set INTERNAL_TOKEN");
-  const res = await fetch(`${ENGINE}/internal/score-file`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ path, source, noCache: true }),
-  });
+  // A request is retried (at most twice) only when the connection fails before any answer: an idle
+  // keep-alive socket closed during a long agent run resets the next request.
+  let res;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      res = await fetch(`${ENGINE}/internal/score-file`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ path, source, noCache: true }),
+      });
+      break;
+    } catch (err) {
+      if (attempt >= 3) throw err;
+    }
+  }
   if (res.status !== 200) throw new Error(`engine ${res.status} for ${path}`);
   const out = await res.json();
   const r = out.result ?? {};

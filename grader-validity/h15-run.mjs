@@ -118,7 +118,9 @@ async function main() {
     if (!s) throw new Error(`${key} is not a scored candidate`);
     const issues = readJson(join(DATA, "analyzer.json"))[key].issues;
     const f = { ...s, file_id: "smoke", band: "smoke", issues };
+    const smokeDone = new Set(readLines(join(DATA, "smoke.jsonl")).map((r) => r.prompt));
     for (const which of ["G", "P"]) {
+      if (smokeDone.has(which)) continue;
       const id = `smoke-${which}`;
       const row = await runOne(f, which, id, join(DATA, "smoke", id));
       appendFileSync(join(DATA, "smoke.jsonl"), JSON.stringify(row) + "\n");
