@@ -1,8 +1,8 @@
 # H15 and H16: where and how an improvement instruction works — preregistration (W4)
 
-Status: **draft, not approved.** Written 2026-12-14 (KST) before any candidate file was scored and
-before any agent run. Nothing below starts until the user approves; the approval is recorded as a
-commit that changes this line. Plan: `H-EXPERIMENTS-PLAN.md`, package W4. Scripts (`h15-*.mjs`,
+Status: **approved by the user 2026-12-14 14:04 KST** (W4 only; W5 is not run). Written 2026-12-14
+(KST) before any candidate file was scored and before any agent run; the text below is unchanged
+from the draft (3a78fe4). Plan: `H-EXPERIMENTS-PLAN.md`, package W4. Scripts (`h15-*.mjs`,
 `h15_analyze.py`) are committed before the first candidate is scored.
 
 ## Questions
