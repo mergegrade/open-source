@@ -145,12 +145,12 @@ function checkOne(c, spec) {
   if (!install.ok) return { ...row, status: "install_failed", reason: install.timedOut ? "install over 15 minutes" : "install failed" };
   const work = join(DATA, "work", "check");
   const out = join(ensure(join(DATA, "checks", c.candidate)));
-  snapshot(c.repo, c.base, work, install, laidOverlay(c.repo, c.commit, laid));
+  snapshot(c.repo, c.base, work, install, laidOverlay(c.repo, c.commit, laid), true);
   const base = sh([...spec.test, ...tests], work, CHECK_MS, spec.env);
   writeFileSync(join(out, "base.log"), base.out);
   row.base_fails = base.ok ? 0 : 1;
   const realInstall = installFor(c.repo, c.commit, spec);
-  snapshot(c.repo, c.commit, work, realInstall.ok ? realInstall : install);
+  snapshot(c.repo, c.commit, work, realInstall.ok ? realInstall : install, {}, true);
   const real = sh([...spec.test, ...tests], work, CHECK_MS, spec.env);
   writeFileSync(join(out, "real.log"), real.out);
   row.real_passes = real.ok ? 1 : 0;
