@@ -258,6 +258,11 @@ function docsOverlay(task, condition) {
   return Object.fromEntries(files.map((p) => [p, readFileSync(join(root, p))]));
 }
 
+/** The outside repository's own Claude Code settings, deleted from every run snapshot in both
+ *  conditions: the agent runs with --setting-sources project, so its hooks, permissions or env would
+ *  otherwise run here. Everything else under .claude/ stays. */
+const NO_REPO_SETTINGS = { ".claude/settings.json": null, ".claude/settings.local.json": null };
+
 /** One run of task `t` ({task, candidate, repo, commit, base, test_paths}) under `condition`. */
 async function runOne(t, condition, seq, out) {
   const spec = repos()[t.repo];
@@ -274,7 +279,7 @@ async function runOne(t, condition, seq, out) {
   let attempts = 0;
   for (;;) {
     attempts++;
-    snapshot(t.repo, t.base, work, install, { ...laidOver, ...docsOverlay(t.task, condition) }, true);
+    snapshot(t.repo, t.base, work, install, { ...laidOver, ...docsOverlay(t.task, condition), ...NO_REPO_SETTINGS }, true);
     a = agent(prompt, work, spec);
     writeFileSync(join(out, `stream-${attempts}.jsonl`), a.stream);
     if (a.stderr) writeFileSync(join(out, `stderr-${attempts}.txt`), a.stderr);
