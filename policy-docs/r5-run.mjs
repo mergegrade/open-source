@@ -13,7 +13,7 @@
 // r5-repos.json, per repository: { install: [[cmd, ...args]], test: [cmd, ...args] (test paths are
 // appended), typecheck: [[cmd, ...args]] | null, bash: ["Bash(...)"], env: {} }.
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { claudeFlags, nodeModulesDirs } from "../agent-pairs/harness.mjs";
@@ -45,6 +45,14 @@ const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8",
 const gitBuf = (cwd, ...args) => execFileSync("git", args, { cwd, maxBuffer: 1 << 30 });
 const py = (...args) => JSON.parse(execFileSync("python3", [join(HERE, "r5_runhelp.py"), ...args], { encoding: "utf8", maxBuffer: 1 << 28 }));
 
+/** Stops the script when the data volume has less than 10 GB free (the disk filled once in setup).
+ *  Called before each install, each task check and each run. */
+function diskGuard() {
+  const s = statfsSync(DATA);
+  const freeGb = (s.bavail * s.bsize) / 1e9;
+  if (freeGb < 10) throw new Error(`only ${freeGb.toFixed(1)} GB free under ${DATA}: stopped`);
+}
+
 /** A command, never throwing: { ok, timedOut, code, out (tail), seconds }. */
 function sh([cmd, ...args], cwd, timeout, env = {}) {
   const t0 = Date.now();
@@ -59,6 +67,7 @@ function installFor(repo, rev, spec) {
   const dir = join(DATA, "installs", slug(repo), key);
   const done = join(dir, ".r5-installed.json");
   if (existsSync(done)) return { dir, ...JSON.parse(readFileSync(done, "utf8")) };
+  diskGuard();
   rmSync(dir, { recursive: true, force: true });
   ensure(dir);
   execFileSync("tar", ["-x", "-C", dir], { input: gitBuf(cloneOf(repo), "archive", "--format=tar", rev), maxBuffer: 1 << 30 });
@@ -147,6 +156,7 @@ function check(repo) {
   for (const c of candidatesOf(repo)) {
     if (passed >= 5) break;
     if (done.some((r) => r.candidate === c.candidate)) continue;
+    diskGuard();
     const row = checkOne(c, spec);
     appendFileSync(checkPath(), JSON.stringify(row) + "\n");
     writeCheckCsv();
@@ -306,6 +316,7 @@ async function run() {
   const done = new Set(readJsonl(runsPath).map((r) => `${r.task}:${r.condition}`));
   for (const s of readCsv("r5-schedule.csv")) {
     if (done.has(`${s.task}:${s.condition}`)) continue;
+    diskGuard();
     log(`run ${s.seq} ${s.task} ${s.condition} start`);
     const row = await runOne(byTask.get(s.task), s.condition, Number(s.seq), join(DATA, "runs", `${s.task}-${s.condition}`));
     appendFileSync(runsPath, JSON.stringify(row) + "\n");
@@ -324,6 +335,7 @@ async function smoke(candidate) {
   const done = new Set(readJsonl(join(DATA, "smoke.jsonl")).map((r) => r.condition));
   for (const condition of ["with", "without"]) {
     if (done.has(condition)) continue;
+    diskGuard();
     const row = await runOne(t, condition, 0, join(DATA, "smoke", condition));
     appendFileSync(join(DATA, "smoke.jsonl"), JSON.stringify(row) + "\n");
     log("smoke", condition, JSON.stringify(row));
