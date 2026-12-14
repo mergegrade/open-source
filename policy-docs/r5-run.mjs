@@ -148,6 +148,9 @@ function checkOne(c, spec) {
   return row;
 }
 
+/** Removes the check snapshot (the logs stay under checks/). */
+const dropCheckWork = () => rmSync(join(DATA, "work", "check"), { recursive: true, force: true });
+
 function check(repo) {
   const spec = repos()[repo];
   if (!spec) throw new Error(`${repo} has no entry in r5-repos.json`);
@@ -157,13 +160,15 @@ function check(repo) {
     if (passed >= 5) break;
     if (done.some((r) => r.candidate === c.candidate)) continue;
     diskGuard();
-    const row = checkOne(c, spec);
+    let row;
+    try { row = checkOne(c, spec); } finally { dropCheckWork(); }
     appendFileSync(checkPath(), JSON.stringify(row) + "\n");
     writeCheckCsv();
     log(c.candidate, row.status, row.reason, `${row.seconds}s`);
     if (row.status === "install_failed") break;
     if (row.status === "passed") passed++;
   }
+  dropCheckWork();
   log(`${repo}: ${passed} passed`);
 }
 
