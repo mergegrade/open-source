@@ -13,7 +13,7 @@
 // r5-repos.json, per repository: { install: [[cmd, ...args]], test: [cmd, ...args] (test paths are
 // appended), typecheck: [[cmd, ...args]] | null, bash: ["Bash(...)"], env: {} }.
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { claudeFlags, nodeModulesDirs } from "../agent-pairs/harness.mjs";
@@ -108,6 +108,30 @@ function installFor(repo, rev, spec) {
   return { dir, ...info };
 }
 
+/** The install's `nm` folder rebuilt in `dest` entry by entry: each package links to the install's copy,
+ *  except a workspace link (one that resolves into the install's own source tree, outside any
+ *  node_modules), which links to the same package in `dest`, so cross-package imports read the tree
+ *  under test, not the install's base copy. */
+function linkDeps(installDir, nm, dest) {
+  const realInstall = realpathSync(installDir);
+  const linkEntries = (rel) => {
+    mkdirSync(join(dest, rel), { recursive: true });
+    for (const e of readdirSync(join(installDir, rel), { withFileTypes: true })) {
+      const from = join(installDir, rel, e.name);
+      const to = join(dest, rel, e.name);
+      if (e.isDirectory() && e.name.startsWith("@")) { linkEntries(join(rel, e.name)); continue; }
+      let target = from;
+      if (e.isSymbolicLink()) {
+        let real = null;
+        try { real = realpathSync(from); } catch { /* dangling */ }
+        if (real && real.startsWith(realInstall + "/") && !real.slice(realInstall.length).includes("/node_modules/")) target = join(dest, real.slice(realInstall.length + 1));
+      }
+      symlinkSync(target, to);
+    }
+  };
+  linkEntries(nm);
+}
+
 /** A history-free tree of `rev` at `dest`, `overlay` (path -> Buffer, or null to delete) written over
  *  it without writing through a symbolic link, the install's dependencies linked in, and with
  *  `commit` one commit named "start". */
@@ -116,7 +140,7 @@ function snapshot(repo, rev, dest, install, overlay = {}, commit = false) {
   ensure(dest);
   execFileSync("tar", ["-x", "-C", dest], { input: gitBuf(cloneOf(repo), "archive", "--format=tar", rev), maxBuffer: 1 << 30 });
   for (const [path, data] of Object.entries(overlay)) safeWrite(dest, path, data);
-  for (const nm of nodeModulesDirs(install.dir)) if (existsSync(join(dest, nm, "..")) && !existsSync(join(dest, nm))) symlinkSync(join(install.dir, nm), join(dest, nm));
+  for (const nm of nodeModulesDirs(install.dir)) if (existsSync(join(dest, nm, "..")) && !existsSync(join(dest, nm))) linkDeps(install.dir, nm, dest);
   for (const venv of [".venv", "venv"]) if (existsSync(join(install.dir, venv)) && !existsSync(join(dest, venv))) symlinkSync(join(install.dir, venv), join(dest, venv));
   if (commit) {
     const env = { ...process.env, GIT_AUTHOR_NAME: "r5", GIT_AUTHOR_EMAIL: "r5@example.invalid", GIT_COMMITTER_NAME: "r5", GIT_COMMITTER_EMAIL: "r5@example.invalid" };
