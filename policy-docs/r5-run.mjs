@@ -51,7 +51,7 @@ const py = (...args) => JSON.parse(execFileSync("python3", [join(HERE, "r5_runhe
 function diskGuard() {
   const s = statfsSync(DATA);
   const freeGb = (s.bavail * s.bsize) / 1e9;
-  if (freeGb < 10) throw new Error(`only ${freeGb.toFixed(1)} GB free under ${DATA}: stopped`);
+  if (freeGb < 6) throw new Error(`only ${freeGb.toFixed(1)} GB free under ${DATA}: stopped`);
 }
 
 /** Writes `data` (or deletes when null) at `path` inside `root` without following a symbolic link.
