@@ -3,7 +3,7 @@ reviewers ask for maintainability changes, more than findings placed at random?
 
     python h22_analyze.py targets            # writes h22-targets.csv (top-level M/O comments)
     H2X_DATA=~/h2x-data python h22_analyze.py analyze [measures]
-        # reads h2x-measures.jsonl and the fetched files (to place each comment), writes
+        # reads h20-measures.jsonl and the fetched files (to place each comment), writes
         # h22-comments.csv (ids, lines, hits; no source text) and results-h22.md
 """
 import json
@@ -217,4 +217,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "targets":
         targets()
     else:
-        analyze(sys.argv[2] if len(sys.argv) > 2 else "h2x-measures.jsonl")
+        analyze(sys.argv[2] if len(sys.argv) > 2 else "h20-measures.jsonl")

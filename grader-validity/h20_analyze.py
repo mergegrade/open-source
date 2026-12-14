@@ -2,7 +2,7 @@
 the score and size?
 
     python h20_analyze.py targets            # writes h20-targets.csv (V4 analysis set, PR ref)
-    python h20_analyze.py analyze [measures] # reads h2x-measures.jsonl, writes h20-v4-cc.csv, results-h20-v4.md
+    python h20_analyze.py analyze [measures] # reads h20-measures.jsonl, writes h20-v4-cc.csv, results-h20-v4.md
 """
 import json
 import sys
@@ -147,4 +147,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "targets":
         targets()
     else:
-        analyze(sys.argv[2] if len(sys.argv) > 2 else "h2x-measures.jsonl")
+        analyze(sys.argv[2] if len(sys.argv) > 2 else "h20-measures.jsonl")

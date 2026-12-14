@@ -1,7 +1,7 @@
 // H20/H22: per-function cognitive complexity and the analyzer's line findings for every
 // fetched file version (h20-PREREGISTRATION.md, h22-PREREGISTRATION.md).
 //   ANALYZER=../../mergegrade-analyzer H2X_DATA=~/h2x-data PYTHON=/path/to/venv/bin/python \
-//     node h20-measure.mjs h20-targets.csv h22-targets.csv > h2x-measures.jsonl
+//     node h20-measure.mjs h20-targets.csv h22-targets.csv > h20-measures.jsonl
 // JS/TS go through ESLint here with the analyzer's own config (mergegrade-analyzer 7b5ffd1);
 // Python goes to h20_measure_py.py. One JSON line per file version:
 //   { repo, sha, path, lang, status: ok|parse_error|not_fetched, lines, cc: [..], findings: [{rule,line,endLine}] }
