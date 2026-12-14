@@ -67,6 +67,8 @@ function installFor(repo, rev, spec) {
   const dir = join(DATA, "installs", slug(repo), key);
   const done = join(dir, ".r5-installed.json");
   if (existsSync(done)) return { dir, ...JSON.parse(readFileSync(done, "utf8")) };
+  // One install per repository: a tree whose install files differ replaces the earlier install.
+  rmSync(join(DATA, "installs", slug(repo)), { recursive: true, force: true });
   diskGuard();
   rmSync(dir, { recursive: true, force: true });
   ensure(dir);
