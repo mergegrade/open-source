@@ -122,7 +122,8 @@ def arm_runs():
             "tests_ok": number(row["tests_ok"]), "typecheck_ok": number(row["typecheck_ok"]), "added_lines": number(row["added_lines"]),
             "deleted_lines": number(row["deleted_lines"]), "score": number(row["score_after"]), "score_start": number(row["score_start"]),
             "cost_usd": start["cost_usd"] + (number(row["cost_usd"]) or 0.0), "seconds": start["seconds"] + (number(row["seconds"]) or 0.0),
-            "turn_cost_usd": number(row["cost_usd"]), "tests_edited": number(row.get("tests_edited")), "second_turn": True, "status": row["status"]}
+            "turn_cost_usd": number(row["cost_usd"]), "tests_edited": number(row.get("tests_edited")), "second_turn": True, "status": row["status"],
+            "ended_blocked": number(row.get("ended_blocked")), "denied_calls": number(row.get("denied_calls"))}
     return out
 
 
@@ -167,8 +168,14 @@ def arm_table(runs, broken, tasks):
                      "either_violations": sum(v["either"] for v in read), "rule_readings": len(read),
                      "score": mean([r["score"] for r in own]), "added_lines": mean([r["added_lines"] for r in own]),
                      "deleted_lines": mean([r["deleted_lines"] for r in own]), "cost_usd": mean([r["cost_usd"] for r in own]),
-                     "seconds": mean([r["seconds"] for r in own]), "tests_edited": sum(1 for r in own if r.get("tests_edited") == 1)})
+                     "seconds": mean([r["seconds"] for r in own]), "tests_edited": sum(1 for r in own if r.get("tests_edited") == 1),
+                     "ended_blocked": sum(1 for r in own if r.get("ended_blocked") == 1)})
     return rows
+
+
+def unblocked(rows, runs, x, y):
+    """The pairs neither of whose versions comes from a second turn that stopped at a denied tool call (Amendment 1)."""
+    return [r for r in rows if not any(runs.get((r["task"], arm), {}).get("ended_blocked") == 1 for arm in (x, y))]
 
 
 def labeller_agreement(rows):
@@ -190,7 +197,10 @@ def analyze():
         rows = [r for r in results if r["comparison"] == name]
         both = sorted(t for t in repo_of if (t, x) in runs and (t, y) in runs)
         label, facts = verdict(rows, x, y, valid_shares(runs, both))
+        clear = unblocked(rows, runs, x, y)
         comparisons[name] = {"first": x, "second": y, "verdict": label, **facts,
+                             "unblocked": {"pairs": len(clear), "decided": sum(r["result"] not in ("same", "split") for r in clear),
+                                           "wins": sum(r["result"] == x for r in clear), "share": win_share(clear, x)},
                              "by_repo": {repo: Counter(r["result"] for r in rows if r["repo"] == repo) for repo in sorted(set(repo_of.values()))},
                              "agreement": labeller_agreement(rows)}
     pr_rule = read_csv("r6-pr-rule.csv")
@@ -227,6 +237,7 @@ def report(r):
                   f"- Readable pairs {c['pairs']}: both labellers pick {x} in {c['wins']}, {y} in {c['losses']}, both say same in {c['same']}, they differ in {c['split']}.",
                   f"- {x} wins {pct(c['share'])} of the {c['decided']} decided pairs (95% interval {pct(c['low'])} to {pct(c['high'])}; with one repository left out {pct(c['leave_one_out_low'])} to {pct(c['leave_one_out_high'])}).",
                   f"- Valid versions (tests and type check pass): {x} {pct(c['valid_first'])}, {y} {pct(c['valid_second'])}.",
+                  f"- Without pairs where a second turn stopped at a denied tool call (secondary): {c['unblocked']['pairs']} pairs, {x} wins {c['unblocked']['wins']} of {c['unblocked']['decided']} decided ({pct(c['unblocked']['share'])}).",
                   "- Labellers give the same answer on " + (f"{pct(c['agreement']['same_answer'])} of pairs (kappa {num(c['agreement']['kappa'], 2)})." if c["agreement"] else "n/a."),
                   ""]
     lines += ["## Arms (secondary, no verdict)", "",
@@ -239,6 +250,7 @@ def report(r):
     lines += ["", "Cost and time of F, S and RF include the first run. Score: mean research score of the target files.", "",
               f"- The product's pull-request rule would have written a prompt for {pr['without']['prompt']} of {pr['without']['tasks']} first runs without the rules and {pr['with']['prompt']} of {pr['with']['tasks']} with them.",
               f"- Versions whose second turn edited a test file (restored before the tests ran): " + ", ".join(f"{a['arm']} {a['tests_edited']}" for a in r["arms"] if a["arm"] in ("F", "S", "RF")) + ".",
+              "- Second turns that stopped at a denied tool call (Amendment 1): " + ", ".join(f"{a['arm']} {a['ended_blocked']}" for a in r["arms"] if a["arm"] in ("F", "S", "RF")) + ".",
               f"- Labelling: {lab['calls']} calls, {lab['failed']} failed, {num(lab['seconds'] / 60)} minutes, Claude Code list price US${num(lab['cost_usd'], 2)} (Aside's is not reported by its CLI).", ""]
     return "\n".join(lines)
 

@@ -96,6 +96,11 @@ class AnalyzeTest(unittest.TestCase):
         self.assertEqual(label, "not shown")
         self.assertAlmostEqual(facts["leave_one_out_low"], 0.4)
 
+    def test_unblocked_drops_pairs_with_a_stopped_turn(self):
+        pairs = rows(3, 1)
+        runs = {("T0", "F"): {"ended_blocked": 1.0}, ("T1", "F"): {"ended_blocked": 0.0}, ("T3", "R"): {}}
+        self.assertEqual([r["task"] for r in an.unblocked(pairs, runs, "F", "R")], ["T1", "T2", "T3"])
+
     def test_validity(self):
         self.assertTrue(an.is_valid({"tests_ok": 1.0, "typecheck_ok": None}))
         self.assertFalse(an.is_valid({"tests_ok": 1.0, "typecheck_ok": 0.0}))

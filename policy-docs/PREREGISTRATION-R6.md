@@ -213,3 +213,33 @@ US$1 (cap US$1.50). Agent runs and labelling use the Claude Code subscription on
   characters) are committed.
 - Every result is reported whatever the verdict and stays in this repository unless the owner
   decides otherwise.
+
+## Amendment 1 (2026-12-15 00:4x KST, after the two smoke runs, before any main run)
+
+What the smoke runs showed (candidate 10-06, not a task; both turns ok, tests and type check
+passing): the F turn wrote a new helper module and then tried to rewrite the target with a
+`python3` script. That command is outside the repository's Bash allowance, the headless run denied
+it, and the agent ended its turn asking for approval, leaving an unused new file and the targets
+unchanged. R5's first runs met the same denials (57 of 60 runs had at least one) and went on with
+the Edit tool. A turn that stops to wait for an approval nobody can give is an effect of running
+unattended, not of the feedback, and the long fix prompt may meet it more often than the generic
+instruction. As registered ("Problems found there are fixed before the first main run"), it is
+fixed here.
+
+- **Footer, all three arms.** One sentence is added as the footer's last line, after "Do not
+  commit. Stop when you are done.":
+
+  ```
+  This run is unattended: nobody can approve anything. Edit files with the Edit and Write tools; the only commands you can run are the test and type-check commands.
+  ```
+
+  The tools and the Bash allowance do not change. The three prompts still differ only in their
+  first part.
+- **Recorded per second turn** (`r6-runs.csv`, two more columns): `denied_calls`, the number of
+  tool calls the run denied, and `ended_blocked`, 1 when the turn's last tool call was denied (the
+  agent stopped there). A turn that ends blocked is still that arm's version and is not run again.
+- **Reported, secondary, no verdict:** turns that ended blocked per arm, and each comparison's win
+  share without the pairs that hold such a turn.
+- The smoke runs are repeated with the new footer before the main runs; their data stays outside
+  the repository as before. Nothing else changes. No main run and no reading existed when this was
+  written.
