@@ -133,6 +133,13 @@ def main():
             status, data = gh("POST", f"/repos/{fork}/pulls", {
                 "title": title, "body": BODY, "head": f"mg/pr-{r['number']}",
                 "base": f"mg/base-{r['number']}", "maintainer_can_modify": False}, ok=(201,))
+            if status == 422 and "already exists" in json.dumps(data):
+                # an earlier POST created it but its response was lost (a 5xx, then the retry): adopt it
+                owner = fork.split("/")[0]
+                found = gh("GET", f"/repos/{fork}/pulls?state=all&head={owner}:mg/pr-{r['number']}", ok=(200,))[1] or []
+                found = [p for p in found if p["base"]["ref"] == f"mg/base-{r['number']}"]
+                if found:
+                    status, data = 201, found[0]
             if status != 201:
                 sys.exit(f"opening {title} failed: {status} {data}")
             rec = {"match_id": r["match_id"], "repo": r["repo"], "kind": r["kind"],

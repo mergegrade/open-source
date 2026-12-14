@@ -15,7 +15,7 @@ cd "$REPO" || exit 1
 git pull -q --rebase origin claude/m3-candidates || echo "pull failed; continuing with local state"
 
 python3 m3/scripts/forks.py
-status=$?
+rc=$?
 
 if ! git diff --quiet -- m3/fork-prs.tsv || [ -n "$(git ls-files --others -- m3/fork-prs.tsv)" ]; then
   git add m3/fork-prs.tsv
@@ -27,10 +27,10 @@ fi
 
 total=$(($(wc -l < m3/pairs.tsv) - 1))
 opened=$(awk -F'\t' 'NR>1 && $10 != ""' m3/fork-prs.tsv 2>/dev/null | wc -l | tr -d ' ')
-echo "forks.py exit $status; $opened of $total PRs open"
-if [ "$status" -eq 0 ] && [ "$opened" -ge "$total" ]; then
+echo "forks.py exit $rc; $opened of $total PRs open"
+if [ "$rc" -eq 0 ] && [ "$opened" -ge "$total" ]; then
   echo "all PRs open; removing $LABEL"
   rm -f "$HOME/Library/LaunchAgents/$LABEL.plist"
   launchctl bootout "gui/$(id -u)/$LABEL"
 fi
-exit $status
+exit $rc
