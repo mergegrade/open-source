@@ -16,7 +16,7 @@ import {
   harnessError, installFor, laidOverlay, log, py, readCsv, readJsonl, repos, requireEngine, safeWrite, scoreLocal, sh, slug, snapshot,
 } from "./r5-run.mjs";
 import { codeChanges, numstat, scoredPaths, taskFiles, toCsv } from "./r5-lib.mjs";
-import { r6Footer, R6_RUN_COLUMNS, PR_RULE_COLUMNS, S_FIRST_LINE, condOf, mean } from "./r6-lib.mjs";
+import { r6Footer, R6_RUN_COLUMNS, PR_RULE_COLUMNS, S_FIRST_LINE, condOf, denials, mean } from "./r6-lib.mjs";
 import { runCost } from "../agent-pairs/x1.mjs";
 // Imported after r5-run.mjs, which reads INTERNAL_TOKEN first; h15-io.mjs then removes it from the
 // environment, so the agent and the test commands never inherit it.
@@ -125,7 +125,7 @@ async function runOne(t, arm, seq, out, firstDir) {
 
   const row = { task: t.task, arm, seq, status: "", attempts: 0, seconds: "", cost_usd: "", input_tokens: "", output_tokens: "", turns: "",
     target_files: targets.length, start_tests_ok, changed_files: "", added_lines: "", deleted_lines: "", turn_added: 0, turn_deleted: 0,
-    tests_ok: "", typecheck_ok: "", tests_edited: 0, score_start: score_start ?? "", score_after: "" };
+    tests_ok: "", typecheck_ok: "", tests_edited: 0, score_start: score_start ?? "", score_after: "", denied_calls: "", ended_blocked: "" };
 
   let prompt = null;
   if (!targets.length) row.status = "no_target";
@@ -186,6 +186,7 @@ async function runOne(t, arm, seq, out, firstDir) {
   if (a) {
     let cost = {};
     try { cost = runCost(a.stream); } catch { cost = {}; }
+    Object.assign(row, denials(a.stream));
     Object.assign(row, { seconds: a.seconds, cost_usd: cost.costUsd ?? "", input_tokens: cost.inputTokens ?? "", output_tokens: cost.outputTokens ?? "", turns: cost.turns ?? "" });
   }
   return row;
