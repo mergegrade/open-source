@@ -153,3 +153,20 @@ test("harness error: failed process or no successful result, never a timeout", (
 test("csv quoting", () => {
   assert.equal(toCsv([{ a: 'x,"y"', b: null }], ["a", "b"]), 'a,b\n"x,""y""",\n');
 });
+
+test("audit: 20 per class seeded, all of a class with fewer, answers parsed strictly", async () => {
+  const { draw, parseAnswers, header } = await import("./h15-audit.mjs");
+  const runs = Array.from({ length: 120 }, (_, i) => ({ file_id: `h15-${Math.floor(i / 2)}`, prompt: i % 2 ? "P" : "G", structural: i < 30 ? 1 : 0 }));
+  const d = draw(runs);
+  assert.equal(d.length, 40);
+  assert.equal(d.filter((x) => x.rule === 1).length, 20);
+  assert.deepEqual(d, draw([...runs].reverse()));
+  assert.deepEqual(d.map((x) => x.item), Array.from({ length: 40 }, (_, i) => i + 1));
+  const few = draw(runs.map((r, i) => ({ ...r, structural: i < 12 ? 1 : 0 })));
+  assert.equal(few.filter((x) => x.rule === 1).length, 12);
+  assert.equal(few.length, 32);
+  assert.deepEqual([...parseAnswers("| item | answer |\n|---|---|\n| 1 | Y |\n| 2 | N |\n", [1, 2])], [[1, "Y"], [2, "N"]]);
+  assert.equal(parseAnswers("| 1 | Y |\n", [1, 2]), null);
+  assert.equal(parseAnswers("| 1 | Y |\n| 1 | N |\n", [1]), null);
+  assert.ok(header(1, 10).trimEnd().endsWith("Answer from the text only; do not use tools or search."));
+});
