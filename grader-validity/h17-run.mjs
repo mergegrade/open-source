@@ -86,7 +86,12 @@ async function oneRepo(repo, prs) {
       console.log(s.round, s.repo, s.pr, out.row.status, out.row.blocks_src ?? "");
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // A background git process can still be writing into .git; a leftover temp dir is harmless.
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    } catch (err) {
+      console.error(`left ${dir}: ${err.code}`);
+    }
   }
 }
 
