@@ -262,9 +262,10 @@ async function requireEngine() {
 const ledger = () => join(DATA, "engine.jsonl");
 const spent = () => readJsonl(ledger()).reduce((s, l) => s + (l.inputTokens ?? 0) * PRICE_PER_TOKEN, 0);
 
-async function scoreLocal(path, source, purpose) {
+async function scoreLocal(path, source, purpose, { ledgerPath = ledger(), cap = ENGINE_CAP } = {}) {
   if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(ENGINE)) throw new Error("R5_ENGINE must be local");
-  if (spent() >= ENGINE_CAP) throw new Error(`engine spend reached US$${ENGINE_CAP}`);
+  const spentHere = readJsonl(ledgerPath).reduce((s, l) => s + (l.inputTokens ?? 0) * PRICE_PER_TOKEN, 0);
+  if (spentHere >= cap) throw new Error(`engine spend reached US$${cap}`);
   if (!TOKEN) throw new Error("set INTERNAL_TOKEN");
   let res;
   for (let attempt = 1; ; attempt++) {
@@ -277,7 +278,7 @@ async function scoreLocal(path, source, purpose) {
   }
   if (res.status !== 200) throw new Error(`engine ${res.status} for ${path}`);
   const r = (await res.json()).result ?? {};
-  appendFileSync(ledger(), JSON.stringify({ at: new Date().toISOString(), purpose, path, status: r.status, inputTokens: r.inputTokens ?? 0 }) + "\n");
+  appendFileSync(ledgerPath, JSON.stringify({ at: new Date().toISOString(), purpose, path, status: r.status, inputTokens: r.inputTokens ?? 0 }) + "\n");
   return r;
 }
 
@@ -401,9 +402,12 @@ async function smoke(candidate) {
   }
 }
 
+// R6 (r6-run.mjs) builds on these; the commands below run only when this file is the script.
+export { DATA, HERE, MODEL, AGENT_MS, CHECK_MS, TYPECHECK_MS, MAX_RERUNS, PRICE_PER_TOKEN, NO_REPO_SETTINGS, log, ensure, readCsv, readJsonl, repos, slug, cloneOf, git, py, diskGuard, safeWrite, sh, installFor, snapshot, laidOverlay, docsOverlay, requireEngine, scoreLocal, agent, harnessError };
+
 const [step, ...args] = process.argv.slice(2);
-ensure(DATA);
-if (step === "install") {
+if (import.meta.url !== `file://${process.argv[1]}`) { /* imported */ }
+else if ((ensure(DATA), step === "install")) {
   const c = candidatesOf(args[0])[0];
   log(JSON.stringify(installFor(args[0], c.base, repos()[args[0]])));
 } else if (step === "check") check(args[0]);
