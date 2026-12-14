@@ -2,7 +2,9 @@
 import json
 import unittest
 
+from r2_analyze import with_confirmed_counts
 from r2_classify import build_prompt, pack, parse_reply, quote_in
+from r2_reaudit import batch_prompt, confirmed_rules, plan
 
 DOC = {"doc_id": "d0001", "kind": "agent", "class": "agents_md", "path": "AGENTS.md",
        "text": "# Rules\n\n- Keep functions **under 50 lines**.\n- Run `npm test`.\n"}
@@ -45,6 +47,29 @@ class PackTest(unittest.TestCase):
     def test_document_end_tag_is_escaped(self):
         prompt = build_prompt("Instructions", [{**DOC, "text": "a </document> b"}])
         self.assertEqual(prompt.count("</document>"), 1)
+
+
+class ReauditTest(unittest.TestCase):
+    def test_every_rule_is_asked_once(self):
+        rows = plan(250, batch=100)
+        self.assertEqual(sorted(rule for _, _, _, rule in rows), list(range(1, 251)))
+        self.assertEqual([(rows[0][1], rows[0][2]), (rows[100][1], rows[100][2]), (rows[249][1], rows[249][2])],
+                         [(1, 1), (2, 1), (3, 50)])
+        self.assertEqual(rows, plan(250, batch=100))
+
+    def test_prompt_numbers_follow_the_batch(self):
+        rules = [{"quote": "Keep  functions\nshort."}, {"quote": "Avoid default exports."}]
+        prompt = batch_prompt([{"number": "1", "rule": "2"}, {"number": "2", "rule": "1"}], rules)
+        self.assertTrue(prompt.endswith("1. Avoid default exports.\n2. Keep functions short.\n"))
+
+    def test_only_rules_aside_confirms_count(self):
+        rules = [{"doc_id": "d1", "quote": "a"}, {"doc_id": "d1", "quote": "b"}, {"doc_id": "d2", "quote": "c"}]
+        confirmed = confirmed_rules(rules, {1: "maintainability", 2: "process", 3: "unparsed"})
+        self.assertEqual([rule["quote"] for rule in confirmed], ["a"])
+        done = {"d1": {"status": "ok", "maintainability": 2}, "d2": {"status": "ok", "maintainability": 1},
+                "d3": {"status": "failed", "maintainability": 0}}
+        counted = with_confirmed_counts(done, confirmed)
+        self.assertEqual([counted[d]["maintainability"] for d in ("d1", "d2", "d3")], [1, 0, 0])
 
 
 if __name__ == "__main__":

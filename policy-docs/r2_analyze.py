@@ -1,8 +1,9 @@
 """R2 analysis: do the documents carry maintainability rules.
 
 Reads r2-docs.csv, r2-done.jsonl, r2-rules.jsonl and, when present, r2-audit-result.csv
-(item, category) and r2-recall.csv (doc_id, missed). Writes results-r2.md, results-r2.json
-and r2-recall-sample.csv. Verdict rules: PREREGISTRATION-R2-R3A.md.
+(item, category), r2-recall.csv (doc_id, missed) and r2-reaudit-result.csv (Amendment 1: Aside's
+category for every quoted rule). Writes results-r2.md, results-r2.json and r2-recall-sample.csv.
+Verdict rules: PREREGISTRATION-R2-R3A.md and R2-AMENDMENT-1.md.
 """
 import csv
 import json
@@ -11,6 +12,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from r1_analyze import wilson
+from r2_reaudit import aside_categories, confirmed_rules
 
 HERE = Path(__file__).resolve().parent
 SEED = 20261214
@@ -87,6 +89,57 @@ def recall(docs, done):
     return {"read": len(rows), "missed": sum(1 for r in rows if r["missed"] == "1")}
 
 
+def with_confirmed_counts(done, confirmed):
+    """The labelling record with each labelled document's rule count replaced by its confirmed count."""
+    per_doc = Counter(rule["doc_id"] for rule in confirmed)
+    return {doc_id: {**entry, "maintainability": per_doc[doc_id]} if entry["status"] == "ok" else entry
+            for doc_id, entry in done.items()}
+
+
+def retest(rules, categories):
+    """The 40 rules of the first check, labelled by Aside twice: how often the two answers match."""
+    path = HERE / "r2-audit-result.csv"
+    if not path.exists():
+        return None
+    first = {row["item"]: row["category"].strip().lower() for row in csv.DictReader(path.open())}
+    line_of = {(rule["doc_id"], rule["quote"]): line for line, rule in enumerate(rules, 1)}
+    pairs = [(first[row["item"]], categories.get(line_of.get((row["doc_id"], row["quote"]))))
+             for row in csv.DictReader((HERE / "r2-audit.csv").open())]
+    return {"items": len(pairs), "same_category": sum(1 for a, b in pairs if a == b),
+            "same_side": sum(1 for a, b in pairs if (a == "maintainability") == (b == "maintainability")),
+            "maintainability_second_pass": sum(1 for _, b in pairs if b == "maintainability")}
+
+
+def amended(docs, done, rules):
+    """Amendment 1: the measures recomputed on rules that Aside also calls maintainability."""
+    categories = aside_categories()
+    if categories is None:
+        return None
+    ok = {d for d, e in done.items() if e["status"] == "ok"}
+    lines_ok = [line for line, rule in enumerate(rules, 1) if rule["doc_id"] in ok]
+    confirmed = [rule for rule in confirmed_rules(rules, categories) if rule["doc_id"] in ok]
+    counted = with_confirmed_counts(done, confirmed)
+    primary = repo_share(docs, counted, {"A"}, "agent")
+    kept_by_criterion = Counter(rule["criterion"] for rule in confirmed)
+    all_by_criterion = Counter(rules[line - 1]["criterion"] for line in lines_ok)
+    checkable = [rule for rule in confirmed if rule["checkable"] == "yes"]
+    unparsed = sum(1 for line in lines_ok if categories.get(line, "unparsed") == "unparsed")
+    return {
+        "rules": len(lines_ok), "confirmed": len(confirmed), "unparsed": unparsed,
+        "usable": unparsed <= 0.05 * len(lines_ok),
+        "confirmed_share": 100 * len(confirmed) / len(lines_ok) if lines_ok else 0.0,
+        "aside_categories": dict(Counter(categories.get(line, "unparsed") for line in lines_ok).most_common()),
+        "retest": retest(rules, categories),
+        "primary": primary, "carries_maintainability": primary["share"] >= 50 and primary["low"] >= 40,
+        "contributing_all": repo_share(docs, counted, {"A", "P"}, "contributing"),
+        "style_guide_all": repo_share(docs, counted, {"A", "P"}, "style_guide"),
+        "criteria": {name: [kept_by_criterion[name], total] for name, total in all_by_criterion.most_common()},
+        "checkable_rules": len(checkable),
+        "repositories_with_checkable_rule": len({docs[rule["doc_id"]]["repo"] for rule in checkable}),
+        "placement": placement(docs, counted),
+    }
+
+
 def analyze():
     docs, done, rules = load()
     ok = {d: e for d, e in done.items() if e["status"] == "ok"}
@@ -118,6 +171,7 @@ def analyze():
         "checkable_rules": sum(1 for r in rules if r["checkable"] == "yes" and r["doc_id"] in ok),
         "repositories_with_checkable_rule": len(checkable_repos),
         "placement": placement(docs, done),
+        "amended": amended(docs, done, rules),
     }
 
 
@@ -134,6 +188,34 @@ def verdict_line(r):
                 f"is not used; the shares above are for reference only {bar}.")
     carried = "carry" if r["carries_maintainability"] else "do not carry (at this bar)"
     return f"**Verdict:** agent instruction files {carried} maintainability rules {bar}."
+
+
+def amended_report(a):
+    bar = "(bar unchanged: 50% or more, lower bound 40% or more)"
+    carried = "carry" if a["carries_maintainability"] else "do not carry (at this bar)"
+    verdict = (f"**Amended verdict (post hoc):** agent instruction files {carried} maintainability rules {bar}." if a["usable"] else
+               f"**Amended verdict: none.** Aside gave no category for {a['unparsed']} rules, more than 5%.")
+    place = a["placement"]
+    out = ["", "## Amendment 1: rules confirmed by Aside", "",
+           "Written after the preregistered verdict above came out as none (R2-AMENDMENT-1.md). Aside put every quoted rule "
+           "in one of the five categories without seeing the labeller's answer; a rule counts only when both call it maintainability.", "",
+           f"- Confirmed: {a['confirmed']} of {a['rules']} quoted rules ({a['confirmed_share']:.1f}%). Aside's categories: "
+           + ", ".join(f"{name} {count}" for name, count in a["aside_categories"].items()) + "."]
+    if a["retest"]:
+        t = a["retest"]
+        out.append(f"- The {t['items']} rules of the first check, asked twice: same category {t['same_category']}, same side of "
+                   f"maintainability {t['same_side']}; maintainability in the second pass {t['maintainability_second_pass']}.")
+    out += ["", "| repositories with at least one confirmed rule in | repositories | share | Wilson 95% |", "|---|---|---|---|",
+            share_row("agent instruction files (group A, primary)", a["primary"]),
+            share_row("contributing guide (both groups)", a["contributing_all"]),
+            share_row("style guide (both groups)", a["style_guide_all"]), "",
+            verdict, "",
+            "- Confirmed by criterion (confirmed / quoted): "
+            + ", ".join(f"{name} {kept} / {total}" for name, (kept, total) in a["criteria"].items()) + ".",
+            f"- Confirmed rules checkable by a program: {a['checkable_rules']}, in {a['repositories_with_checkable_rule']} repositories.",
+            f"- Placement in the {place['repositories']} group A repositories with both kinds labelled: agent file only "
+            f"{place['agent_only']}, policy document only {place['policy_only']}, both {place['both']}, neither {place['none']}."]
+    return out
 
 
 def report(r):
@@ -168,6 +250,8 @@ def report(r):
             f"- Placement in the {r['placement']['repositories']} group A repositories with both kinds labelled: agent file only "
             f"{r['placement']['agent_only']}, policy document only {r['placement']['policy_only']}, both {r['placement']['both']}, "
             f"neither {r['placement']['none']}."]
+    if r["amended"]:
+        out += amended_report(r["amended"])
     return "\n".join(out) + "\n"
 
 

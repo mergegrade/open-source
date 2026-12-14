@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from r1_analyze import counts, wilson
+from r2_reaudit import aside_categories, confirmed_rules
 from r3a_detect import level_of
 
 HERE = Path(__file__).resolve().parent
@@ -38,8 +39,11 @@ def document_groups():
     return agent, policy
 
 
-def rules_carriers():
-    """Repositories R2 classified, split by whether their documents hold a maintainability rule."""
+def rules_carriers(confirmed_docs=None):
+    """Repositories R2 classified, split by whether their documents hold a maintainability rule.
+
+    With confirmed_docs (R2 Amendment 1) a document holds one only when Aside confirmed a rule in it.
+    """
     done_path = HERE / "r2-done.jsonl"
     if not done_path.exists():
         return None
@@ -49,9 +53,19 @@ def rules_carriers():
         if entry["status"] != "ok":
             continue
         classified.add(entry["repo"])
-        if entry["maintainability"] > 0:
+        holds = entry["maintainability"] > 0 if confirmed_docs is None else entry["doc_id"] in confirmed_docs
+        if holds:
             with_rule.add(entry["repo"])
     return with_rule, classified - with_rule
+
+
+def confirmed_documents():
+    """Documents with a rule both labellers call maintainability; None before the re-audit or when it is unusable."""
+    categories = aside_categories()
+    if categories is None or sum(1 for c in categories.values() if c == "unparsed") > 0.05 * len(categories):
+        return None
+    rules = [json.loads(line) for line in (HERE / "r2-rules.jsonl").open()]
+    return {rule["doc_id"] for rule in confirmed_rules(rules, categories)}
 
 
 def r2_labels_usable():
@@ -96,6 +110,12 @@ def analyze(corrected=False):
         result["with_maintainability_rule"] = distribution(sorted(with_rule), rules)
         result["without_maintainability_rule"] = distribution(sorted(without_rule), rules)
         result["documents_without_gate"] = result["with_maintainability_rule"]["below_two_share"] >= 50
+    confirmed_docs = confirmed_documents()
+    if carriers and confirmed_docs is not None:
+        with_rule, without_rule = rules_carriers(confirmed_docs)
+        result["with_confirmed_rule"] = distribution(sorted(with_rule), rules)
+        result["without_confirmed_rule"] = distribution(sorted(without_rule), rules)
+        result["documents_without_gate_amended"] = result["with_confirmed_rule"]["below_two_share"] >= 50
     return result
 
 
@@ -104,7 +124,9 @@ def table(result):
            "|---|---|---|---|---|---|---|---|---|"]
     rows = dict(result["groups"])
     for key, label in (("with_maintainability_rule", "R2: documents carry a maintainability rule"),
-                       ("without_maintainability_rule", "R2: documents carry none")):
+                       ("without_maintainability_rule", "R2: documents carry none"),
+                       ("with_confirmed_rule", "R2 Amendment 1: documents carry a confirmed rule"),
+                       ("without_confirmed_rule", "R2 Amendment 1: documents carry no confirmed rule")):
         if key in result:
             rows[label] = result[key]
     for name, d in rows.items():
@@ -129,6 +151,10 @@ def report(rule_based, corrected):
         else:
             out += ["", f"**Verdict (sample A): none.** The R2 labels did not pass their precision check, so the rows that use "
                         f"them are for reference only; on those labels the answer would be {verdict} {bar}."]
+        if "documents_without_gate_amended" in rule_based:
+            amended = "yes" if rule_based["documents_without_gate_amended"] else "no"
+            out += ["", f"**Amended verdict (sample A, post hoc, R2-AMENDMENT-1.md):** documents without a quality gate: "
+                        f"**{amended}**, counting only the rules Aside confirmed (same bar)."]
     else:
         out += ["", "The verdict needs R2 (which repositories' documents carry a maintainability rule) and is added then."]
     return "\n".join(out) + "\n"
