@@ -56,6 +56,7 @@ def title_has(title, phrase):
 
 
 def search_issues(phrase, totals):
+    seen = 0
     for page in range(1, 11):
         found = gh("-X", "GET", "search/issues", "-f", f'q="{phrase}" in:title is:issue comments:>0 created:>={SINCE}',
                    "-f", "per_page=100", "-f", f"page={page}")
@@ -65,7 +66,10 @@ def search_issues(phrase, totals):
             yield {"kind": "issue", "repo": item["repository_url"].split("/repos/")[1], "number": item["number"],
                    "url": item["html_url"], "title": item["title"], "created": item["created_at"][:10],
                    "comments": item["comments"], "state": item["state"], "body": item.get("body") or ""}
-        if len(found.get("items", [])) < 100:
+        # A page can hold fewer than 100 items before the end (incomplete results), so stop only
+        # on an empty page or once every result the search can return (at most 1,000) is read.
+        seen += len(found.get("items", []))
+        if not found.get("items") or seen >= min(found.get("total_count", 0), 1000):
             return
 
 
