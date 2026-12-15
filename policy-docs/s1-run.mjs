@@ -11,7 +11,7 @@
 //   node s1-run.mjs csv                         rewrite s1-runs.csv from the jsonl file
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -29,6 +29,7 @@ const PER_REPO = 10;
 const TOTAL = 30;
 const WORK = join(DATA, "work", "s1");
 const CACHE = join(DATA, "work", "cache"); // package manager caches for S1's installs, so they can be removed with the work folder
+const CACHE_ROOM_GB = 6;
 const CHECKS = "s1-task-checks.csv";
 
 /** R5's set-up for the repository, with the yarn release this tree ships. */
@@ -37,8 +38,15 @@ function specOf(repo, rev) {
   return withYarnRelease(repos()[repo], releases);
 }
 
+/** The caches grow with every candidate's package versions: emptied when little room is left. */
+function trimCache() {
+  const s = statfsSync(DATA);
+  if ((s.bavail * s.bsize) / 1e9 < CACHE_ROOM_GB) rmSync(CACHE, { recursive: true, force: true });
+}
+
 function install(repo, rev, spec) {
   keepOnlyInstallOf(repo);
+  trimCache();
   diskGuard();
   return installFor(repo, rev, { ...spec, env: { ...spec.env, npm_config_cache: join(CACHE, "npm"), BUN_INSTALL_CACHE_DIR: join(CACHE, "bun") } });
 }
@@ -116,6 +124,7 @@ function checkOne(c) {
 const pick = () => execFileSync("python3", [join(HERE, "s1_tasks.py"), "pick"], { cwd: HERE });
 
 function checkCandidate(c) {
+  trimCache();
   diskGuard();
   const t0 = Date.now();
   let r;
@@ -404,6 +413,7 @@ async function run() {
   const done = new Set(readJsonl(RUNS).map((r) => `${r.task}:${r.arm}`));
   for (const s of readCsv("s1-schedule.csv")) {
     if (done.has(`${s.task}:${s.arm}`)) continue;
+    trimCache();
     diskGuard();
     log(`run ${s.seq} ${s.task} ${s.arm} start`);
     const row = await runOne(tasks.get(s.task), s.arm, Number(s.seq), join(DATA, "s1-runs", `${s.task}-${s.arm}`));
