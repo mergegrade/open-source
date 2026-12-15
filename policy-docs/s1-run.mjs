@@ -22,7 +22,7 @@ import {
 import { ANALYZER, APP, analyzerFiles, appModules, commitAll, keepOnlyInstallOf, versionOf } from "./r6-run.mjs";
 import { codeChanges, numstat, taskFiles, taskPrompt, toCsv } from "./r5-lib.mjs";
 import { denials, mean, r6Footer } from "./r6-lib.mjs";
-import { bunsSeen, CHECK_COLUMNS, failedTestRuns, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, splitCleanup, testCommands, toolEnv, withYarnRelease, words } from "./s1-lib.mjs";
+import { bunsSeen, CHECK_COLUMNS, failedTestRuns, keepImports, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, splitCleanup, testCommands, toolEnv, withYarnRelease, words, YARN_SCRIPT } from "./s1-lib.mjs";
 import { runCost } from "../agent-pairs/x1.mjs";
 
 const ENGINE_CAP = 5;
@@ -34,18 +34,18 @@ const CACHE_ROOM_GB = 6;
 const CHECKS = "s1-task-checks.csv";
 
 const BUN_ARCHON = join(DATA, "tools", "bun-1.4.5"); // Amendment 2
-const BUN_ENV_FILE = join(DATA, "tools", "archon-env.sh");
+const YARN_ACTUAL = join(DATA, "tools", "yarn"); // Amendment 4
+const TOOLS = { "coleam00/Archon": BUN_ARCHON, "actualbudget/actual": YARN_ACTUAL };
 
-/** R5's set-up for the repository, with the yarn release this tree ships and, for Archon, the
- *  separate bun first on PATH (Amendment 2). */
+/** R5's set-up for the repository, with the yarn release this tree ships and its tool
+ *  folder first on PATH: Archon's bun (Amendment 2), actual's yarn (Amendment 4). */
 function specOf(repo, rev) {
   const releases = git(cloneOf(repo), "ls-tree", "-r", "--name-only", rev, ".yarn/releases").split("\n").filter(Boolean);
   const spec = withYarnRelease(repos()[repo], releases);
-  const env = toolEnv(repo, BUN_ARCHON, BUN_ENV_FILE, process.env.PATH);
-  if (env.CLAUDE_ENV_FILE) {
-    if (versionOf(join(BUN_ARCHON, "bun"), ["--version"]) !== "1.4.5") throw new Error(`no bun 1.4.5 in ${BUN_ARCHON}`);
-    writeFileSync(BUN_ENV_FILE, `export PATH="${BUN_ARCHON}:$PATH"\n`);
-  }
+  const env = toolEnv(repo, TOOLS, process.env.PATH);
+  if (TOOLS[repo] === BUN_ARCHON && versionOf(join(BUN_ARCHON, "bun"), ["--version"]) !== "1.4.5") throw new Error(`no bun 1.4.5 in ${BUN_ARCHON}`);
+  if (TOOLS[repo] === YARN_ACTUAL) writeFileSync(join(ensure(YARN_ACTUAL), "yarn"), YARN_SCRIPT, { mode: 0o755 });
+  if (TOOLS[repo]) writeFileSync(env.CLAUDE_ENV_FILE, `export PATH="${TOOLS[repo]}:$PATH"\n`);
   return { ...spec, repo, env: { ...spec.env, ...env } };
 }
 
@@ -300,7 +300,18 @@ async function cleanup(t, arm, spec, baseState, out) {
   cells.cleanup_tests_edited = edited.length;
   notes.cleanup_tests_put_back = testSide.map((c) => `${c.status} ${c.path}`);
   notes.cleanup_other_put_back = other.map((c) => `${c.status} ${c.path}`);
-  const keptPaths = kept.map((c) => c.path);
+  // Amendment 4: of a package.json the change to `imports` is kept, the rest goes back to the base.
+  const manifests = [];
+  for (const c of other.filter((x) => x.status === "M" && /(^|\/)package\.json$/.test(x.path))) {
+    const text = keepImports(git(WORK, "show", `${rev}:${c.path}`), git(WORK, "show", `:${c.path}`));
+    if (text === null) continue;
+    safeWrite(WORK, c.path, text);
+    git(WORK, "add", "--", c.path);
+    manifests.push(c.path);
+  }
+  notes.cleanup_imports_kept = manifests.length;
+  notes.cleanup_imports_kept_in = manifests;
+  const keptPaths = [...kept.map((c) => c.path), ...manifests];
   const diff = (...flags) => git(WORK, "--literal-pathspecs", "diff", "--cached", "--no-renames", ...flags, rev, "--", ...keptPaths);
   const patch = keptPaths.length ? diff("--binary") : "";
   writeFileSync(join(out, "cleanup.patch"), patch);
@@ -427,6 +438,7 @@ function setup() {
     date: new Date().toISOString(), engine: "http://127.0.0.1:8787 (local wrangler dev, research score, noCache)", engine_cap_usd: ENGINE_CAP, ...commits,
     model: MODEL, agent_timeout_minutes: AGENT_MS / 60000, max_reruns: MAX_RERUNS,
     node: process.version, claude_code: versionOf("claude", ["--version"]), bun: versionOf("bun", ["--version"]), bun_archon: versionOf(join(BUN_ARCHON, "bun"), ["--version"]), npm: versionOf("npm", ["--version"]),
+    yarn_actual: "the work tree's own .yarn/releases file, through ~/r5-data/tools/yarn/yarn",
   };
   writeFileSync(path, JSON.stringify(info, null, 2) + "\n");
 }

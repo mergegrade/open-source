@@ -48,12 +48,74 @@ export function withYarnRelease(spec, releases) {
   return JSON.parse(JSON.stringify(spec).replaceAll(/\.yarn\/releases\/yarn-[\w.-]+?\.cjs/g, own));
 }
 
-/** Amendment 2: Archon's commands and sessions find the separate bun first. Other repositories: {}.
+/** The environment of a repository's commands and sessions: `tools` maps a repository to the folder that
+ *  goes first on PATH (Amendment 2: Archon's bun; Amendment 4: actual's yarn), any other gets {}.
  *  An agent's Bash tool also reads the user's shell profile, which names the system bun; a trial
  *  session showed PATH winning, and CLAUDE_ENV_FILE (a script Claude Code runs before each Bash
  *  command) is set as well so that it does not depend on that. */
-export function toolEnv(repo, bunDir, envFile, path) {
-  return repo === "coleam00/Archon" ? { PATH: `${bunDir}:${path}`, CLAUDE_ENV_FILE: envFile } : {};
+export function toolEnv(repo, tools, path) {
+  const dir = tools[repo];
+  return dir ? { PATH: `${dir}:${path}`, CLAUDE_ENV_FILE: `${dir}/session-env.sh` } : {};
+}
+
+/** The `yarn` command of Amendment 4: runs the release that the tree around the working folder ships. */
+export const YARN_SCRIPT = `#!/bin/sh
+d=$PWD
+while [ "$d" != / ]; do
+  for f in "$d"/.yarn/releases/yarn-*.cjs; do
+    if [ -f "$f" ]; then exec node "$f" "$@"; fi
+  done
+  d=$(dirname "$d")
+done
+echo "yarn: no .yarn/releases in this folder or above it" >&2
+exit 1
+`;
+
+/** Where the value of a top-level key stands in a JSON object's text: [start, end], or null. */
+function valueSpan(text, key) {
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      const from = i;
+      for (i++; text[i] !== '"'; i++) if (text[i] === "\\") i++;
+      const colon = /^\s*:\s*/.exec(text.slice(i + 1));
+      if (start < 0 && depth === 1 && colon && JSON.parse(text.slice(from, i + 1)) === key) {
+        i += colon[0].length;
+        start = i + 1;
+      }
+    } else if (start >= 0 && depth === 1 && (ch === "," || ch === "}")) return [start, start + text.slice(start, i).trimEnd().length];
+    else if (ch === "{" || ch === "[") depth++;
+    else if (ch === "}" || ch === "]") depth--;
+  }
+  return null;
+}
+
+/** Amendment 4: a package.json's text at the base with only the cleanup's `imports` in it, or null when
+ *  that field did not change (or the new text is not a JSON object). The base's formatting stays;
+ *  only a removed `imports`, or a text the edit cannot be made in, is written anew. */
+export function keepImports(baseText, newText) {
+  const object = (text) => { try { const v = JSON.parse(text); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; } };
+  const base = object(baseText);
+  const next = object(newText);
+  if (!base || !next || JSON.stringify(base.imports) === JSON.stringify(next.imports)) return null;
+  const wanted = { ...base, imports: next.imports };
+  if (next.imports === undefined) delete wanted.imports;
+  const indent = /\n([ \t]+)"/.exec(baseText)?.[1] ?? "  ";
+  let out = null;
+  const value = valueSpan(newText, "imports");
+  if (value && next.imports !== undefined) {
+    const raw = newText.slice(...value);
+    const at = valueSpan(baseText, "imports");
+    if (at) out = baseText.slice(0, at[0]) + raw + baseText.slice(at[1]);
+    else {
+      const end = baseText.lastIndexOf("}");
+      out = `${baseText.slice(0, end).trimEnd()}${Object.keys(base).length ? "," : ""}\n${indent}"imports": ${raw}\n${baseText.slice(end)}`;
+    }
+  }
+  if (out && JSON.stringify(object(out)) === JSON.stringify(wanted)) return out;
+  return JSON.stringify(wanted, null, indent) + (baseText.endsWith("\n") ? "\n" : "");
 }
 
 /** Packages whose tests a run from the root never includes (Amendment 3). */

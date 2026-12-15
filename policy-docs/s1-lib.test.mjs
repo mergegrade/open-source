@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bunsSeen, failedTestRuns, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, runsTests, splitCleanup, testCommands, toolEnv, withYarnRelease } from "./s1-lib.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { bunsSeen, failedTestRuns, keepImports, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, runsTests, splitCleanup, testCommands, toolEnv, withYarnRelease, YARN_SCRIPT } from "./s1-lib.mjs";
 
 test("the three lowest scored neighbours, ties by path, unscored passed over", () => {
   const s = (path, score, status = "scored") => ({ path, score, status });
@@ -34,10 +38,36 @@ test("the tree's own yarn release replaces the named one everywhere", () => {
   assert.equal(withYarnRelease(spec, []), spec);
 });
 
-test("only Archon gets the separate bun (Amendment 2)", () => {
-  assert.deepEqual(toolEnv("coleam00/Archon", "/d/bun", "/d/env.sh", "/usr/bin"), { PATH: "/d/bun:/usr/bin", CLAUDE_ENV_FILE: "/d/env.sh" });
-  assert.deepEqual(toolEnv("firebase/firebase-tools", "/d/bun", "/d/env.sh", "/usr/bin"), {});
+test("only a repository with a tool folder gets one (Amendments 2 and 4)", () => {
+  const tools = { "coleam00/Archon": "/d/bun", "actualbudget/actual": "/d/yarn" };
+  assert.deepEqual(toolEnv("coleam00/Archon", tools, "/usr/bin"), { PATH: "/d/bun:/usr/bin", CLAUDE_ENV_FILE: "/d/bun/session-env.sh" });
+  assert.equal(toolEnv("actualbudget/actual", tools, "/usr/bin").PATH, "/d/yarn:/usr/bin");
+  assert.deepEqual(toolEnv("firebase/firebase-tools", tools, "/usr/bin"), {});
   assert.deepEqual(bunsSeen("x bun test v1.4.5 (a) bun test v1.4.5 (a)"), ["1.4.5"]);
+});
+
+test("yarn runs the release of the tree around the working folder (Amendment 4)", () => {
+  const root = mkdtempSync(join(tmpdir(), "s1-yarn-"));
+  try {
+    mkdirSync(join(root, "t", ".yarn", "releases"), { recursive: true });
+    mkdirSync(join(root, "t", "packages", "a b"), { recursive: true });
+    writeFileSync(join(root, "t", ".yarn", "releases", "yarn-4.0.0.cjs"), "console.log(JSON.stringify(process.argv.slice(2)))");
+    writeFileSync(join(root, "yarn"), YARN_SCRIPT, { mode: 0o755 });
+    const run = (cwd) => execFileSync(join(root, "yarn"), ["workspace", "x y", "--z"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    assert.deepEqual(JSON.parse(run(join(root, "t", "packages", "a b"))), ["workspace", "x y", "--z"]);
+    assert.throws(() => run(root));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("of a package.json only the change to `imports` is kept (Amendment 4)", () => {
+  const base = '{\n  "name": "a",\n  "imports": {\n    "#x": "./x.ts"\n  },\n  "files": ["a", "b"],\n  "nested": { "imports": 1 }\n}\n';
+  const edited = base.replace('"./x.ts"', '"./x.ts",\n    "#y{": "./y.ts"').replace('"name": "a"', '"name": "b"').replace('["a", "b"]', '[]');
+  assert.equal(keepImports(base, edited), base.replace('"./x.ts"', '"./x.ts",\n    "#y{": "./y.ts"'));
+  assert.equal(keepImports(base, base.replace('"name": "a"', '"name": "b"')), null);
+  assert.equal(keepImports(base, "{ broken"), null);
+  const none = '{\n  "name": "a"\n}\n';
+  assert.equal(keepImports(none, '{\n  "imports": { "#x": "./x.ts" },\n  "name": "c"\n}\n'), '{\n  "name": "a",\n  "imports": { "#x": "./x.ts" }\n}\n');
+  assert.deepEqual(JSON.parse(keepImports(base, none)), { name: "a", files: ["a", "b"], nested: { imports: 1 } });
 });
 
 test("desktop-client's tests run from their own package (Amendment 3)", () => {
