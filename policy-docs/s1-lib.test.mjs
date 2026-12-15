@@ -16,15 +16,16 @@ test("a cleanup's test files are put back, new ones do not count as edited", () 
   const c = nameStatusZ("M\0src/a.ts\0A\0src/a b.ts\0M\0src/a.test.ts\0A\0src/b.test.ts\0D\0e2e/x.ts\0");
   const out = splitCleanup(c, { "src/a.ts": "source", "src/a b.ts": "source", "src/a.test.ts": "test", "src/b.test.ts": "test", "e2e/x.ts": "heavy" });
   assert.deepEqual(out.kept.map((x) => x.path), ["src/a.ts", "src/a b.ts"]);
-  assert.deepEqual(out.back.map((x) => x.path), ["src/a.test.ts", "src/b.test.ts", "e2e/x.ts"]);
+  assert.deepEqual(out.tests.map((x) => x.path), ["src/a.test.ts", "src/b.test.ts", "e2e/x.ts"]);
   assert.deepEqual(out.edited.map((x) => x.path), ["src/a.test.ts", "e2e/x.ts"]);
 });
 
-test("a cleanup cannot hand settings to the next session", () => {
-  const c = [".claude/settings.json", "packages/a/.claude/settings.local.json", ".mcp.json", ".claude/rules/x.md", "src/settings.json"].map((path) => ({ status: "A", path }));
+test("only code is kept; documents, agent files and settings are put back (Amendment 1)", () => {
+  const c = ["CLAUDE.md", "docs/a.md", ".claude/settings.json", ".claude/hooks/x.mjs", ".mcp.json", "package.json", "src/a.ts", "src/b.tsx"].map((path) => ({ status: "M", path }));
   const out = splitCleanup(c, {});
-  assert.deepEqual(out.kept.map((x) => x.path), [".claude/rules/x.md", "src/settings.json"]);
-  assert.equal(out.settings.length, 3);
+  assert.deepEqual(out.kept.map((x) => x.path), ["src/a.ts", "src/b.tsx"]);
+  assert.equal(out.other.length, 6);
+  assert.equal(out.tests.length, 0);
 });
 
 test("the tree's own yarn release replaces the named one everywhere", () => {

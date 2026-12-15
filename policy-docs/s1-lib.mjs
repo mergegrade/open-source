@@ -1,5 +1,6 @@
 // S1 run script's pure parts (PREREGISTRATION-S1.md, "Arms" and "What a run leaves"). Tested in
 // s1-lib.test.mjs.
+import { CODE } from "./r5-lib.mjs";
 
 export const CHECK_COLUMNS = ["candidate", "status", "reason", "seconds"];
 export const CLEANUP_COLUMNS = ["cleanup_files", "cleanup_cost_usd", "cleanup_seconds", "cleanup_turns", "cleanup_added", "cleanup_deleted", "cleanup_guard_ok", "cleanup_typecheck_ok",
@@ -20,18 +21,15 @@ export function lowestScored(scores, n = 3) {
  *  cleaned neighbours ({path: [tests]}), each once. */
 export const listedTests = (guards, named = {}) => [...new Set([...guards, ...Object.values(named).flat()])];
 
-/** Claude Code settings and MCP files, at any depth: a session must not set up the next one. */
-const SETTINGS = /(^|\/)(\.claude\/settings(\.local)?\.json|\.mcp\.json)$/i;
-
-/** A cleanup turn's changed paths ([{ status, path }]) split by side: kept (outside test, support
- *  and heavy-test files) and put back. `edited` are the ones put back that existed before the turn;
- *  `settings` are agent settings files, never kept. */
-export function splitCleanup(all, sides) {
-  const settings = all.filter((c) => SETTINGS.test(c.path));
-  const changes = all.filter((c) => !SETTINGS.test(c.path));
+/** A cleanup turn's changed paths ([{ status, path }]) split (Amendment 1): `kept`, code files outside
+ *  the test, support and heavy-test sides and outside `.claude/`; `tests`, the test-side files put
+ *  back, of which `edited` existed before the turn; `other`, everything else put back (documents,
+ *  agent instruction files and settings, data files). */
+export function splitCleanup(changes, sides) {
   const isTest = (c) => ["test", "support", "heavy"].includes(sides[c.path]);
-  const back = changes.filter(isTest);
-  return { kept: changes.filter((c) => !isTest(c)), back, edited: back.filter((c) => c.status !== "A"), settings };
+  const isCode = (c) => CODE.test(c.path) && !/(^|\/)\.claude\//i.test(c.path);
+  const tests = changes.filter(isTest);
+  return { kept: changes.filter((c) => !isTest(c) && isCode(c)), tests, edited: tests.filter((c) => c.status !== "A"), other: changes.filter((c) => !isTest(c) && !isCode(c)) };
 }
 
 /** `git diff --name-status -z --no-renames` as [{ status, path }]. */

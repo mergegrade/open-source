@@ -240,8 +240,13 @@ async function cleanup(t, arm, spec, baseState, out) {
   }
   cells.cleanup_files = files.join(" ");
   const named = arm === "E" && files.length ? JSON.parse(execFileSync("python3", [join(HERE, "s1_tasks.py"), "named", cloneOf(t.repo), t.base, ...files], { encoding: "utf8" })) : {};
-  const tests = listedTests(words(t.guard_tests), named);
-  notes.listed_tests = tests;
+  // Amendment 1: a neighbour's test file that does not pass on the base is left out, and recorded.
+  const guards = words(t.guard_tests);
+  const extra = listedTests([], named).filter((p) => !guards.includes(p));
+  const failing = extra.filter((p) => !testsPass(spec, [p], WORK).ok);
+  if (extra.length) rev = baseState(); // the tests may have left files
+  const tests = listedTests(guards, { extra: extra.filter((p) => !failing.includes(p)) });
+  Object.assign(notes, { listed_tests: tests, named_tests_left_out: failing });
 
   const before = await scoresAt(files, rev, `${t.task}-${arm}-cleanup-start`);
   cells.cleanup_score_start = meanScore(before);
@@ -253,8 +258,7 @@ async function cleanup(t, arm, spec, baseState, out) {
   if (!fix) return done("cleanup_no_prompt");
   const prompt = `${fix}\n\n${r6Footer(tests, !!spec.typecheck)}`;
   writeFileSync(join(out, "cleanup-prompt.txt"), prompt);
-  // Not a gate: whether the listed tests pass before the cleanup. The check covers the guard tests
-  // only, so a neighbour's test that already fails here would end as cleanup_invalid.
+  // Not a gate: whether the listed tests, run together, pass before the cleanup.
   notes.listed_tests_ok_before = testsPass(spec, tests, WORK).ok ? 1 : 0;
 
   const s = session(prompt, spec, out, "cleanup-", baseState, `${t.task} ${arm} cleanup`);
@@ -267,12 +271,10 @@ async function cleanup(t, arm, spec, baseState, out) {
 
   git(WORK, "add", "-A");
   const changes = nameStatusZ(git(WORK, "diff", "--cached", "--name-status", "-z", "--no-renames", rev));
-  const { kept, back, edited, settings } = splitCleanup(changes, changes.length ? py("side", ...changes.map((c) => c.path)) : {});
+  const { kept, tests: testSide, edited, other } = splitCleanup(changes, changes.length ? py("side", ...changes.map((c) => c.path)) : {});
   cells.cleanup_tests_edited = edited.length;
-  notes.cleanup_tests_put_back = back.map((c) => `${c.status} ${c.path}`);
-  notes.cleanup_settings_dropped = settings.map((c) => `${c.status} ${c.path}`);
-  // Kept, as the preregistration says (every change outside test files), but the next session reads them: recorded.
-  notes.cleanup_agent_files_kept = kept.filter((c) => /(^|\/)(\.claude\/|(CLAUDE|CLAUDE\.local|AGENTS)\.md$)/i.test(c.path)).map((c) => `${c.status} ${c.path}`);
+  notes.cleanup_tests_put_back = testSide.map((c) => `${c.status} ${c.path}`);
+  notes.cleanup_other_put_back = other.map((c) => `${c.status} ${c.path}`);
   const keptPaths = kept.map((c) => c.path);
   const diff = (...flags) => git(WORK, "--literal-pathspecs", "diff", "--cached", "--no-renames", ...flags, rev, "--", ...keptPaths);
   const patch = keptPaths.length ? diff("--binary") : "";
