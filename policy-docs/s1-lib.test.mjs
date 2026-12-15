@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bunsSeen, failedTestRuns, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, runsTests, splitCleanup, toolEnv, withYarnRelease } from "./s1-lib.mjs";
+import { bunsSeen, failedTestRuns, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, runsTests, splitCleanup, testCommands, toolEnv, withYarnRelease } from "./s1-lib.mjs";
 
 test("the three lowest scored neighbours, ties by path, unscored passed over", () => {
   const s = (path, score, status = "scored") => ({ path, score, status });
@@ -38,6 +38,16 @@ test("only Archon gets the separate bun (Amendment 2)", () => {
   assert.deepEqual(toolEnv("coleam00/Archon", "/d/bun", "/d/env.sh", "/usr/bin"), { PATH: "/d/bun:/usr/bin", CLAUDE_ENV_FILE: "/d/env.sh" });
   assert.deepEqual(toolEnv("firebase/firebase-tools", "/d/bun", "/d/env.sh", "/usr/bin"), {});
   assert.deepEqual(bunsSeen("x bun test v1.4.5 (a) bun test v1.4.5 (a)"), ["1.4.5"]);
+});
+
+test("desktop-client's tests run from their own package (Amendment 3)", () => {
+  const t = ["npx", "vitest", "run"];
+  const repo = "actualbudget/actual";
+  assert.deepEqual(testCommands(repo, t, ["packages/desktop-client/src/a.test.ts"]), [{ cmd: [...t, "src/a.test.ts"], dir: "packages/desktop-client" }]);
+  assert.deepEqual(testCommands(repo, t, ["packages/desktop-client/src/a.test.ts", "packages/api/b.test.ts"]),
+    [{ cmd: [...t, "packages/api/b.test.ts"], dir: "" }, { cmd: [...t, "src/a.test.ts"], dir: "packages/desktop-client" }]);
+  assert.deepEqual(testCommands(repo, t, ["packages/desktop-client-x/a.test.ts"]), [{ cmd: [...t, "packages/desktop-client-x/a.test.ts"], dir: "" }]);
+  assert.deepEqual(testCommands("o/r", t, ["packages/desktop-client/a.test.ts"]), [{ cmd: [...t, "packages/desktop-client/a.test.ts"], dir: "" }]);
 });
 
 test("which commands run tests", () => {

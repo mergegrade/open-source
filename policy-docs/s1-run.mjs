@@ -6,6 +6,7 @@
 //
 //   node s1-run.mjs check <repo>                task check in candidate order until `pick` has 10 tasks (→ s1-task-checks.csv)
 //   node s1-run.mjs checkone <repo>             the next unchecked candidate, when no passed one is left for the smoke runs
+//   node s1-run.mjs recheck <candidate> …       these candidates again, new rows in place of the old (Amendment 3)
 //   INTERNAL_TOKEN=… node s1-run.mjs smoke      the three arms on the first passed candidate that is not a task (→ ~/r5-data/s1-smoke)
 //   INTERNAL_TOKEN=… node s1-run.mjs run        the rows of s1-schedule.csv in order (resumable)
 //   node s1-run.mjs csv                         rewrite s1-runs.csv from the jsonl file
@@ -21,7 +22,7 @@ import {
 import { ANALYZER, APP, analyzerFiles, appModules, commitAll, keepOnlyInstallOf, versionOf } from "./r6-run.mjs";
 import { codeChanges, numstat, taskFiles, taskPrompt, toCsv } from "./r5-lib.mjs";
 import { denials, mean, r6Footer } from "./r6-lib.mjs";
-import { bunsSeen, CHECK_COLUMNS, failedTestRuns, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, splitCleanup, toolEnv, withYarnRelease, words } from "./s1-lib.mjs";
+import { bunsSeen, CHECK_COLUMNS, failedTestRuns, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, splitCleanup, testCommands, toolEnv, withYarnRelease, words } from "./s1-lib.mjs";
 import { runCost } from "../agent-pairs/x1.mjs";
 
 const ENGINE_CAP = 5;
@@ -45,7 +46,7 @@ function specOf(repo, rev) {
     if (versionOf(join(BUN_ARCHON, "bun"), ["--version"]) !== "1.4.5") throw new Error(`no bun 1.4.5 in ${BUN_ARCHON}`);
     writeFileSync(BUN_ENV_FILE, `export PATH="${BUN_ARCHON}:$PATH"\n`);
   }
-  return { ...spec, env: { ...spec.env, ...env } };
+  return { ...spec, repo, env: { ...spec.env, ...env } };
 }
 
 /** The caches grow with every candidate's package versions: emptied when little room is left. */
@@ -83,7 +84,11 @@ function command(cmd, dir, timeout, env) {
   return r;
 }
 
-const testsPass = (spec, tests, dir) => command([...spec.test, ...tests], dir, CHECK_MS, spec.env);
+/** Runs `tests`; ok when every command they need passes, each with its own time limit. */
+function testsPass(spec, tests, dir) {
+  const runs = testCommands(spec.repo, spec.test, tests).map((c) => command(c.cmd, join(dir, c.dir), CHECK_MS, spec.env));
+  return { ok: runs.every((r) => r.ok), timedOut: runs.some((r) => r.timedOut), out: runs.map((r) => r.out).join("\n") };
+}
 
 /** The type check: "" when the repository has none, else 1 or 0. */
 function typecheck(spec, dir, logPath = null) {
@@ -140,7 +145,8 @@ function checkCandidate(c) {
   let r;
   try { r = checkOne(c); } finally { rmSync(WORK, { recursive: true, force: true }); }
   const row = { candidate: c.candidate, ...r, seconds: Math.round((Date.now() - t0) / 1000) };
-  writeFileSync(join(HERE, CHECKS), toCsv([...readCsv(CHECKS), row], CHECK_COLUMNS));
+  const others = readCsv(CHECKS).filter((r) => r.candidate !== c.candidate);
+  writeFileSync(join(HERE, CHECKS), toCsv([...others, row].sort((a, b) => (a.candidate < b.candidate ? -1 : 1)), CHECK_COLUMNS));
   log(c.candidate, row.status, row.reason, `${row.seconds}s`);
   return row;
 }
@@ -157,6 +163,14 @@ function check(repo) {
     if (checkCandidate(c).status === "passed") pick();
   }
   log(`${repo}: ${readCsv("s1-tasks.csv").filter((t) => t.repo === repo).length} tasks`);
+}
+
+/** The named candidates, in candidate order, whether checked before or not; a new row replaces the old. */
+function recheck(ids) {
+  const chosen = readCsv("s1-task-candidates.csv").filter((c) => ids.includes(c.candidate));
+  if (chosen.length !== ids.length) throw new Error("unknown candidate");
+  for (const c of chosen) checkCandidate(c);
+  pick();
 }
 
 function checkNext(repo) {
@@ -455,13 +469,14 @@ async function smoke() {
   }
 }
 
-const [step, arg] = process.argv.slice(2);
+const [step, arg, ...more] = process.argv.slice(2);
 if (step === "check" && arg) check(arg);
 else if (step === "checkone" && arg) checkNext(arg);
+else if (step === "recheck" && arg) recheck([arg, ...more]);
 else if (step === "smoke") await smoke();
 else if (step === "run") await run();
 else if (step === "csv") writeCsv();
 else {
-  console.error("usage: node s1-run.mjs check <repo> | checkone <repo> | smoke | run | csv");
+  console.error("usage: node s1-run.mjs check <repo> | checkone <repo> | recheck <candidate> … | smoke | run | csv");
   process.exit(2);
 }

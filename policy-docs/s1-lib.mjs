@@ -56,6 +56,22 @@ export function toolEnv(repo, bunDir, envFile, path) {
   return repo === "coleam00/Archon" ? { PATH: `${bunDir}:${path}`, CLAUDE_ENV_FILE: envFile } : {};
 }
 
+/** Packages whose tests a run from the root never includes (Amendment 3). */
+const OWN_ROOT = { "actualbudget/actual": ["packages/desktop-client"] };
+
+/** The commands that run `tests`, as [{ cmd, dir }], dir relative to the tree: one from the root, and
+ *  one from the package's folder, with package-relative paths, per package of OWN_ROOT. */
+export function testCommands(repo, test, tests) {
+  const out = [];
+  let rest = tests;
+  for (const dir of OWN_ROOT[repo] ?? []) {
+    const own = rest.filter((p) => p.startsWith(`${dir}/`));
+    rest = rest.filter((p) => !own.includes(p));
+    if (own.length) out.push({ cmd: [...test, ...own.map((p) => p.slice(dir.length + 1))], dir });
+  }
+  return rest.length || !out.length ? [{ cmd: [...test, ...rest], dir: "" }, ...out] : out;
+}
+
 /** The bun releases whose test runner printed its banner in a stream ("bun test v1.4.5 (…)"). */
 export const bunsSeen = (stream) => [...new Set([...stream.matchAll(/bun test v(\d+\.\d+\.\d+)/g)].map((m) => m[1]))].sort();
 
