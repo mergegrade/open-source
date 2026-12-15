@@ -43,13 +43,35 @@ function install(repo, rev, spec) {
   return installFor(repo, rev, { ...spec, env: { ...spec.env, npm_config_cache: join(CACHE, "npm"), BUN_INSTALL_CACHE_DIR: join(CACHE, "bun") } });
 }
 
-const testsPass = (spec, tests, dir) => sh([...spec.test, ...tests], dir, CHECK_MS, spec.env);
+/** Stops what a timed-out command left running: the time limit ends only the process it started, not
+ *  that one's children (two of R5's checks kept a core busy for hours). Only processes whose
+ *  working folder is inside S1's work tree are stopped. */
+function stopLeftovers() {
+  let listing = "";
+  try { listing = execFileSync("lsof", ["-a", "-d", "cwd", "-u", String(process.getuid()), "-Fpn"], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }); } catch (err) { listing = err.stdout ?? ""; }
+  let pid = null;
+  for (const line of listing.split("\n")) {
+    if (line[0] === "p") pid = Number(line.slice(1));
+    else if (line[0] === "n" && (line.slice(1) === WORK || line.startsWith(`n${WORK}/`)) && pid !== process.pid) {
+      try { process.kill(pid, "SIGKILL"); log(`stopped leftover process ${pid}`); } catch { /* already gone */ }
+    }
+  }
+}
+
+/** A command in the work tree; after a timeout its children are stopped too. */
+function command(cmd, dir, timeout, env) {
+  const r = sh(cmd, dir, timeout, env);
+  if (r.timedOut) stopLeftovers();
+  return r;
+}
+
+const testsPass = (spec, tests, dir) => command([...spec.test, ...tests], dir, CHECK_MS, spec.env);
 
 /** The type check: "" when the repository has none, else 1 or 0. */
 function typecheck(spec, dir, logPath = null) {
   if (!spec.typecheck) return "";
   for (const cmd of spec.typecheck) {
-    const r = sh(cmd, dir, TYPECHECK_MS, spec.env);
+    const r = command(cmd, dir, TYPECHECK_MS, spec.env);
     if (logPath) writeFileSync(logPath, r.out);
     if (!r.ok) return 0;
   }
@@ -168,6 +190,7 @@ function session(prompt, spec, out, prefix, start, label) {
     const state = start();
     moveAgentMemory(out, `before-${prefix}${attempts}`);
     const a = agent(prompt, WORK, spec);
+    stopLeftovers(); // a command the session left running must not touch the tree or the next run
     writeFileSync(join(out, `${prefix}stream-${attempts}.jsonl`), a.stream);
     if (a.stderr) writeFileSync(join(out, `${prefix}stderr-${attempts}.txt`), a.stderr);
     const memory = moveAgentMemory(out, `after-${prefix}${attempts}`);
