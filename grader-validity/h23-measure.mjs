@@ -35,7 +35,7 @@ export function uniqueVersions(rows) {
 
 const csvCell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
 
-async function makeLinter(analyzerDir, cwd, functionCounts) {
+export async function makeLinter(analyzerDir, cwd, functionCounts) {
   const { rubricConfig } = await import(pathToFileURL(join(analyzerDir, "src/eslint-config.mjs")).href);
   const req = createRequire(join(analyzerDir, "package.json"));
   const { ESLint } = await import(pathToFileURL(req.resolve("eslint")).href);
@@ -43,7 +43,7 @@ async function makeLinter(analyzerDir, cwd, functionCounts) {
   return new ESLint({ cwd, overrideConfigFile: true, errorOnUnmatchedPattern: false, overrideConfig: config });
 }
 
-async function measure(linter, functionCounts, cwd, n, version, text) {
+export async function measure(linter, functionCounts, cwd, n, version, text) {
   const filePath = join(cwd, String(n), version.path);
   const [result] = await linter.lintText(text, { filePath });
   if (result.messages.some((m) => m.fatal)) return { status: "parse_error" };
