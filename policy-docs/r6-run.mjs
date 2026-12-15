@@ -257,8 +257,12 @@ async function smoke() {
   }
 }
 
+// S1 (s1-run.mjs) builds on these; the commands below run only when this file is the script.
+export { commitAll, keepOnlyInstallOf, versionOf, APP, ANALYZER, analyzerFiles, appModules };
+
 const step = process.argv[2];
-if (step === "run") await run();
+if (import.meta.url !== `file://${process.argv[1]}`) { /* imported */ }
+else if (step === "run") await run();
 else if (step === "smoke") await smoke();
 else if (step === "csv") writeCsvs();
 else {
