@@ -22,7 +22,7 @@ What the result cannot carry:
 
 1. **The reading does not discriminate.** Of 210 items, no item has both labellers on "before";
    Claude Code picked "before" 7 times and Aside never. The generic instruction, which changed a
-   median of 39 lines and moved the score by 0.6 to 1.7 points, is picked as often as the fix
+   median of 36 to 39 lines and moved the score by 0.6 to 1.7 points, is picked as often as the fix
    prompt. Fix prompt minus generic: 0.0 points. The score link is empty for the same reason
    (after is picked whether or not the score rose).
 2. **One model family wrote, graded and read.** The changes were made by claude-sonnet-5-5, the
