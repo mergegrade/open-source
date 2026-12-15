@@ -235,9 +235,10 @@ async function cleanup(t, arm, spec, baseState, out) {
 
   git(WORK, "add", "-A");
   const changes = nameStatusZ(git(WORK, "diff", "--cached", "--name-status", "-z", "--no-renames", rev));
-  const { kept, back, edited } = splitCleanup(changes, changes.length ? py("side", ...changes.map((c) => c.path)) : {});
+  const { kept, back, edited, settings } = splitCleanup(changes, changes.length ? py("side", ...changes.map((c) => c.path)) : {});
   cells.cleanup_tests_edited = edited.length;
   notes.cleanup_tests_put_back = back.map((c) => `${c.status} ${c.path}`);
+  notes.cleanup_settings_dropped = settings.map((c) => `${c.status} ${c.path}`);
   const keptPaths = kept.map((c) => c.path);
   const diff = (...flags) => git(WORK, "--literal-pathspecs", "diff", "--cached", "--no-renames", ...flags, rev, "--", ...keptPaths);
   const patch = keptPaths.length ? diff("--binary") : "";
@@ -301,7 +302,8 @@ async function runOne(t, arm, seq, out) {
   const taskStart = () => {
     baseState();
     if (patch) applyPatch(patch);
-    for (const [path, data] of Object.entries(laidData)) safeWrite(WORK, path, data);
+    // The settings files go last and again: the kept change must not bring one back for the next session.
+    for (const [path, data] of Object.entries({ ...laidData, ...NO_REPO_SETTINGS })) safeWrite(WORK, path, data);
     return commitAll(WORK, "task start");
   };
   let start = taskStart();

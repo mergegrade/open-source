@@ -20,6 +20,13 @@ test("a cleanup's test files are put back, new ones do not count as edited", () 
   assert.deepEqual(out.edited.map((x) => x.path), ["src/a.test.ts", "e2e/x.ts"]);
 });
 
+test("a cleanup cannot hand settings to the next session", () => {
+  const c = [".claude/settings.json", "packages/a/.claude/settings.local.json", ".mcp.json", ".claude/rules/x.md", "src/settings.json"].map((path) => ({ status: "A", path }));
+  const out = splitCleanup(c, {});
+  assert.deepEqual(out.kept.map((x) => x.path), [".claude/rules/x.md", "src/settings.json"]);
+  assert.equal(out.settings.length, 3);
+});
+
 test("the tree's own yarn release replaces the named one everywhere", () => {
   const spec = { install: [["node", ".yarn/releases/yarn-4.19.0.cjs", "install"]], bash: ["Bash(node .yarn/releases/yarn-4.19.0.cjs:*)"] };
   assert.deepEqual(withYarnRelease(spec, [".yarn/releases/yarn-4.17.1.cjs"]), { install: [["node", ".yarn/releases/yarn-4.17.1.cjs", "install"]], bash: ["Bash(node .yarn/releases/yarn-4.17.1.cjs:*)"] });

@@ -20,12 +20,18 @@ export function lowestScored(scores, n = 3) {
  *  cleaned neighbours ({path: [tests]}), each once. */
 export const listedTests = (guards, named = {}) => [...new Set([...guards, ...Object.values(named).flat()])];
 
+/** Claude Code settings and MCP files, at any depth: a session must not set up the next one. */
+const SETTINGS = /(^|\/)(\.claude\/settings(\.local)?\.json|\.mcp\.json)$/i;
+
 /** A cleanup turn's changed paths ([{ status, path }]) split by side: kept (outside test, support
- *  and heavy-test files) and put back. `edited` are the ones put back that existed before the turn. */
-export function splitCleanup(changes, sides) {
+ *  and heavy-test files) and put back. `edited` are the ones put back that existed before the turn;
+ *  `settings` are agent settings files, never kept. */
+export function splitCleanup(all, sides) {
+  const settings = all.filter((c) => SETTINGS.test(c.path));
+  const changes = all.filter((c) => !SETTINGS.test(c.path));
   const isTest = (c) => ["test", "support", "heavy"].includes(sides[c.path]);
   const back = changes.filter(isTest);
-  return { kept: changes.filter((c) => !isTest(c)), back, edited: back.filter((c) => c.status !== "A") };
+  return { kept: changes.filter((c) => !isTest(c)), back, edited: back.filter((c) => c.status !== "A"), settings };
 }
 
 /** `git diff --name-status -z --no-renames` as [{ status, path }]. */
