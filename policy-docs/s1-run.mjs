@@ -21,7 +21,7 @@ import {
 import { ANALYZER, APP, analyzerFiles, appModules, commitAll, keepOnlyInstallOf, versionOf } from "./r6-run.mjs";
 import { codeChanges, numstat, taskFiles, taskPrompt, toCsv } from "./r5-lib.mjs";
 import { denials, mean, r6Footer } from "./r6-lib.mjs";
-import { CHECK_COLUMNS, failedTestRuns, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, splitCleanup, withYarnRelease, words } from "./s1-lib.mjs";
+import { bunsSeen, CHECK_COLUMNS, failedTestRuns, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, splitCleanup, toolEnv, withYarnRelease, words } from "./s1-lib.mjs";
 import { runCost } from "../agent-pairs/x1.mjs";
 
 const ENGINE_CAP = 5;
@@ -32,10 +32,20 @@ const CACHE = join(DATA, "work", "cache"); // package manager caches for S1's in
 const CACHE_ROOM_GB = 6;
 const CHECKS = "s1-task-checks.csv";
 
-/** R5's set-up for the repository, with the yarn release this tree ships. */
+const BUN_ARCHON = join(DATA, "tools", "bun-1.4.5"); // Amendment 2
+const BUN_ENV_FILE = join(DATA, "tools", "archon-env.sh");
+
+/** R5's set-up for the repository, with the yarn release this tree ships and, for Archon, the
+ *  separate bun first on PATH (Amendment 2). */
 function specOf(repo, rev) {
   const releases = git(cloneOf(repo), "ls-tree", "-r", "--name-only", rev, ".yarn/releases").split("\n").filter(Boolean);
-  return withYarnRelease(repos()[repo], releases);
+  const spec = withYarnRelease(repos()[repo], releases);
+  const env = toolEnv(repo, BUN_ARCHON, BUN_ENV_FILE, process.env.PATH);
+  if (env.CLAUDE_ENV_FILE) {
+    if (versionOf(join(BUN_ARCHON, "bun"), ["--version"]) !== "1.4.5") throw new Error(`no bun 1.4.5 in ${BUN_ARCHON}`);
+    writeFileSync(BUN_ENV_FILE, `export PATH="${BUN_ARCHON}:$PATH"\n`);
+  }
+  return { ...spec, env: { ...spec.env, ...env } };
 }
 
 /** The caches grow with every candidate's package versions: emptied when little room is left. */
@@ -265,6 +275,7 @@ async function cleanup(t, arm, spec, baseState, out) {
   rev = s.state;
   notes.cleanup_attempts = s.attempts;
   notes.cleanup_memory = s.memory;
+  notes.cleanup_buns_seen = bunsSeen(s.a.stream);
   const cost = costOf(s.a.stream);
   const { denied_calls, ended_blocked } = denials(s.a.stream);
   Object.assign(cells, { cleanup_cost_usd: cost.costUsd ?? "", cleanup_seconds: s.a.seconds, cleanup_turns: cost.turns ?? "", cleanup_denied_calls: denied_calls, cleanup_ended_blocked: ended_blocked });
@@ -350,6 +361,7 @@ async function runOne(t, arm, seq, out) {
   const s = session(prompt, spec, out, "", taskStart, `${t.task} ${arm}`);
   start = s.state;
   notes.memory = s.memory;
+  notes.buns_seen = bunsSeen(s.a.stream);
   Object.assign(row, { status: s.status, attempts: s.attempts, seconds: s.a.seconds });
   const cost = costOf(s.a.stream);
   Object.assign(row, { cost_usd: cost.costUsd ?? "", input_tokens: cost.inputTokens ?? "", output_tokens: cost.outputTokens ?? "", turns: cost.turns ?? "", ...denials(s.a.stream) });
@@ -400,7 +412,7 @@ function setup() {
   const info = {
     date: new Date().toISOString(), engine: "http://127.0.0.1:8787 (local wrangler dev, research score, noCache)", engine_cap_usd: ENGINE_CAP, ...commits,
     model: MODEL, agent_timeout_minutes: AGENT_MS / 60000, max_reruns: MAX_RERUNS,
-    node: process.version, claude_code: versionOf("claude", ["--version"]), bun: versionOf("bun", ["--version"]), npm: versionOf("npm", ["--version"]),
+    node: process.version, claude_code: versionOf("claude", ["--version"]), bun: versionOf("bun", ["--version"]), bun_archon: versionOf(join(BUN_ARCHON, "bun"), ["--version"]), npm: versionOf("npm", ["--version"]),
   };
   writeFileSync(path, JSON.stringify(info, null, 2) + "\n");
 }

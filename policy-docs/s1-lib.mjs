@@ -48,6 +48,17 @@ export function withYarnRelease(spec, releases) {
   return JSON.parse(JSON.stringify(spec).replaceAll(/\.yarn\/releases\/yarn-[\w.-]+?\.cjs/g, own));
 }
 
+/** Amendment 2: Archon's commands and sessions find the separate bun first. Other repositories: {}.
+ *  An agent's Bash tool also reads the user's shell profile, which names the system bun; a trial
+ *  session showed PATH winning, and CLAUDE_ENV_FILE (a script Claude Code runs before each Bash
+ *  command) is set as well so that it does not depend on that. */
+export function toolEnv(repo, bunDir, envFile, path) {
+  return repo === "coleam00/Archon" ? { PATH: `${bunDir}:${path}`, CLAUDE_ENV_FILE: envFile } : {};
+}
+
+/** The bun releases whose test runner printed its banner in a stream ("bun test v1.4.5 (…)"). */
+export const bunsSeen = (stream) => [...new Set([...stream.matchAll(/bun test v(\d+\.\d+\.\d+)/g)].map((m) => m[1]))].sort();
+
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Whether a Bash command names one of the test paths or starts the test command (at the start of
