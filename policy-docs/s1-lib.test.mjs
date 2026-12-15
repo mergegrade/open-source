@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bunsSeen, failedTestRuns, keepImports, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, runsTests, splitCleanup, testCommands, toolEnv, withYarnRelease, YARN_SCRIPT } from "./s1-lib.mjs";
+import { amend5Due, bunsSeen, failedTestRuns, keepImports, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, runsTests, splitCleanup, testCommands, testRuns, toolEnv, withYarnRelease, YARN_SCRIPT } from "./s1-lib.mjs";
 
 test("the three lowest scored neighbours, ties by path, unscored passed over", () => {
   const s = (path, score, status = "scored") => ({ path, score, status });
@@ -78,6 +78,23 @@ test("desktop-client's tests run from their own package (Amendment 3)", () => {
     [{ cmd: [...t, "packages/api/b.test.ts"], dir: "" }, { cmd: [...t, "src/a.test.ts"], dir: "packages/desktop-client" }]);
   assert.deepEqual(testCommands(repo, t, ["packages/desktop-client-x/a.test.ts"]), [{ cmd: [...t, "packages/desktop-client-x/a.test.ts"], dir: "" }]);
   assert.deepEqual(testCommands("o/r", t, ["packages/desktop-client/a.test.ts"]), [{ cmd: [...t, "packages/desktop-client/a.test.ts"], dir: "" }]);
+});
+
+test("tests that failed together before the cleanup are run one file at a time (Amendment 5)", () => {
+  const t = ["npx", "vitest", "run"];
+  const own = "packages/desktop-client/src/a.test.ts";
+  assert.deepEqual(testRuns("o/r", t, ["a.test.ts", "b.test.ts"]), [{ cmd: [...t, "a.test.ts", "b.test.ts"], dir: "" }]);
+  assert.deepEqual(testRuns("o/r", t, ["a.test.ts", "b.test.ts"], true), [{ cmd: [...t, "a.test.ts"], dir: "" }, { cmd: [...t, "b.test.ts"], dir: "" }]);
+  assert.deepEqual(testRuns("actualbudget/actual", t, [own, "b.test.ts"], true), [{ cmd: [...t, "src/a.test.ts"], dir: "packages/desktop-client" }, { cmd: [...t, "b.test.ts"], dir: "" }]);
+});
+
+test("only rows failed by the old check are due again (Amendment 5)", () => {
+  const row = { status: "cleanup_invalid" };
+  assert.ok(amend5Due(row, { listed_tests_ok_before: 0 }));
+  assert.ok(!amend5Due(row, { listed_tests_ok_before: 1 }));
+  assert.ok(!amend5Due(row, { listed_tests_ok_before: 0, cleanup_checked_apart: 1 }));
+  assert.ok(!amend5Due({ status: "cleanup_error" }, { listed_tests_ok_before: 0 }));
+  assert.ok(!amend5Due({ status: "ok" }, { listed_tests_ok_before: 0 }));
 });
 
 test("which commands run tests", () => {

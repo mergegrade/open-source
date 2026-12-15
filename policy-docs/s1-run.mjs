@@ -22,7 +22,7 @@ import {
 import { ANALYZER, APP, analyzerFiles, appModules, commitAll, keepOnlyInstallOf, versionOf } from "./r6-run.mjs";
 import { codeChanges, numstat, taskFiles, taskPrompt, toCsv } from "./r5-lib.mjs";
 import { denials, mean, r6Footer } from "./r6-lib.mjs";
-import { bunsSeen, CHECK_COLUMNS, failedTestRuns, keepImports, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, splitCleanup, testCommands, toolEnv, withYarnRelease, words, YARN_SCRIPT } from "./s1-lib.mjs";
+import { amend5Due, bunsSeen, CHECK_COLUMNS, failedTestRuns, keepImports, listedTests, lowestScored, nameStatusZ, RUN_COLUMNS, splitCleanup, testRuns, toolEnv, withYarnRelease, words, YARN_SCRIPT } from "./s1-lib.mjs";
 import { runCost } from "../agent-pairs/x1.mjs";
 
 const ENGINE_CAP = 5;
@@ -84,9 +84,10 @@ function command(cmd, dir, timeout, env) {
   return r;
 }
 
-/** Runs `tests`; ok when every command they need passes, each with its own time limit. */
-function testsPass(spec, tests, dir) {
-  const runs = testCommands(spec.repo, spec.test, tests).map((c) => command(c.cmd, join(dir, c.dir), CHECK_MS, spec.env));
+/** Runs `tests`, with `apart` one file at a time (Amendment 5); ok when every command they need
+ *  passes, each with its own time limit. */
+function testsPass(spec, tests, dir, apart = false) {
+  const runs = testRuns(spec.repo, spec.test, tests, apart).map((c) => command(c.cmd, join(dir, c.dir), CHECK_MS, spec.env));
   return { ok: runs.every((r) => r.ok), timedOut: runs.some((r) => r.timedOut), out: runs.map((r) => r.out).join("\n") };
 }
 
@@ -282,7 +283,8 @@ async function cleanup(t, arm, spec, baseState, out) {
   if (!fix) return done("cleanup_no_prompt");
   const prompt = `${fix}\n\n${r6Footer(tests, !!spec.typecheck)}`;
   writeFileSync(join(out, "cleanup-prompt.txt"), prompt);
-  // Not a gate: whether the listed tests, run together, pass before the cleanup.
+  // Whether the listed tests, run together, pass before the cleanup. Where they do not, the checks
+  // after it run them one file at a time (Amendment 5).
   notes.listed_tests_ok_before = testsPass(spec, tests, WORK).ok ? 1 : 0;
 
   const s = session(prompt, spec, out, "cleanup-", baseState, `${t.task} ${arm} cleanup`);
@@ -320,28 +322,50 @@ async function cleanup(t, arm, spec, baseState, out) {
   if (s.status !== "ok") { notes.cleanup_end = s.status; return done("cleanup_error"); }
   if (!patch) return done("cleanup_empty");
 
-  // The cleaned state, built fresh from the base and the kept change.
+  Object.assign(cells, await checkCleaned(spec, notes, baseState, out, (rev) => scoresAt(files, rev, `${t.task}-${arm}-cleanup-after`)));
+  return done(invalid(cells) ? "cleanup_invalid" : "", join(out, "cleanup.patch"));
+}
+
+const invalid = (cells) => cells.cleanup_guard_ok === 0 || cells.cleanup_typecheck_ok === 0;
+
+/** The cleaned state, built fresh from the base and the kept change, and its checks as cells. */
+async function checkCleaned(spec, notes, baseState, out, scores) {
   baseState();
   applyPatch(join(out, "cleanup.patch"));
   const cleaned = commitAll(WORK, "cleanup");
-  cells.cleanup_score_after = meanScore(await scoresAt(files, cleaned, `${t.task}-${arm}-cleanup-after`));
-  const guard = testsPass(spec, tests, WORK);
+  const cells = scores ? { cleanup_score_after: meanScore(await scores(cleaned)) } : {};
+  const apart = notes.listed_tests_ok_before === 0;
+  notes.cleanup_checked_apart = apart ? 1 : 0;
+  const guard = testsPass(spec, notes.listed_tests, WORK, apart);
   writeFileSync(join(out, "cleanup-tests.log"), guard.out);
   cells.cleanup_guard_ok = guard.ok ? 1 : 0;
   cells.cleanup_typecheck_ok = typecheck(spec, WORK, join(out, "cleanup-typecheck.log"));
-  return done(cells.cleanup_guard_ok === 0 || cells.cleanup_typecheck_ok === 0 ? "cleanup_invalid" : "", join(out, "cleanup.patch"));
+  return cells;
+}
+
+/** Amendment 5: a finished row whose cleanup was failed by a test run that failed before it as well.
+ *  Its kept change is checked again; the row as it was goes into its notes, its logs are kept. */
+async function cleanupAgain(spec, was, notes, baseState, out) {
+  notes.before_amendment_5 ??= was;
+  for (const name of ["tests", "typecheck"]) {
+    const [log, kept] = [`cleanup-${name}.log`, `cleanup-${name}-before-amendment-5.log`].map((f) => join(out, f));
+    if (existsSync(log) && !existsSync(kept)) renameSync(log, kept);
+  }
+  const cells = { ...was, ...(await checkCleaned(spec, notes, baseState, out)) };
+  return { status: invalid(cells) ? "cleanup_invalid" : "", cells, patch: join(out, "cleanup.patch"), notes };
 }
 
 const applyPatch = (path) => execFileSync("git", ["apply", "--whitespace=nowarn", path], { cwd: WORK, maxBuffer: 1 << 30 });
 
 // ---- one row: task and arm ----
 
-async function runOne(t, arm, seq, out) {
+/** `earlier`, { row, notes } of a finished row, checks its kept cleanup again (Amendment 5). */
+async function runOne(t, arm, seq, out, earlier = null) {
   const spec = specOf(t.repo, t.base);
   const inst = install(t.repo, t.base, spec);
   if (!inst.ok) throw new Error(`install failed for ${t.repo} ${t.base}`);
   // A row cut off before it was recorded starts over; what it left is kept beside it.
-  if (existsSync(out)) renameSync(out, `${out}.interrupted-${Date.now()}`);
+  if (!earlier && existsSync(out)) renameSync(out, `${out}.interrupted-${Date.now()}`);
   ensure(out);
   await requireEngine();
 
@@ -364,7 +388,7 @@ async function runOne(t, arm, seq, out) {
 
   let patch = null;
   if (arm !== "N") {
-    const c = await cleanup(t, arm, spec, baseState, out);
+    const c = earlier ? await cleanupAgain(spec, earlier.row, earlier.notes, baseState, out) : await cleanup(t, arm, spec, baseState, out);
     Object.assign(row, c.cells);
     notes = c.notes;
     if (c.status) { row.status = c.status; return finish(); }
@@ -412,7 +436,9 @@ async function runOne(t, arm, seq, out) {
     if (c.status !== "D") copyOut("", c.path, join(out, "files", "end"));
   }
   row.target_score_after = meanScore(await scoresAt(targets, "", `${t.task}-${arm}-after`));
-  const ran = testsPass(spec, tests, WORK);
+  const apart = notes.listed_tests_ok_before === 0; // Amendment 5, point 4
+  if (arm !== "N") notes.task_tests_checked_apart = apart ? 1 : 0;
+  const ran = testsPass(spec, tests, WORK, apart);
   writeFileSync(join(out, "task-tests.log"), ran.out);
   row.tests_ok = ran.ok ? 1 : 0;
   row.typecheck_ok = typecheck(spec, WORK, join(out, "task-typecheck.log"));
@@ -463,6 +489,28 @@ async function run() {
   }
 }
 
+/** Amendment 5, point 3: after the other rows, each finished row it touches is checked again and, if
+ *  its cleaned state is valid, gets its task run. The row then moves to the end of the file. */
+async function amend5() {
+  setup();
+  const rows = readJsonl(RUNS);
+  if (rows.length !== readCsv("s1-schedule.csv").length) throw new Error(`${rows.length} rows: the other rows come first`);
+  const tasks = new Map(readCsv("s1-tasks.csv").map((t) => [t.task, t]));
+  const outOf = (r) => join(DATA, "s1-runs", `${r.task}-${r.arm}`);
+  const notesOf = (r) => { const p = join(outOf(r), "notes.json"); return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {}; };
+  for (const was of rows.filter((r) => amend5Due(r, notesOf(r)))) {
+    diskGuard();
+    log(`amendment 5 ${was.task} ${was.arm} start`);
+    const row = await runOne(tasks.get(was.task), was.arm, was.seq, outOf(was), { row: was, notes: notesOf(was) });
+    const all = [...readJsonl(RUNS).filter((r) => r.task !== row.task || r.arm !== row.arm), row];
+    cpSync(RUNS, join(DATA, `s1-runs-before-amendment-5-${row.task}-${row.arm}.jsonl`));
+    writeFileSync(`${RUNS}.new`, all.map((r) => JSON.stringify(r) + "\n").join(""));
+    renameSync(`${RUNS}.new`, RUNS);
+    writeCsv();
+    log(`amendment 5 ${row.task} ${row.arm} ${brief(row)}`);
+  }
+}
+
 async function smoke() {
   const taken = new Set(readCsv("s1-tasks.csv").map((t) => t.candidate));
   const passed = new Set(readCsv(CHECKS).filter((r) => r.status === "passed").map((r) => r.candidate));
@@ -487,8 +535,9 @@ else if (step === "checkone" && arg) checkNext(arg);
 else if (step === "recheck" && arg) recheck([arg, ...more]);
 else if (step === "smoke") await smoke();
 else if (step === "run") await run();
+else if (step === "amend5") await amend5();
 else if (step === "csv") writeCsv();
 else {
-  console.error("usage: node s1-run.mjs check <repo> | checkone <repo> | recheck <candidate> … | smoke | run | csv");
+  console.error("usage: node s1-run.mjs check <repo> | checkone <repo> | recheck <candidate> … | smoke | run | amend5 | csv");
   process.exit(2);
 }

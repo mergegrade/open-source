@@ -134,6 +134,14 @@ export function testCommands(repo, test, tests) {
   return rest.length || !out.length ? [{ cmd: [...test, ...rest], dir: "" }, ...out] : out;
 }
 
+/** The commands of one check: all of `tests` together, or with `apart` each file alone, as the named
+ *  files are run before a cleanup (Amendment 5). */
+export const testRuns = (repo, test, tests, apart = false) => (apart ? tests.flatMap((t) => testCommands(repo, test, [t])) : testCommands(repo, test, tests));
+
+/** Amendment 5, point 3: a finished row whose cleanup was failed by a one-command test run that failed
+ *  before the cleanup too, checked by the script as it was before the amendment. */
+export const amend5Due = (row, notes) => row.status === "cleanup_invalid" && notes.listed_tests_ok_before === 0 && notes.cleanup_checked_apart === undefined;
+
 /** The bun releases whose test runner printed its banner in a stream ("bun test v1.4.5 (…)"). */
 export const bunsSeen = (stream) => [...new Set([...stream.matchAll(/bun test v(\d+\.\d+\.\d+)/g)].map((m) => m[1]))].sort();
 
