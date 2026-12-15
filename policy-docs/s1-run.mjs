@@ -239,6 +239,8 @@ async function cleanup(t, arm, spec, baseState, out) {
   cells.cleanup_tests_edited = edited.length;
   notes.cleanup_tests_put_back = back.map((c) => `${c.status} ${c.path}`);
   notes.cleanup_settings_dropped = settings.map((c) => `${c.status} ${c.path}`);
+  // Kept, as the preregistration says (every change outside test files), but the next session reads them: recorded.
+  notes.cleanup_agent_files_kept = kept.filter((c) => /(^|\/)(\.claude\/|(CLAUDE|CLAUDE\.local|AGENTS)\.md$)/i.test(c.path)).map((c) => `${c.status} ${c.path}`);
   const keptPaths = kept.map((c) => c.path);
   const diff = (...flags) => git(WORK, "--literal-pathspecs", "diff", "--cached", "--no-renames", ...flags, rev, "--", ...keptPaths);
   const patch = keptPaths.length ? diff("--binary") : "";
