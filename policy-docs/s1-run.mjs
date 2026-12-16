@@ -529,8 +529,12 @@ async function smoke() {
   }
 }
 
+// What S2's run script (s2-run.mjs) uses unchanged.
+export { BUN_ARCHON, WORK, applyPatch, checkCleaned, copyOut, costOf, install, invalid, meanScore, session, specOf, sumOf, testsPass, trimCache, typecheck };
+
 const [step, arg, ...more] = process.argv.slice(2);
-if (step === "check" && arg) check(arg);
+if (import.meta.url !== `file://${process.argv[1]}`) { /* imported */ }
+else if (step === "check" && arg) check(arg);
 else if (step === "checkone" && arg) checkNext(arg);
 else if (step === "recheck" && arg) recheck([arg, ...more]);
 else if (step === "smoke") await smoke();
