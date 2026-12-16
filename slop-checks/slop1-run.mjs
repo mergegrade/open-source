@@ -177,8 +177,24 @@ async function checkoutPaths(dir, commit, paths) {
 async function prCommits(dir, pr) {
   await git(dir, ["fetch", "-q", "--filter=blob:none", "--shallow-since=2024-10-01", "origin", `refs/pull/${pr}/head:refs/pr/${pr}`]);
   const head = (await git(dir, ["rev-parse", `refs/pr/${pr}`])).trim();
-  const base = (await git(dir, ["merge-base", head, "origin/main"])).trim();
-  return { head, base };
+  return { head, base: await forkPoint(dir, head) };
+}
+
+/** Amendment 1: where the PR branched off. A merged PR's head is already in the default branch, so
+ *  the merge base with the branch tip is the head itself. Take the oldest first-parent commit of the
+ *  default branch that contains the head, and the merge base with its first parent. A PR that was not
+ *  merged with a merge commit is not in that chain, and the plain merge base is its fork point. */
+export async function forkPoint(dir, head) {
+  const chain = (await git(dir, ["rev-list", "--first-parent", "origin/main"])).split("\n").filter(Boolean).reverse();
+  const contains = async (c) => run("git", ["merge-base", "--is-ancestor", head, c], { cwd: dir }).then(() => true, () => false);
+  if (!(await contains(chain[chain.length - 1]))) return (await git(dir, ["merge-base", head, "origin/main"])).trim();
+  let lo = 0, hi = chain.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (await contains(chain[mid])) hi = mid; else lo = mid + 1;
+  }
+  if (chain[lo] === head) return (await git(dir, ["rev-parse", `${head}^1`])).trim();
+  return (await git(dir, ["merge-base", head, `${chain[lo]}^1`])).trim();
 }
 
 export async function detectPr(dir, head, base, extra) {

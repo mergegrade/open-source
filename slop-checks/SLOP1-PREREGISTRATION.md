@@ -95,3 +95,14 @@ node slop1-run.mjs seeded
 node slop1-run.mjs review-list
 node slop1-run.mjs analyze
 ```
+
+## Amendment 1 (2026-12-16, after 45 PRs of the first detector run, before any label)
+
+The first run used the merge base of `refs/pull/N/head` with the default branch tip. For a PR merged with a
+merge commit or fast-forward, the head is already in that branch, so the merge base was the head itself and the
+diff was empty (23 of 45 PRs came out `no_source`, among them PRs that added code). Fix (`forkPoint` in
+`slop1-run.mjs`): take the oldest first-parent commit of the default branch that contains the head and use the
+merge base with that commit's first parent; a PR not in that chain (squash, rebase, unmerged) keeps the plain
+merge base. A fast-forwarded PR of several commits is measured on its last commit only (a known limit). The
+partial run is kept in `run1-discarded/` and not used. Only counts and statuses of that run were looked at; no
+clone was read.
