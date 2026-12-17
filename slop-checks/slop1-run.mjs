@@ -6,7 +6,9 @@
 //   node slop1-run.mjs review-list       → slop1-review.csv (items to label, seeded order, at most 150)
 //   node slop1-run.mjs analyze           → slop1-results.md, slop1-results.json
 // ANALYZER points at a mergegrade-analyzer checkout (default ../../mergegrade-analyzer).
+// SLOP_RUN=2 runs Amendment 2 (fresh sample, slop2-* files, depth-1 fetch timing, sized planted functions).
 import { execFile } from "node:child_process";
+import { createRequire } from "node:module";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -16,9 +18,14 @@ import { promisify } from "node:util";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ANALYZER = resolve(process.env.ANALYZER ?? join(HERE, "../../mergegrade-analyzer"));
 const { isSource } = await import(pathToFileURL(join(ANALYZER, "src/paths.mjs")).href);
-const { addedLines, findNewClones, THRESHOLD_SETS } = await import(pathToFileURL(join(ANALYZER, "src/new-clones.mjs")).href);
+const { addedLines, findNewClones, THRESHOLD_SETS, isStandalone } = await import(pathToFileURL(join(ANALYZER, "src/new-clones.mjs")).href);
+const analyzerRequire = createRequire(join(ANALYZER, "package.json"));
+const { tokenize } = analyzerRequire("@jscpd/tokenizer");
+const { mild } = analyzerRequire("@jscpd/core");
 
-export const SEED = 20261216;
+export const RUN = process.env.SLOP_RUN === "2" ? 2 : 1;
+
+export const SEED = RUN === 2 ? 20261217 : 20261216;
 export const REPOS = { js: 30, py: 20 };
 export const WINDOW = { from: "2025-01-01", to: "2026-03-31" };
 export const MAX_NEIGHBOURS = 2000;
@@ -69,8 +76,11 @@ function appendCsv(file, row, keys) {
   if (!existsSync(file)) writeFileSync(file, keys.join(",") + "\n");
   appendFileSync(file, keys.map((k) => csvCell(row[k])).join(",") + "\n");
 }
-const readCsv = (f) => (existsSync(join(HERE, f)) ? parseCsv(readFileSync(join(HERE, f), "utf8")) : []);
-const out = (f) => join(HERE, f);
+/** Run 2 writes slop2-* files; the AIDev candidate list is shared. */
+const out = (f) => join(HERE, RUN === 2 ? f.replace(/^slop1-(?!agent-candidates)/, "slop2-") : f);
+const readCsv = (f) => (existsSync(out(f)) ? parseCsv(readFileSync(out(f), "utf8")) : []);
+/** jscpd's token count of a piece of code, as the detector counts (mild mode). */
+export const countTokens = (code, fam) => tokenize(code, fam === "py" ? "python" : "tsx").filter((t) => mild(t)).length;
 async function git(cwd, args, timeout = 600_000) {
   const { stdout } = await run("git", ["--literal-pathspecs", ...args], { cwd, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024, timeout });
   return stdout;
@@ -115,10 +125,12 @@ async function sample() {
     byRepo.set(c.repo, r);
   }
   const keys = ["repo", "group", "pr", "kind", "agent"];
+  // Amendment 2: run 2 leaves out run 1's repositories.
+  const used = RUN === 2 ? new Set(parseCsv(readFileSync(join(HERE, "slop1-sample.csv"), "utf8")).map((r) => r.repo)) : new Set();
   const need = { ...REPOS };
   for (const [i, r] of shuffled([...byRepo.values()].sort((a, b) => a.repo.localeCompare(b.repo)), SEED).entries()) {
     if (need.js + need.py === 0) break;
-    if (!need[r.group]) continue;
+    if (!need[r.group] || used.has(r.repo)) continue;
     let dir;
     try {
       dir = await openRepo(r.repo);
@@ -209,14 +221,34 @@ export async function detectPr(dir, head, base, extra) {
   const all = tree.filter((p) => fams.has(family(p)));
   const { files, truncated } = pickFiles(all, changed.filter((p) => all.includes(p)));
   const started = Date.now();
-  const wt = await checkoutPaths(dir, head, files);
-  if (extra) extra.write(wt);
-  const result = {};
-  for (const [name, t] of Object.entries(THRESHOLD_SETS)) result[name] = await findNewClones(wt, added, t);
-  return { fam, changed: changed.length, family_files: all.length, truncated, result, ms: Date.now() - started };
+  const full = RUN === 2 ? await fullCheckout(dir, head, files) : null;
+  const wt = full ? full.wt : await checkoutPaths(dir, head, files);
+  const msFetch = Date.now() - started;
+  try {
+    if (extra) extra.write(wt);
+    const result = {}, msSets = {};
+    for (const [name, t] of Object.entries(THRESHOLD_SETS)) {
+      const t0 = Date.now();
+      result[name] = await findNewClones(wt, added, t);
+      msSets[name] = Date.now() - t0;
+    }
+    return { fam, changed: changed.length, family_files: all.length, truncated, result, ms: Date.now() - started, msFetch, msSets };
+  } finally {
+    if (full) rmSync(full.root, { recursive: true, force: true });
+  }
 }
 
-const PR_KEYS = ["repo", "group", "pr", "kind", "agent", "head", "base", "status", "changed_source", "family_files", "truncated", "added_lines", "t100", "t50", "ms", "error"];
+/** Amendment 2: the files as the product would get them, a depth-1 fetch of the head with contents. */
+async function fullCheckout(dir, head, files) {
+  const url = (await git(dir, ["remote", "get-url", "origin"])).trim();
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "slop2-full-")));
+  await git(root, ["init", "-q"]);
+  await git(root, ["fetch", "-q", "--depth=1", url, head]);
+  const wt = await checkoutPaths(root, head, files);
+  return { root, wt };
+}
+
+const PR_KEYS = ["repo", "group", "pr", "kind", "agent", "head", "base", "status", "changed_source", "family_files", "truncated", "added_lines", "t100", "t50", "ms", ...(RUN === 2 ? ["ms_fetch", "ms_t100", "ms_t50"] : []), "error"];
 const CLONE_KEYS = ["repo", "pr", "kind", "head", "set", "clone_kind", "path", "start", "end", "other_path", "other_start", "other_end"];
 
 async function prs(workers = 4) {
@@ -241,7 +273,7 @@ async function prs(workers = 4) {
           const { head, base } = await prCommits(dir, s.pr);
           Object.assign(row, { head, base });
           const r = await detectPr(dir, head, base);
-          Object.assign(row, { status: r.changed > MAX_CHANGED ? "too_large" : r.changed ? "ok" : "no_source", changed_source: r.changed, family_files: r.family_files, truncated: r.truncated ? 1 : 0, ms: r.ms });
+          Object.assign(row, { status: r.changed > MAX_CHANGED ? "too_large" : r.changed ? "ok" : "no_source", changed_source: r.changed, family_files: r.family_files, truncated: r.truncated ? 1 : 0, ms: r.ms, ms_fetch: r.msFetch, ms_t100: r.msSets?.t100, ms_t50: r.msSets?.t50 });
           const addedCount = (await git(dir, ["diff", "--numstat", base, head])).split("\n").filter(Boolean).map((l) => l.split("\t")).filter(([, , p]) => p && isSource(p) && family(p)).reduce((s, [a]) => s + (Number(a) || 0), 0);
           row.added_lines = addedCount;
           for (const [set, res] of Object.entries(r.result)) {
@@ -266,5 +298,5 @@ if (cmd === "sample") await sample();
 else if (cmd === "prs") await prs(process.argv[3]);
 else if (cmd) {
   const mod = await import(pathToFileURL(join(HERE, "slop1-later.mjs")).href);
-  await mod.main(cmd, { readCsv, appendCsv, out, git, openRepo, prCommits, detectPr, shuffled, SEED, SEEDED, REVIEW_MAX, isSource, family, HERE });
+  await mod.main(cmd, { readCsv, appendCsv, out, git, openRepo, prCommits, detectPr, shuffled, SEED, SEEDED, REVIEW_MAX, isSource, family, HERE, RUN, isStandalone, countTokens });
 }

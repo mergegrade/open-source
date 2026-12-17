@@ -93,10 +93,14 @@ export function computeResults({ prs, clones, seeded, review, claude, openai, us
   const ms = ok.map((p) => Number(p.ms)).filter(Number.isFinite);
   const p95 = quantile(ms, 0.95);
   const truncated = ok.filter((p) => p.truncated === "1").length;
+  // Amendment 2: time per set = depth-1 fetch and checkout + that set's jscpd run, and it is part of the pass.
+  const split = ok.some((p) => p.ms_fetch !== undefined && p.ms_fetch !== "");
   const sets = Object.fromEntries(SETS.map((set) => {
     const pr = precision(items, set), rc = recall(seeded, set, "exact");
-    const passes = pr.pending === 0 && pr.precision !== null && pr.precision >= PASS.precision && rc.recall !== null && rc.recall >= PASS.recall;
-    return [set, { precision: pr, recall_exact: rc, recall_renamed: recall(seeded, set, "renamed"), groups: groupRates(prs, clones, set), kinds: kindShare(clones, prs, set), passes }];
+    const setMs = split ? ok.map((p) => Number(p.ms_fetch) + Number(p[`ms_${set}`])).filter(Number.isFinite) : [];
+    const time = split ? { p50_ms: quantile(setMs, 0.5), p95_ms: quantile(setMs, 0.95), passes: quantile(setMs, 0.95) <= PASS.p95ms } : null;
+    const passes = pr.pending === 0 && pr.precision !== null && pr.precision >= PASS.precision && rc.recall !== null && rc.recall >= PASS.recall && (!time || time.passes);
+    return [set, { precision: pr, recall_exact: rc, recall_renamed: recall(seeded, set, "renamed"), groups: groupRates(prs, clones, set), kinds: kindShare(clones, prs, set), time, passes }];
   }));
   const status = {};
   for (const p of prs) status[p.status] = (status[p.status] ?? 0) + 1;
@@ -124,6 +128,7 @@ export function renderMarkdown(r) {
   L.push(`| Precision | ≥ 90% | ${pct(s.t100.precision.precision)} ${s.t100.precision.correct}/${s.t100.precision.labelled}${ci(s.t100.precision.ci)} | ${pct(s.t50.precision.precision)} ${s.t50.precision.correct}/${s.t50.precision.labelled}${ci(s.t50.precision.ci)} |`);
   L.push(`| Planted exact copies found | ≥ 80% | ${pct(s.t100.recall_exact.recall)} ${s.t100.recall_exact.found}/${s.t100.recall_exact.planted} | ${pct(s.t50.recall_exact.recall)} ${s.t50.recall_exact.found}/${s.t50.recall_exact.planted} |`);
   L.push(`| Planted renamed copies found (report only) | – | ${pct(s.t100.recall_renamed.recall)} ${s.t100.recall_renamed.found}/${s.t100.recall_renamed.planted} | ${pct(s.t50.recall_renamed.recall)} ${s.t50.recall_renamed.found}/${s.t50.recall_renamed.planted} |`);
+  if (s.t100.time) L.push(`| Time p95 (fetch + this set) | ≤ 25 s | ${(s.t100.time.p95_ms / 1000).toFixed(1)} s | ${(s.t50.time.p95_ms / 1000).toFixed(1)} s |`);
   L.push(`| Set passes | | ${s.t100.passes ? "yes" : "no"} | ${s.t50.passes ? "yes" : "no"} |`, "");
   L.push(`Time per ok PR (checkout + both sets): p50 ${(r.time.p50_ms / 1000).toFixed(1)} s, p95 ${(r.time.p95_ms / 1000).toFixed(1)} s (pass ≤ 25 s: ${r.time.passes ? "yes" : "no"}). Truncated: ${r.truncated.prs} of ok PRs, ${pct(r.truncated.share)} (≤ 10%: ${r.truncated.within_limit ? "yes" : "no"}).`, "");
   L.push("## Flagged PRs by group (report only)", "", "| Set | Group | ok PRs | Flagged | Rate | Clones per 1,000 added lines |", "|---|---|---|---|---|---|");

@@ -3,8 +3,9 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** The first top-level function of 8 to 40 lines: JS/TS `function` declarations, Python `def`. */
-export function firstFunction(text, fam) {
+/** The first top-level function of 8 to 40 lines: JS/TS `function` declarations, Python `def`.
+ *  Amendment 2 passes { minLines: 10, minTokens: 100, count } so the function is in scope for both sets. */
+export function firstFunction(text, fam, { minLines = 8, maxLines = 40, minTokens = 0, count = null } = {}) {
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const m = fam === "py" ? /^(?:async\s+)?def\s+(\w+)\s*\(([^)]*)\)/.exec(lines[i]) : /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*(\w+)\s*\(([^)]*)\)/.exec(lines[i]);
@@ -16,7 +17,8 @@ export function firstFunction(text, fam) {
     if (fam === "py" && end === -1) end = lines.length - 1;
     while (fam === "py" && end > i && !lines[end].trim()) end--;
     const size = end - i + 1;
-    if (end > i && size >= 8 && size <= 40) return { name: m[1], params: m[2], text: lines.slice(i, end + 1).join("\n"), size };
+    const body = lines.slice(i, end + 1).join("\n");
+    if (end > i && size >= minLines && size <= maxLines && (!minTokens || count(body, fam) >= minTokens)) return { name: m[1], params: m[2], text: body, size };
   }
   return null;
 }
@@ -29,6 +31,7 @@ export function renamed(fn) {
   return text;
 }
 
+const PER_PR = 5;
 const SEED_KEYS = ["repo", "pr", "variant", "target", "origin", "planted_start", "planted_end", "status", "found_t100", "found_t50", "error"];
 const REVIEW_KEYS = ["n", "repo", "pr", "kind", "head", "clone_kind", "path", "start", "end", "other_path", "other_start", "other_end", "sets", "link", "other_link"];
 
@@ -45,12 +48,14 @@ async function seeded(ctx) {
       const { head, base } = await ctx.prCommits(dir, p.pr);
       const changed = (await ctx.git(dir, ["diff", "--name-only", "-M", base, head])).split("\n").filter((f) => f && ctx.isSource(f) && ctx.family(f));
       const tree = (await ctx.git(dir, ["ls-tree", "-r", "-z", "--name-only", head])).split("\0").filter((f) => f && ctx.isSource(f) && ctx.family(f));
-      const target = changed.filter((f) => tree.includes(f)).sort()[0];
+      const inScope = (f) => ctx.RUN !== 2 || !ctx.isStandalone(f);
+      const target = changed.filter((f) => tree.includes(f) && inScope(f)).sort()[0];
       if (!target) continue;
       const fam = ctx.family(target);
       let origin = null, fn = null;
-      for (const f of ctx.shuffled(tree.filter((x) => ctx.family(x) === fam && !changed.includes(x)).sort(), ctx.SEED + 1)) {
-        fn = firstFunction(await ctx.git(dir, ["show", `${head}:${f}`]), fam);
+      const sizing = ctx.RUN === 2 ? { minLines: 10, minTokens: 100, count: ctx.countTokens } : {};
+      for (const f of ctx.shuffled(tree.filter((x) => ctx.family(x) === fam && !changed.includes(x) && inScope(x)).sort(), ctx.SEED + 1)) {
+        fn = firstFunction(await ctx.git(dir, ["show", `${head}:${f}`]), fam, sizing);
         if (fn) { origin = f; break; }
       }
       if (!fn) continue;
@@ -88,7 +93,14 @@ async function reviewList(ctx) {
     items.set(key, item);
   }
   const keys = [...items.keys()].sort();
-  const picked = ctx.shuffled(keys, ctx.SEED + 2).slice(0, ctx.REVIEW_MAX);
+  // Amendment 2: at most PER_PR items from one PR, taken in seeded order.
+  const perPr = new Map();
+  const picked = ctx.shuffled(keys, ctx.SEED + 2).filter((k) => {
+    if (ctx.RUN !== 2) return true;
+    const pr = k.split(":")[0];
+    perPr.set(pr, (perPr.get(pr) ?? 0) + 1);
+    return perPr.get(pr) <= PER_PR;
+  }).slice(0, ctx.REVIEW_MAX);
   if (existsSync(ctx.out("slop1-review.csv"))) throw new Error("slop1-review.csv exists");
   const excerpts = [];
   const byRepo = new Map();

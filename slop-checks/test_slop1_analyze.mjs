@@ -41,3 +41,11 @@ test("a set with pending items does not pass", () => {
   assert.equal(r.sets.t100.passes, false);
   assert.equal(r.decision.verdict, "not shown");
 });
+
+test("with split timings, a set whose fetch + run p95 is over 25 s does not pass", () => {
+  const prs = Array.from({ length: 20 }, (_, i) => ({ repo: "a", pr: String(i), kind: "human", status: "ok", ms: "1", ms_fetch: "2000", ms_t100: i >= 18 ? "90000" : "1000", ms_t50: "1000", truncated: "0", added_lines: "10", t100: "1", t50: "1" }));
+  const r = computeResults({ prs, clones: [], seeded: [{ status: "ok", variant: "exact", found_t100: "1", found_t50: "1" }], review: [{ n: "1", sets: "t100+t50" }], claude: [{ n: "1", label: "call" }], openai: [{ n: "1", label: "call" }], user: [] });
+  assert.equal(r.sets.t50.passes, true);
+  assert.equal(r.sets.t100.time.passes, false);
+  assert.equal(r.decision.chosen, "t50");
+});
