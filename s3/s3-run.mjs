@@ -241,6 +241,11 @@ function frozen() {
 const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
 function csv() {
   const rows = new Map(readJsonl(ROWS).map((r) => [`${r.repo}#${r.pr}`, r]));
+  // The dev PRs were graded with a draft of the checks; their two columns are the frozen scripts' (`recheck dev`).
+  for (const r of readJsonl(join(DATA, "recheck.jsonl"))) {
+    const row = rows.get(`${r.repo}#${r.pr}`);
+    if (row?.role === "dev") Object.assign(row, { unfinished: r.found.filter((f) => f.rule !== "M").length, mixed: Number(r.found.some((f) => f.rule === "M")) });
+  }
   const order = readFileSync(join(HERE, "s3-sample.csv"), "utf8").trim().split("\n").slice(1).map((l) => l.split(","));
   writeFileSync(join(HERE, "s3-prs.csv"), [COLUMNS, ...order.map((o) => rows.get(`${o[0]}#${o[2]}`)).filter(Boolean).map((r) => COLUMNS.map((c) => cell(r[c])))].map((r) => r.join(",")).join("\n") + "\n");
 }
