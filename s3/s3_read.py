@@ -7,11 +7,14 @@ default model in an empty folder and a read-only sandbox. An answer whose last l
 three is `unsure`, as the prompt file says. A call that fails is made once more, then left out.
 
 A prompt holds code that strangers wrote. Aside has no switch that turns its tools off, so it runs in an
-empty folder with its Guard permission, an answer made with a tool call is thrown away as a failed
-call, and a prompt whose text speaks to an AI agent stops the run before anything is sent, until a
-person or Claude has read it and passes its item as `--read=I0001,…`.
+empty folder with its Guard permission, and an answer made with a tool call is thrown away as a failed
+call. Neither keeps a planted instruction from being followed, so every prompt is read in full before it
+is sent: the items read are listed in <s3-data>/prompts/read.txt as `<item> <sha256 of the prompt>`,
+and nothing is sent while a prompt is missing there or has changed since. A pattern marks the prompts to
+read with most care; it decides nothing.
 Raw answers stay in <s3-data>/answers."""
 import csv
+import hashlib
 import re
 import subprocess
 import sys
@@ -58,15 +61,18 @@ def answer_of(reply):
     return found[1].lower() if found else "unsure"
 
 
-def main(reader, data, read=()):
-    held = [p.stem for p in sorted((data / "prompts").glob("I*.txt")) if SPEAKS_TO_AGENT.search(p.read_text()) and p.stem not in read]
+def main(reader, data):
+    listed = data / "prompts" / "read.txt"
+    read = set(listed.read_text().splitlines()) if listed.exists() else set()
+    prompts = sorted((data / "prompts").glob("I*.txt"))
+    held = [p for p in prompts if f"{p.stem} {hashlib.sha256(p.read_bytes()).hexdigest()}" not in read]
     if held:
-        raise SystemExit(f"nothing sent: read these prompts first: {', '.join(held)}")
+        raise SystemExit("nothing sent, read these first: " + ", ".join(p.stem + (" (speaks to an agent?)" if SPEAKS_TO_AGENT.search(p.read_text()) else "") for p in held))
     out = HERE / f"s3-read-{reader}.csv"
     done = {row["item"]: row["answer"] for row in csv.DictReader(out.open())} if out.exists() else {}
     answers = data / "answers" / reader
     answers.mkdir(parents=True, exist_ok=True)
-    for prompt in sorted((data / "prompts").glob("I*.txt")):
+    for prompt in prompts:
         item = prompt.stem
         for _ in range(0 if item in done else 2):
             started = time.time()
@@ -88,5 +94,4 @@ def main(reader, data, read=()):
 
 
 if __name__ == "__main__":
-    passed = [a.removeprefix("--read=").split(",") for a in sys.argv[3:] if a.startswith("--read=")]
-    main(sys.argv[1], Path(sys.argv[2]).expanduser(), passed[0] if passed else ())
+    main(sys.argv[1], Path(sys.argv[2]).expanduser())
