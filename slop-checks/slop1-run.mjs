@@ -72,23 +72,23 @@ export function parseCsv(text) {
   return rest.filter((r) => r.length > 1 || r[0]).map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] ?? ""])));
 }
 const csvCell = (v) => (/[",\n]/.test(String(v ?? "")) ? `"${String(v).replaceAll('"', '""')}"` : String(v ?? ""));
-function appendCsv(file, row, keys) {
+export function appendCsv(file, row, keys) {
   if (!existsSync(file)) writeFileSync(file, keys.join(",") + "\n");
   appendFileSync(file, keys.map((k) => csvCell(row[k])).join(",") + "\n");
 }
 /** Run 2 writes slop2-* files; the AIDev candidate list is shared. */
 const out = (f) => join(HERE, RUN === 2 ? f.replace(/^slop1-(?!agent-candidates)/, "slop2-") : f);
-const readCsv = (f) => (existsSync(out(f)) ? parseCsv(readFileSync(out(f), "utf8")) : []);
+export const readCsv = (f) => (existsSync(out(f)) ? parseCsv(readFileSync(out(f), "utf8")) : []);
 /** jscpd's token count of a piece of code, as the detector counts (mild mode). */
 export const countTokens = (code, fam) => tokenize(code, fam === "py" ? "python" : "tsx").filter((t) => mild(t)).length;
-async function git(cwd, args, timeout = 600_000) {
+export async function git(cwd, args, timeout = 600_000) {
   const { stdout } = await run("git", ["--literal-pathspecs", ...args], { cwd, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024, timeout });
   return stdout;
 }
-const family = (p) => (/\.py$/.test(p) ? "py" : /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(p) ? "js" : null);
+export const family = (p) => (/\.py$/.test(p) ? "py" : /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(p) ? "js" : null);
 
 /** A blobless clone of the default branch's history in the window, in a temp dir. */
-async function openRepo(repo) {
+export async function openRepo(repo) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "slop1-")));
   await git(dir, ["init", "-q"]);
   await git(dir, ["remote", "add", "origin", `https://github.com/${repo}`]);
@@ -175,7 +175,7 @@ export function pickFiles(all, changed) {
   return { files: [...changed, ...rest.slice(0, room)], truncated: rest.length > room };
 }
 
-async function checkoutPaths(dir, commit, paths) {
+export async function checkoutPaths(dir, commit, paths) {
   const wt = join(dir, "wt");
   rmSync(wt, { recursive: true, force: true });
   mkdirSync(wt);
@@ -186,7 +186,7 @@ async function checkoutPaths(dir, commit, paths) {
 }
 
 /** Head and base of one PR, from GitHub's refs/pull/N/head and its merge base with the default branch. */
-async function prCommits(dir, pr) {
+export async function prCommits(dir, pr) {
   await git(dir, ["fetch", "-q", "--filter=blob:none", "--shallow-since=2024-10-01", "origin", `refs/pull/${pr}/head:refs/pr/${pr}`]);
   const head = (await git(dir, ["rev-parse", `refs/pr/${pr}`])).trim();
   return { head, base: await forkPoint(dir, head) };
@@ -293,7 +293,8 @@ async function prs(workers = 4) {
   await Promise.all(Array.from({ length: Number(workers) }, worker));
 }
 
-const cmd = process.argv[2];
+// Steps run only when this file is the entry point, so other scripts can import its helpers.
+const cmd = resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url) ? process.argv[2] : undefined;
 if (cmd === "sample") await sample();
 else if (cmd === "prs") await prs(process.argv[3]);
 else if (cmd) {
