@@ -27,8 +27,11 @@ def located_keys():
 
 
 def is_located(r, ok):
-    line = r["line"].strip()
-    placed = line.isdigit() and int(line) > 0 and r["path"].endswith(SOURCE_EXT)
+    try:
+        line = int(float(r["line"]))
+    except ValueError:
+        line = 0
+    placed = line > 0 and r["path"].endswith(SOURCE_EXT)
     return placed and (r["repo"], r["pr"], r["original_commit_id"]) in ok
 
 
