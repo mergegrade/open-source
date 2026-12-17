@@ -7,6 +7,10 @@
 //   node s3-run.mjs csv                             s3-prs.csv
 //   node s3-run.mjs recheck dev                     the checks again on the dev PRs, no scoring (tuning only)
 //
+// S3b (PREREGISTRATION-S3B.md): with S3B=1 the runner reads s3b-sample.csv's PRs (heads.jsonl in
+// S3_DATA), writes s3b-prs.csv with two more columns, gate_new and gate_changed, does not run the
+// candidate checks (unfinished and mixed stay empty) and stops at US$10.
+//
 // Scores come from the local engine only, with the pinned app (81171d0) and analyzer (7b5ffd1),
 // imported read-only. Clones are blobless, one repository at a time under ~/s3-data/work, removed
 // when its PRs are done. Findings with symbol names stay in ~/s3-data.
@@ -36,9 +40,10 @@ const ROWS = join(DATA, "prs.jsonl");
 const FINDINGS = join(DATA, "findings.jsonl");
 const MAX_FILES = 25;
 const PR_MS = 10 * 60_000;
-const COST_STOP = 30;
+const B = process.env.S3B === "1";
+const COST_STOP = B ? 10 : 30;
 const DISK_STOP = 4e9;
-const COLUMNS = ["repo", "pr", "role", "merged", "agent", "head", "base", "head_rule", "review_commits", "lines", "files", "tests", "score", "gate", "min_delta", "size_warning", "unfinished", "mixed", "status", "cost", "seconds"];
+const COLUMNS = ["repo", "pr", "role", "merged", "agent", "head", "base", "head_rule", "review_commits", "lines", "files", "tests", "score", "gate", "min_delta", "size_warning", "unfinished", "mixed", "status", "cost", "seconds", ...(B ? ["gate_new", "gate_changed"] : [])];
 const GIT_ENV = { ...process.env, GIT_LFS_SKIP_SMUDGE: "1", GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 const readJsonl = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
@@ -155,13 +160,16 @@ async function signals(p, changes, before, tree, dir, head, purpose, signal) {
   });
   const scored = outcomes.filter((o) => o.status === "scored");
   const deltas = scored.filter((o) => typeof o.base === "number").map((o) => o.score - o.base);
+  const misses = scored.length ? p.evaluateGate(outcomes, p.DEFAULT_GATE).misses : null;
+  // gate_new: no new file misses its bar; gate_changed: no changed file (or moved-code group) falls under its own held score.
+  const none = (isNew) => (misses ? Number(!misses.some((m) => m.why.startsWith("new ") === isNew)) : "");
   const size = p.measureSize(changes.filter((c) => isSource(c.path)).map((c) => ({ filename: c.path, changes: c.lines ?? 0 })));
   return {
     outcomes, cost: tokens * PRICE_PER_TOKEN,
     values: {
       lines: changes.reduce((s, c) => s + (c.lines ?? 0), 0), files: changes.length, tests: Number(changes.some((c) => isTestFile(c.path) || (c.old && isTestFile(c.old)))),
       score: p.prScore(outcomes).score ?? "", gate: scored.length ? Number(p.evaluateGate(outcomes, p.DEFAULT_GATE).passed) : "", min_delta: deltas.length ? Math.round(Math.min(...deltas) * 1000) / 1000 : "",
-      size_warning: Number(p.isTooBig(size)),
+      size_warning: Number(p.isTooBig(size)), gate_new: none(true), gate_changed: none(false),
     },
   };
 }
@@ -169,7 +177,7 @@ async function signals(p, changes, before, tree, dir, head, purpose, signal) {
 async function grade(role) {
   if (role === "test" && !frozen()) throw new Stop("no freeze commit: no PR of a test repository is graded");
   io.checkCheckouts();
-  const [p, checks] = [await product(), await import("./s3-checks.mjs")];
+  const [p, checks] = [await product(), B ? { NOT_TEXT: (await import("./s3-checks.mjs")).NOT_TEXT, runChecks: null } : await import("./s3-checks.mjs")];
   const done = new Set(readJsonl(ROWS).map((r) => `${r.repo}#${r.pr}`));
   const byRepo = Map.groupBy(readJsonl(join(DATA, "heads.jsonl")).filter((h) => h.role === role && !done.has(`${h.repo}#${h.pr}`)), (h) => h.repo);
   const dir = join(DATA, "work", "repo");
@@ -191,9 +199,10 @@ async function grade(role) {
             const before = beforeTexts(dir, h.base, changes);
             const got = await signals(p, changes, before, tree, dir, h.head, `${repo}#${h.pr}`, signal);
             signal.throwIfAborted();
-            const found = checks.runChecks({ dir: tree, tracked, changes, before, isSource, isTest: isTestFile });
+            const found = B ? null : checks.runChecks({ dir: tree, tracked, changes, before, isSource, isTest: isTestFile });
             signal.throwIfAborted();
-            Object.assign(row, got.values, { unfinished: found.filter((f) => f.rule !== "M").length, mixed: Number(found.some((f) => f.rule === "M")), status: "ok", cost: got.cost.toFixed(5) });
+            const flags = found ? { unfinished: found.filter((f) => f.rule !== "M").length, mixed: Number(found.some((f) => f.rule === "M")) } : {};
+            Object.assign(row, got.values, flags, { status: "ok", cost: got.cost.toFixed(5) });
             append(FINDINGS, { repo, pr: h.pr, role, head: h.head, base: h.base, found, outcomes: got.outcomes });
           }
         } catch (err) {
@@ -203,7 +212,7 @@ async function grade(role) {
       }
       row.seconds = ((Date.now() - started) / 1000).toFixed(1);
       append(ROWS, row);
-      log(repo, h.pr, row.status, `${row.seconds} s`, row.status === "ok" ? `unfinished ${row.unfinished} mixed ${row.mixed} US$${row.cost}` : "");
+      log(repo, h.pr, row.status, `${row.seconds} s`, row.status === "ok" ? (B ? `gate ${row.gate} new ${row.gate_new} changed ${row.gate_changed} US$${row.cost}` : `unfinished ${row.unfinished} mixed ${row.mixed} US$${row.cost}`) : "");
     }
     for (const d of [dir, `${dir}-tree`]) rmSync(d, { recursive: true, force: true });
   }
@@ -246,8 +255,8 @@ function csv() {
     const row = rows.get(`${r.repo}#${r.pr}`);
     if (row?.role === "dev") Object.assign(row, { unfinished: r.found.filter((f) => f.rule !== "M").length, mixed: Number(r.found.some((f) => f.rule === "M")) });
   }
-  const order = readFileSync(join(HERE, "s3-sample.csv"), "utf8").trim().split("\n").slice(1).map((l) => l.split(","));
-  writeFileSync(join(HERE, "s3-prs.csv"), [COLUMNS, ...order.map((o) => rows.get(`${o[0]}#${o[2]}`)).filter(Boolean).map((r) => COLUMNS.map((c) => cell(r[c])))].map((r) => r.join(",")).join("\n") + "\n");
+  const order = readFileSync(join(HERE, B ? "s3b-sample.csv" : "s3-sample.csv"), "utf8").trim().split("\n").slice(1).map((l) => l.split(","));
+  writeFileSync(join(HERE, B ? "s3b-prs.csv" : "s3-prs.csv"), [COLUMNS, ...order.map((o) => rows.get(`${o[0]}#${o[2]}`)).filter(Boolean).map((r) => COLUMNS.map((c) => cell(r[c])))].map((r) => r.join(",")).join("\n") + "\n");
 }
 
 /** The checks alone on the dev PRs that were graded, into recheck.jsonl. */

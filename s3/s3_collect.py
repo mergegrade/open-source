@@ -5,11 +5,14 @@
 Appends {repo, pr, role, merged, agent, head, base, head_rule, review_commits} to heads.jsonl in the
 work folder, outside the repository. GitHub is only read. `test` refuses to start before the freeze.
 
+S3b sets S3_SAMPLE=s3b-sample.csv (and a work folder of its own); the default is S3's sample.
+
 A commit "changes no file the analyzer scores" when the PR's diff at that commit (from its merge
 base) has none. An account without a name (deleted) counts as a person other than the author.
 """
 import csv
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -66,7 +69,7 @@ def main():
     done = {(r["repo"], r["pr"]) for r in map(json.loads, path.read_text().splitlines())} if path.exists() else set()
     gh = GitHub()
     with path.open("a") as out:
-        for row in csv.DictReader((HERE / "s3-sample.csv").open()):
+        for row in csv.DictReader((HERE / os.environ.get("S3_SAMPLE", "s3-sample.csv")).open()):
             if row["role"] != role or (row["repo"], row["pr"]) in done:
                 continue
             found = {k: row[k] for k in ("repo", "group", "pr", "role", "merged", "agent")}
