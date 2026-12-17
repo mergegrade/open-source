@@ -7,8 +7,7 @@ recorded commits (raw.githubusercontent.com, public repositories), asks the mode
 a call to the existing function, and records the verdict, the proposed call and whether that call fits the
 existing signature. The model gets the two pieces of code only: no repository access, no tools.
 
-Env: JUDGE_MODEL (default haiku), JUDGE_CMD (default: claude -p --model $JUDGE_MODEL --output-format text
---tools ""), RAW_CACHE (~/.cache/slopc-raw). Resumable: pairs already judged with a verdict are skipped.
+Env: JUDGE_MODEL (default haiku), JUDGE_CMD (default below), RAW_CACHE (~/.cache/slopc-raw). Resumable: pairs already judged with a verdict are skipped.
 """
 import csv
 import hashlib
@@ -25,7 +24,10 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 MODEL = os.environ.get("JUDGE_MODEL", "haiku")
-CMD = shlex.split(os.environ.get("JUDGE_CMD", f'claude -p --model {MODEL} --output-format text --tools ""'))
+# No tools, no session, no user settings, plugins, MCP servers or slash commands: the model sees the prompt only
+# (plus Claude Code's built-in system prompt, which no option removes without an API key).
+CMD = shlex.split(os.environ.get("JUDGE_CMD", f'claude -p --model {MODEL} --output-format text --tools "" --no-session-persistence '
+                                              f'--setting-sources "" --strict-mcp-config --disable-slash-commands'))
 RAW = os.path.expanduser(os.environ.get("RAW_CACHE", "~/.cache/slopc-raw"))
 MAX_LINES = 120
 FIELDS = ["pair_id", "key", "verdict", "call", "call_ok", "ms", "model", "note"]
