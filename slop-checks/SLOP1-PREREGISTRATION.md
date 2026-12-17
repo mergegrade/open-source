@@ -106,3 +106,55 @@ merge base with that commit's first parent; a PR not in that chain (squash, reba
 merge base. A fast-forwarded PR of several commits is measured on its last commit only (a known limit). The
 partial run is kept in `run1-discarded/` and not used. Only counts and statuses of that run were looked at; no
 clone was read.
+
+## Amendment 2 (2026-12-17 KST): the one allowed revision, on a fresh sample
+
+Run 1 decided "not shown" (b781479: planted exact copies found 9/30 at t100 and 12/30 at t50; time p95 180 s).
+The user chose to revise once and re-run on a fresh sample (decision card, 2026-12-17). Written before any of
+run 2 is drawn or run. Run 1's files stay as they are; run 2 writes `slop2-*` files (`SLOP_RUN=2`).
+
+### Detector changes (`mergegrade-analyzer` `src/new-clones.mjs`, new commit on the same branch)
+
+1. Files over 1,000 lines are read: jscpd `maxLines` 100,000 and `maxSize` 512 kB (the analyzer's own source
+   size limit, `MAX_FILE_BYTES`). Run 1 skipped every file over 1,000 lines (6 of 18 missed planted copies).
+2. TypeScript and JavaScript (`ts`, `tsx`, `js`, `jsx`, `mjs`, `cjs`) are tokenized as one format (jscpd
+   `formatsExts`, `tsx` grammar), so a copy from a `.ts` file into a `.tsx` file is found (5 of 18 missed).
+3. A clone is dropped when either side is under a directory named `example(s)`, `*-example(s)`,
+   `example(s)-*`, `sample(s)`, `demo(s)`, `template(s)`, `scripts`, `fixture(s)`, `benchmark(s)` or `*-test(s)`
+   (case ignored). Such code is kept standalone on purpose; in run 1 these held most wrong flags. This rule was
+   chosen after reading run 1's labels; run 2 tests it on new data.
+4. A clone side whose end line is before its start line (jscpd reported 2 in run 1) takes the other side's
+   length.
+
+### Measurement changes
+
+- Time: per PR, a fresh depth-1 fetch of `refs/pull/N/head` with file contents (as the product would fetch),
+  checkout of the chosen files, and one set's jscpd run: `ms_fetch` + `ms_t100`, `ms_fetch` + `ms_t50`. Run 1's
+  lazy blob fetch (one request per batch of missing files) is not what the product does. The diff and fork
+  point still come from the blobless history clone.
+- Planted copies: the function taken from the origin file must be 10 to 40 lines and at least 100 jscpd tokens
+  (same tokenizer and format as the detector), so a copy is in scope for both sets; run 1 planted 7 functions
+  that no set could find by design. Target and origin are not under a directory excluded by rule 3. The origin
+  is any source of the same family (JS family now includes ts/tsx/js together). Recall is reported per set as
+  before.
+- Review list: at most 5 items per PR (seeded order within the PR), at most 150 in all. Run 1's items came
+  from 25 PRs, one of them 23 items.
+
+### Sample
+
+Seed 20261217. Same rule as run 1, except that the 50 repositories of `slop1-sample.csv` (and the ones it skipped
+are not excluded) are left out. 30 `js` and 20 `py` repositories, 200 PRs.
+
+### Labels
+
+Claude (Opus 5.5) labels every item first, blind. Second labeller: OpenAI `gpt-6.2-sol` through the API if the
+account has credit, else the `codex` CLI on the user's Mac (`gpt-5.6-terra`, as in the H25 reader check), same
+prompt (`slop1_label_model.py`). The user decides disagreements and reads 20 agreed items. If no second labeller
+can run, precision is reported as Claude's alone plus the user's reading of 30 seeded items, and the result is
+labelled provisional.
+
+### Decision rule
+
+As in run 1, with time added to the pass: a set passes when precision ≥ 90%, planted exact recall ≥ 80% and
+p95 (`ms_fetch` + that set) ≤ 25 s. If no set passes, check 1 is not shown, and no further revision is run under
+this preregistration.
