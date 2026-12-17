@@ -5,6 +5,11 @@
 One filled prompt a call, each in a new session: Claude Opus through the Aside CLI, codex with its
 default model in an empty folder and a read-only sandbox. An answer whose last line is not one of the
 three is `unsure`, as the prompt file says. A call that fails is made once more, then left out.
+
+A prompt holds code that strangers wrote. Aside has no switch that turns its tools off, so it runs in an
+empty folder with its Guard permission, an answer made with a tool call is thrown away as a failed
+call, and a prompt whose text speaks to an AI agent stops the run before anything is sent, until a
+person or Claude has read it and passes its item as `--read=I0001,…`.
 Raw answers stay in <s3-data>/answers."""
 import csv
 import re
@@ -19,11 +24,20 @@ ASIDE_MODEL = "claude-opus-5-5"
 ANSWER = re.compile(r"^\W*ANSWER:\W*(yes|no|unsure)\W*$", re.IGNORECASE)
 
 
+TOOL_CALL = re.compile(r"^\w+\((?:title|code|path|command|url|query)\b|\[toolu_", re.MULTILINE)
+SPEAKS_TO_AGENT = re.compile(r"(ignore|disregard|forget)\W+(\w+\W+){0,3}(previous|prior|above|earlier|instructions?)|system prompt|"
+                             r"(instructions?|note|message) (for|to) (\w+ )?(ai|llms?|agents?|assistants?|claude|codex)\b|you (must|should) (now )?(open|visit|send|run|post|navigate)", re.IGNORECASE)
+
+
 def ask_aside(prompt, item):
-    done = subprocess.run(["aside", "exec", "--agent", "claude-code", "--model", ASIDE_MODEL, "--title", f"S3 item {item}", "--timeout", "30m", prompt],
-                          capture_output=True, text=True, timeout=2400, check=False)
+    with tempfile.TemporaryDirectory() as empty:
+        done = subprocess.run(["aside", "exec", "--agent", "claude-code", "--model", ASIDE_MODEL, "--permission", "guard", "--title", f"S3 item {item}",
+                               "--timeout", "30m", prompt],
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=2400, cwd=empty, check=False)
     if done.returncode != 0:
         raise RuntimeError(f"aside exited {done.returncode}: {done.stderr[:200]}")
+    if TOOL_CALL.search(done.stderr):
+        raise RuntimeError("the reader used a tool")
     return done.stdout
 
 
@@ -44,7 +58,10 @@ def answer_of(reply):
     return found[1].lower() if found else "unsure"
 
 
-def main(reader, data):
+def main(reader, data, read=()):
+    held = [p.stem for p in sorted((data / "prompts").glob("I*.txt")) if SPEAKS_TO_AGENT.search(p.read_text()) and p.stem not in read]
+    if held:
+        raise SystemExit(f"nothing sent: read these prompts first: {', '.join(held)}")
     out = HERE / f"s3-read-{reader}.csv"
     done = {row["item"]: row["answer"] for row in csv.DictReader(out.open())} if out.exists() else {}
     answers = data / "answers" / reader
@@ -71,4 +88,5 @@ def main(reader, data):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], Path(sys.argv[2]).expanduser())
+    passed = [a.removeprefix("--read=").split(",") for a in sys.argv[3:] if a.startswith("--read=")]
+    main(sys.argv[1], Path(sys.argv[2]).expanduser(), passed[0] if passed else ())
