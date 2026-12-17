@@ -98,15 +98,17 @@ def prompt(p):
 
 
 def parse(text):
-    m = re.search(r"\{[^{}]*\"verdict\"[^{}]*\}", text, re.S)
-    if not m:
-        return None, ""
-    try:
-        obj = json.loads(m.group(0))
-    except json.JSONDecodeError:
-        return None, ""
-    v = str(obj.get("verdict", "")).strip().lower()
-    return (v if v in ("yes", "partly", "no") else None), str(obj.get("call", "")).strip()
+    """The first JSON object with a verdict; the call may itself hold braces, so decode from each `{`."""
+    dec = json.JSONDecoder()
+    for m in re.finditer(r"\{", text):
+        try:
+            obj, _ = dec.raw_decode(text[m.start():])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict) and "verdict" in obj:
+            v = str(obj.get("verdict", "")).strip().lower()
+            return (v if v in ("yes", "partly", "no") else None), str(obj.get("call", "")).strip()
+    return None, ""
 
 
 def arg_count(call, name):
@@ -152,11 +154,15 @@ def judge(p, writer, out):
         try:
             text = prompt(p)
             t0 = time.time()
-            verdict, call = parse(ask(text))
+            reply = ask(text)
+            verdict, call = parse(reply)
             ms = int((time.time() - t0) * 1000)
+            if not verdict:
+                note = "unparsed: " + " ".join(reply.split())[:180]
         except Exception as err:  # recorded; retried on the next run
             note = f"error: {err}"[:200]
         if verdict:
+            note = ""
             break
     with LOCK:
         writer.writerow({"pair_id": pair_id(p), "key": p["key"], "verdict": verdict or "", "call": call[:300],
