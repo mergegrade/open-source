@@ -60,13 +60,21 @@ def main():
     targets = {r["key"]: r for r in rows("slop1c-targets.csv")}
     status = {r["key"]: r for r in rows("slop1c-run-targets.csv")}
     blocks = defaultdict(list)
+    seen = set()
     for b in rows("slop1c-run-blocks.csv"):
+        sig = tuple(b.values())
+        if sig in seen:  # a target re-run after its process was killed wrote its blocks twice
+            continue
+        seen.add(sig)
         if b["skipped"] == "0" and b["rank"]:
             blocks[(b["key"], b["check"], b["set"])].append(b)
     ok = {k for k, r in status.items() if r["status"] == "ok"}
     pos_targets = [k for k, t in targets.items() if t["role"] == "pos"]
     neg_targets = [k for k, t in targets.items() if t["role"] == "neg"]
     unfetchable = sum(status.get(k, {}).get("status") in ("unfetchable", "error") for k in pos_targets)
+    # Targets with no row at all were never finished (the runner was stopped on them); they count as errors.
+    not_run = sorted(k for k in targets if k not in status)
+    unfetchable += sum(k in pos_targets for k in not_run)
     key_of = {(t["repo"], t["pr"], t["commit"]): k for k, t in targets.items() if t["role"] == "pos"}
 
     res = {"counts": {}, "checks": {}}
@@ -86,6 +94,8 @@ def main():
     res["counts"]["pos_targets"] = len(pos_targets)
     res["counts"]["pos_unfetchable_or_error"] = unfetchable
     res["counts"]["neg_ok"] = sum(k in ok for k in neg_targets)
+    res["counts"]["not_run"] = len(not_run)
+    res["not_run"] = not_run
     pos_prs = defaultdict(list)
     for k in pos_targets:
         pos_prs[(targets[k]["repo"], targets[k]["pr"])].append(k)
@@ -110,11 +120,11 @@ def main():
         cc = {"pos_near": [], "neg": []}
         for k, path, line, _ in loc:
             for b in blocks.get((k, check, s), []):
-                if near(b, path, line) and b["cochange_any"]:
+                if near(b, path, line) and b["cochange_any"] not in ("", "0"):
                     cc["pos_near"].append(int(b["cochange_both"]) / int(b["cochange_any"]))
         for k in negs:
             for b in blocks.get((k, check, s), []):
-                if b["cochange_any"]:
+                if b["cochange_any"] not in ("", "0"):
                     cc["neg"].append(int(b["cochange_both"]) / int(b["cochange_any"]))
         mean = lambda xs: round(sum(xs) / len(xs), 3) if xs else None
         res["checks"][f"{check} {s}"] = {
@@ -132,6 +142,7 @@ def main():
         res.pop(c)
     json.dump(res, open("slop1c-results.json", "w"), indent=1)
     lines = ["# Check 1c, step 1: results (evaluation split)", "", "Counts: " + ", ".join(f"{k} {v}" for k, v in res["counts"].items()), "",
+             "Not run (stopped after running out of memory or time on the largest repositories): " + (", ".join(res["not_run"]) or "none"), "",
              "| check | location recall (existing) | PR recall | negative flag rate | lift | implied precision | verdict |", "| --- | --- | --- | --- | --- | --- | --- |"]
     pct = lambda v: f"{v[0]}/{v[1]} = {v[2]:.0%} [{v[3]:.0%}, {v[4]:.0%}]"
     for name, m in res["checks"].items():

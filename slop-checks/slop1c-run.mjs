@@ -115,7 +115,11 @@ async function checkTarget(dir, t) {
   const { head, source } = await headOf(dir, t);
   Object.assign(row, { head, head_source: source });
   if (!head) return { row: { ...row, status: "unfetchable" }, blocks: [] };
-  const base = await forkPoint(dir, head);
+  const base = await forkPoint(dir, head).catch(async () => {
+    // No common ancestor since the shallow boundary: fetch the default branch's full history (no blobs) and retry.
+    await git(dir, ["fetch", "-q", "--filter=blob:none", "--unshallow", "origin"]);
+    return forkPoint(dir, head);
+  });
   row.base = base;
   const added = addedLines(await git(dir, ["diff", "--no-color", "-U0", "-M", "--no-ext-diff", base, head]));
   const present = new Set((await git(dir, ["ls-tree", "-r", "-z", "--name-only", head])).split("\0"));
@@ -179,14 +183,34 @@ async function repoPass(repo, targets) {
   }
 }
 
+/** SHARD=i/n runs only the repositories of shard i, so several processes can share the cores. */
+function shardOf(repo, spec = process.env.SHARD) {
+  const n = Number(spec.split("/")[1]);
+  let h = 0;
+  for (const ch of repo) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `${h % n}/${n}`;
+}
+
 async function main(workers = 3) {
   const read = (f) => (existsSync(OUT(f)) ? parseCsv(readFileSync(OUT(f), "utf8")) : []);
-  const done = new Set(read(`slop1c-run${SUFFIX}-targets.csv`).map((r) => r.key));
+  const done = new Set(read(`slop1c-run${SUFFIX}-targets.csv`).filter((r) => !(process.env.RETRY && r.status === "error")).map((r) => r.key));
   const byRepo = new Map();
   for (const t of read(process.env.TARGETS ?? "slop1c-targets.csv")) {
-    if (done.has(t.key) || (process.env.ONLY && t.repo !== process.env.ONLY)) continue;
+    if (done.has(t.key) || (process.env.ONLY && !process.env.ONLY.split(",").includes(t.repo))) continue;
+    if (process.env.SKIP && process.env.SKIP.split(",").includes(t.repo)) continue;
+    if (process.env.SHARD && shardOf(t.repo) !== process.env.SHARD) continue;
+    if (process.env.KEYSHARD && shardOf(t.key, process.env.KEYSHARD) !== process.env.KEYSHARD) continue;
     byRepo.set(t.repo, [...(byRepo.get(t.repo) ?? []), t]);
   }
+  // LIMIT=n: take only the first n targets, so a shell loop can restart node between them (jscpd's
+  // in-process store grows across runs on big repositories).
+  let budget = Number(process.env.LIMIT ?? Infinity);
+  for (const [repo, ts] of byRepo) {
+    if (budget <= 0) byRepo.delete(repo);
+    else if (ts.length > budget) byRepo.set(repo, ts.slice(0, budget));
+    budget -= ts.length;
+  }
+  if (!byRepo.size) console.log("nothing left");
   const queue = [...byRepo.entries()];
   async function worker() {
     for (let next = queue.shift(); next; next = queue.shift()) {
