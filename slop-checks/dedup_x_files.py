@@ -26,12 +26,14 @@ def main():
     rows = [r for r in csv.DictReader(open(tasks_csv)) if r["status"] == "task"]
     found = json.load(open(out)) if os.path.exists(out) else {}
     for r in rows:
+        if not re.fullmatch(r"[A-Za-z_$][\w$]*", r["x"]) or not re.fullmatch(r"[0-9a-f]{7,40}", r["base"]):
+            raise SystemExit(f"bad x or base in {r['task']}")
         if r["task"] in found:
             continue
         d = os.path.join(work, re.sub(r"[^\w.-]", "_", r["repo"]))
         try:
             dedup_run_a.fetch(r["repo"], d, [r["base"]])
-            g = subprocess.run(["git", "-c", "core.fsmonitor=false", "grep", "-n", "-I", "-w", "-F", r["x"], r["base"]],
+            g = subprocess.run(["git", "-c", "core.fsmonitor=false", "grep", "-n", "-I", "-w", "-F", "-e", r["x"], r["base"], "--"],
                                cwd=d, capture_output=True, text=True)
             paths = []
             for line in g.stdout.splitlines():
