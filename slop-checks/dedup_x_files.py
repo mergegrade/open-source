@@ -14,7 +14,8 @@ import sys
 
 import dedup_run_a
 
-DEF = r"(def|function|func|fn|class|const|let|var|static|public|private|protected|export)\b[^\n]*\b{x}\b\s*[(=<:]|\b{x}\s*\("
+DEF = (r"(\b(def|function|func|fn|class)\s+{x}\b|\b(const|let|var)\s+{x}\s*=|^\s*(export\s+)?(public|private|protected|static|"
+       r"async|\s)*{x}\s*(<[^>]*>)?\([^)]*\)\s*[:{{]|^\s*(public|private|protected|static|final|\s|[\w<>\[\],]+\s)+{x}\s*\()")
 
 
 def main():
@@ -27,9 +28,8 @@ def main():
         d = os.path.join(work, re.sub(r"[^\w.-]", "_", r["repo"]))
         try:
             dedup_run_a.fetch(r["repo"], d, [r["base"]])
-            g = subprocess.run(["git", "-c", "core.fsmonitor=false", "grep", "-n", "-E", "-I",
-                                r"(def|function|func|fn|class|const|let|var|public|private|protected|static|export)[^\n]*\b"
-                                + re.escape(r["x"]) + r"\b", r["base"]], cwd=d, capture_output=True, text=True)
+            g = subprocess.run(["git", "-c", "core.fsmonitor=false", "grep", "-n", "-I", "-w", "-F", r["x"], r["base"]],
+                               cwd=d, capture_output=True, text=True)
             paths = []
             for line in g.stdout.splitlines():
                 path, _, text = line.split(":", 3)[1:4] if line.count(":") >= 3 else (None, None, "")
