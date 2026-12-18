@@ -22,5 +22,7 @@ Rules a reader should know: a mark is introduced only when it sits on lines the 
 change and did not become more numerous is "moved", not introduced; "deleted" (file or function
 gone) is counted apart and never as fixed.
 
-First reader check (12-18): fail, 15 of 40 real items confirmed. The tracker was changed once
-(CHECK.md, Amendment 2) and is read again on a new pool; until that passes, no experiment uses it.
+Reader check (12-18): fail twice. First check 15 of 40 real items confirmed; after one change
+(CHECK.md, Amendment 2) the retry on a new pool confirmed 25 of 40 (34 needed): introduced 18 of
+20, fixed 3 of 10, deleted 4 of 10. No experiment uses the tracker; following a mark forward in
+time is the part that does not hold.

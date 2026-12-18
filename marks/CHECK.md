@@ -205,3 +205,44 @@ read on the Mac mini as before (the prompt builder runs no Python rule).
 Limit that stays: the code search needs two long lines. A short function that was renamed and
 moved to another file at once still reads as deleted; the readers now see the same search, so
 such a case is neither caught nor counted against the tool.
+
+## Retry: fail (2026-12-18). Experiments 2 and 3 stop as designed
+
+`check_verdict.py --retry` on the committed answers (f2b0f94): **25 of 40 real items confirmed
+(34 needed)**. Both readers answered all 50 items and rejected all 10 controls; they agreed on
+40 of 50. No Aside call was thrown away for tool use (23 in the first check).
+
+| kind | confirmed | first check |
+|---|---|---|
+| introduced | 18 of 20 | 13 of 20 |
+| fixed | 3 of 10 | 2 of 10 |
+| deleted | 4 of 10 | 0 of 10 |
+
+By rule: unused name 5 of 8, cognitive complexity 3 of 8, type bypass 6 of 8, nesting 5 of 8,
+long function 6 of 8. A reader answered `wrong` on 9 real items; the other 6 misses are
+`cannot_tell`.
+
+The 15 misses by cause (the operator's reading; no reader prose is kept here):
+
+- **Tool lost the function, 4** (3 deleted, 1 fixed). Three functions were moved to a new file
+  under the same name with a changed body and fewer than two of their longest lines intact, so
+  neither the body hash nor the code search found them; the word search in the same prompt
+  showed them. One position-named callback was paired with an unrelated callback.
+- **Mark moved, 4** (3 fixed, 1 introduced). The function became a short wrapper and the work
+  went to a helper, or the code was wrapped in a new inner function; the readers took the
+  problem to have moved with the code. One introduced item was code split off a larger function.
+- **Prompt lacked evidence, 5.** Two project names were hidden as "common words"; a helper the
+  work went to was not shown; a parent version was shown in part.
+- **Reader, 1** (a function of exactly 60 lines), **other, 1** (a cast replaced by a type-ignore
+  comment: another detail of the same rule in the same function).
+
+Later states of the retry pool's introduced records at HEAD, as the tracker reads them (736
+records, 42 of them moved by their commit): remains 521, fixed 65, deleted 161, elsewhere 35.
+
+What follows, as written before the pool: the tracker is not used by experiments 2 and 3, and
+those experiments stop as designed. No further change to the tracker is read under this check.
+The one part the readers confirmed at the pass line's level is the commit side ("this commit
+introduced this mark", 18 of 20 in the retry); it was not a verdict of its own and carries no
+claim. Following a mark forward in time (fixed, deleted) was confirmed on 7 of 20 and is the
+part that does not hold: a function that is renamed, split or moved with a changed body cannot
+be told from a deleted or a fixed one by name, body hash and long lines alone.
