@@ -94,8 +94,14 @@ def spans_of(repo: str, rev: str, path: str | None, script: marks.ScriptMarks) -
     return found["functions"] if found else []
 
 
+def lines_of(text: str) -> list[str]:
+    """Lines as Git and the linters count them: split on newlines only. str.splitlines also
+    breaks on form feeds and other separators, which would shift every later line number."""
+    return [line.rstrip("\r") for line in text.split("\n")]
+
+
 def numbered(text: str, start: int, end: int) -> str:
-    lines = text.splitlines()[start - 1 : end]
+    lines = lines_of(text)[start - 1 : end]
     shown = [f"{start + i:>5}  {line}" for i, line in enumerate(lines[:MAX_LINES])]
     if len(lines) > MAX_LINES:
         shown.append(f"       ... ({len(lines) - MAX_LINES} more lines not shown)")
@@ -122,7 +128,8 @@ def grep_section(title: str, repo: str, rev: str, name: str | None) -> str:
     if not IDENTIFIER.match(short):
         return section(title, "(the function has no plain name to search for)")
     done = subprocess.run(["git", "-C", repo, "grep", "-n", "-w", "-F", short, rev, "--", "*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.py"], capture_output=True, check=False)
-    hits = [line.split(":", 1)[1][:200] for line in done.stdout.decode("utf-8", errors="replace").splitlines()]
+    found = lines_of(done.stdout.decode("utf-8", errors="replace"))
+    hits = [line.split(":", 1)[1][:200] for line in found if ":" in line]
     body = "\n".join(hits[:MAX_HITS]) + (f"\n... ({len(hits) - MAX_HITS} more)" if len(hits) > MAX_HITS else "")
     return section(f"{title} (search for the word `{short}`, {len(hits)} lines)", body or "(no line contains it)")
 
@@ -138,7 +145,7 @@ def similar_section(code: str, repo: str, rev: str, path: str | None, script: ma
     text = show(repo, rev, path)
     if text is None:
         return section(title, "(the file does not exist at H)")
-    lines, mine = text.splitlines(), words(code)
+    lines, mine = lines_of(text), words(code)
     scored = []
     for span in spans_of(repo, rev, path, script):
         theirs = words("\n".join(lines[span["start"] - 1 : span["end"]]))
@@ -160,7 +167,7 @@ def prompt_for(item: dict, repo: str, script: marks.ScriptMarks) -> str:
     parts.append(section(f"The code at S: {path} lines {start}-{end}", numbered(at_s, start, end)))
     if item["claim"] == "introduced":
         parts.append(function_section("The same function in the parent version of S", repo, f"{sha}^", old, name, script) if name else section("The parent version of S", "(the finding is outside any function)" if old else "(the file is new in S)"))
-        diff = marks_git.git(repo, "diff", "-U3", "-M", f"{sha}^", sha, "--", *[p for p in (old, path) if p]).splitlines()
+        diff = marks_git.git(repo, "diff", "-U3", "-M", f"{sha}^", sha, "--", *[p for p in (old, path) if p]).split("\n")
         parts.append(section("What S changed in this file (diff)", "\n".join(diff[:MAX_LINES]) + (f"\n... ({len(diff) - MAX_LINES} more lines)" if len(diff) > MAX_LINES else "")))
         files = [f"{status} {o or ''} {n or ''}".strip() for status, o, n in marks_git.changed_files(repo, f"{sha}^", sha)]
         parts.append(section("All files S changed (A added, M modified, D deleted, R renamed)", "\n".join(files[:40])))
@@ -170,7 +177,7 @@ def prompt_for(item: dict, repo: str, script: marks.ScriptMarks) -> str:
         parts.append(function_section("The function of the same name at H", repo, head, later, name, script) if name else section("At H", "(the finding is outside any function)"))
         parts.append(grep_section("Where the name appears at H", repo, head, name))
         if item["claim"] == "deleted":
-            parts.append(similar_section("\n".join(at_s.splitlines()[start - 1 : end]), repo, head, later, script))
+            parts.append(similar_section("\n".join(lines_of(at_s)[start - 1 : end]), repo, head, later, script))
     return "".join(parts) + TAIL
 
 
