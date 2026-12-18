@@ -246,3 +246,6 @@ introduced this mark", 18 of 20 in the retry); it was not a verdict of its own a
 claim. Following a mark forward in time (fixed, deleted) was confirmed on 7 of 20 and is the
 part that does not hold: a function that is renamed, split or moved with a changed body cannot
 be told from a deleted or a fixed one by name, body hash and long lines alone.
+
+Owner's decision after the retry (2026-12-18): the line ends here. Experiments 2 and 3 are not
+run, and no file-level or repository-level redesign of them is made.
