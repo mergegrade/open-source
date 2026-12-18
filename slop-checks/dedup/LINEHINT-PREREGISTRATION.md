@@ -53,4 +53,10 @@ Input: a repository at the task's base commit and a unified diff against it (`-U
 
 ## Changes after development
 
-(filled in before the primary data is read)
+Development result (dedup/linehint-dev.csv): X in the top 5 of a query for 3 of 6 (vscode-pull-request-github rank 3,
+cherry-studio 2, OpenMetadata 1; ioBroker best 10, PrairieLearn 90, camunda's X was the function the draft edited, so
+excluded). Words only: the same 3.
+
+- No change to the tool. One fix to the evaluation script, not the tool: round-1 task files store X as a string, which
+  was first read as a set of characters (0 of 6); X is now read as a name list (line_hint_eval.py `x_names`).
+- Frozen: line_hint.py and line_hint_eval.py as of the commit that adds this section.
