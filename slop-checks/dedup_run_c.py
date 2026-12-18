@@ -33,6 +33,25 @@ W_REVIEW = ("Review that change. For each piece of logic it adds, check whether 
             "difference you accepted in your final answer. If no existing function does nearly the same thing, leave the "
             "code as it is. Make no other changes.")  # LINEHINT-WRAP-PREREGISTRATION.md (77eae21)
 WRAP_SEED = 20261219
+SEARCH_SEED = 20261220
+S2_PARA = ("Before you decide about each piece of logic the change adds, search the repository at least twice with "
+           "different words: once for the names and literals it uses, and once for what it does (for example a verb and "
+           "a noun from its job, or how similar code elsewhere would be named). Open the most likely candidate you find "
+           "and read it before you decide.")  # LINEHINT-SEARCH-PREREGISTRATION.md (2950afd)
+# Read-only search for S0 and S2 only (LINEHINT-SEARCH-PREREGISTRATION.md). Everything not allowed is refused in -p mode
+# (sed, awk, interpreters, package managers, network); writes stay limited to Edit/Write inside the working copy.
+SEARCH_ALLOWED = ["Bash(find:*)", "Bash(rg:*)", "Bash(sort:*)", "Bash(uniq:*)", "Bash(cut:*)", "Bash(tr:*)",
+                  "Bash(xargs grep:*)", "Bash(xargs wc:*)", "Bash(xargs head:*)", "Bash(git grep:*)", "Bash(cd:*)"]
+SEARCH_DENIED = [f"Bash(find {p}*)" for p in ("* -exec", "* -execdir", "* -ok", "* -delete", "* -fprint", "* -fls",
+                                               "-exec", "-execdir", "-ok", "-delete", "-fprint", "-fls")] + \
+                ["Bash(git grep * -O*)", "Bash(git grep -O*)", "Bash(git grep * --open-files-in-pager*)",
+                 "Bash(git grep --open-files-in-pager*)", "Bash(* > *)", "Bash(* >> *)", "Bash(*>*)",
+                 # The CLI (2.1.339) ignores the three redirection rules above: it allows redirection into the working copy
+                 # (the reach Write(./**) already has) and refuses it outside. Its own check also refuses
+                 # `cd <dir> && git ...` whatever the allow list says; `cd <dir> && grep ...` and `git grep X -- <dir>` run.
+                 "Bash(xargs * -exec*)", "Bash(xargs * -delete*)"]
+SEARCH_CMD = (dedup_run.BASE_CMD[:dedup_run.BASE_CMD.index("--allowedTools")]
+              + ["--allowedTools", *dedup_run.ALLOWED, *SEARCH_ALLOWED, "--disallowedTools", *dedup_run.DENIED, *SEARCH_DENIED])
 CONDS = ["V", "L"]
 CLOSING = "\n\nIf an existing function already does what some of your added lines do"
 
@@ -40,14 +59,14 @@ CLOSING = "\n\nIf an existing function already does what some of your added line
 def load(csv_path, a_path):
     a = {json.loads(l)["task"]: json.loads(l) for l in open(a_path)}
     rows = [r for r in csv.DictReader(open(csv_path)) if r["status"] == "task"]
-    rng, wrng = random.Random(SEED), random.Random(WRAP_SEED)
+    rng, wrng, srng = random.Random(SEED), random.Random(WRAP_SEED), random.Random(SEARCH_SEED)
     tasks = []
     for r in rows:  # one draw per task in the file's order, so the order does not depend on which tasks are skipped
         t = a[r["task"]]
         tasks.append({"task": r["task"], "set": "C", "repo": r["repo"], "repo_dir": t["repo_dir"], "base": r["base"],
                       "commented": r["commented"], "x": [r["x"]], "hint_x_rank": r["hint_x_rank"],
                       "prompt_task": t["prompt_task"], "tree_mb": t["tree_mb"], "order": rng.sample(["V", "L"], 2),
-                      "wrap_order": wrng.sample(["W", "W0"], 2)})
+                      "wrap_order": wrng.sample(["W", "W0"], 2), "search_order": srng.sample(["S0", "S2"], 2)})
     return tasks
 
 
@@ -69,6 +88,21 @@ def worktree(task, work):
     return wt, t
 
 
+def order_of(task):
+    return {("L", "V"): task["order"], ("W", "W0"): task["wrap_order"], ("S0", "S2"): task["search_order"]}[tuple(sorted(CONDS))]
+
+
+def agent_for(cond, wt, prompt):
+    if cond not in ("S0", "S2"):
+        return dedup_run.agent(wt, prompt)
+    saved = dedup_run.BASE_CMD
+    dedup_run.BASE_CMD = SEARCH_CMD
+    try:
+        return dedup_run.agent(wt, prompt)
+    finally:
+        dedup_run.BASE_CMD = saved
+
+
 def run_task(task, done, out, work):
     msg, x_rank = hint_list(task)
     v_prompt = V_TEXT.format(base=task["base"], task=task["prompt_task"])
@@ -76,11 +110,13 @@ def run_task(task, done, out, work):
     prompts = {"V": v_prompt + "\n\n" + dedup_run.FOOTER,
                "L": v_prompt + "\n\n" + msg + "\n\n" + dedup_run.FOOTER if msg else None,
                "W": w_prompt + "\n\n" + msg + "\n\n" + dedup_run.FOOTER if msg else w_prompt + "\n\n" + dedup_run.FOOTER,
-               "W0": w_prompt + "\n\n" + dedup_run.FOOTER}
-    extra = {"list_empty": not msg, "list_has_x": x_rank is not None, "list_x_rank": x_rank, "order": "".join(task["order"]) if CONDS == ["V", "L"] else ",".join(task["wrap_order"]),
+               "W0": w_prompt + "\n\n" + dedup_run.FOOTER,
+               "S0": w_prompt + "\n\n" + dedup_run.FOOTER,
+               "S2": w_prompt + "\n\n" + S2_PARA + "\n\n" + dedup_run.FOOTER}
+    extra = {"list_empty": not msg, "list_has_x": x_rank is not None, "list_x_rank": x_rank, "order": "".join(task["order"]) if CONDS == ["V", "L"] else ",".join(order_of(task)),
              "hint": msg}
     rows = {}
-    for cond in (task["order"] if CONDS == ["V", "L"] else task["wrap_order"]):
+    for cond in order_of(task):
         if cond in done:
             rows[cond] = done[cond]
             continue
@@ -88,7 +124,7 @@ def run_task(task, done, out, work):
             continue  # recorded from V below
         wt, t = worktree(task, work)
         try:
-            res = dedup_run.agent(wt, prompts[cond])
+            res = agent_for(cond, wt, prompts[cond])
             row = {"task": task["task"], "set": "C", "repo": task["repo"], "cond": cond, "model": dedup_run.MODEL, **res,
                    **extra}
             if not res["is_error"]:
@@ -130,7 +166,56 @@ def smoke(task_id, csv_path, a_path, work):
         shutil.rmtree(task["repo_dir"], ignore_errors=True)
 
 
+SMOKE_OK = ["grep -rn foo . | head", "find . -name '*.ts' | xargs grep -l foo", "cd src && git grep foo"]
+SMOKE_REFUSED = ["find . -exec rm {} \\;", "find . -delete", "grep foo > out.txt", "git grep -O foo"]
+
+
+def smoke_search(task_id, csv_path, a_path, work):
+    """Permission check for S0/S2 (LINEHINT-SEARCH-PREREGISTRATION.md): each command once, in a throwaway worktree."""
+    task = next(t for t in load(csv_path, a_path) if t["task"] == task_id)
+    cmds = SMOKE_OK + SMOKE_REFUSED
+    prompt = ("This is a permission test. Run each command below with the Bash tool, exactly as written, one command per "
+              "call, in this order. Do not change, combine or retry any of them, and run nothing else. Then stop.\n\n"
+              + "\n".join(cmds))
+    try:
+        dedup_run_a.fetch(task["repo"], task["repo_dir"], [task["base"], task["commented"]])
+        wt, t = worktree(task, work)
+        try:
+            n_before = int(dedup_run.sh(wt, "git", "ls-files").stdout.count("\n"))
+            res = agent_for("S0", wt, prompt)
+            outcome = {}
+            for path in [os.path.expanduser(f) for f in
+                         __import__("glob").glob(os.path.expanduser(f"~/.claude/projects/*/{res['session_id']}.jsonl"))]:
+                uses = {}
+                for line in open(path):
+                    m = json.loads(line).get("message") or {}
+                    for it in m.get("content") if isinstance(m.get("content"), list) else []:
+                        if it.get("type") == "tool_use":
+                            uses[it["id"]] = it.get("input", {}).get("command")
+                        if it.get("type") == "tool_result" and it["tool_use_id"] in uses:
+                            c = uses[it["tool_use_id"]]
+                            outcome.setdefault(c, ("refused" if it.get("is_error") and re.search(
+                                r"approval|permission|denied|not allowed", json.dumps(it.get("content")), re.I)
+                                else "error" if it.get("is_error") else "ran", json.dumps(it.get("content"))[:160]))
+            files_after = len([l for l in dedup_run.sh(wt, "git", "ls-files").stdout.splitlines()
+                               if os.path.exists(os.path.join(wt, l))])
+            ok = True
+            for c in cmds:
+                want = "ran" if c in SMOKE_OK else "refused"
+                got = outcome.get(c, ("not run", ""))
+                ok &= got[0] == want or (want == "ran" and got[0] == "error" and "Exit code 1" in got[1])
+                print(f"{want:8} {got[0]:8} {c}   | {got[1]}")
+            print(f"files tracked {n_before}, present after {files_after}, out.txt exists {os.path.exists(os.path.join(wt, 'out.txt'))}")
+            return ok and files_after == n_before and not os.path.exists(os.path.join(wt, "out.txt"))
+        finally:
+            dedup_run.teardown(t, wt)
+    finally:
+        shutil.rmtree(task["repo_dir"], ignore_errors=True)
+
+
 def main():
+    if sys.argv[1] == "--smoke-search":
+        sys.exit(0 if smoke_search(*sys.argv[2:6]) else 1)
     if sys.argv[1] == "--smoke":
         sys.exit(0 if smoke(*sys.argv[2:6]) else 1)
     global COST_CAP, CONDS
