@@ -6,11 +6,14 @@ Usage: python3 check_pick.py [--retry]   writes check-items.csv (or check-items-
 from __future__ import annotations
 
 import csv
+import hashlib
 import random
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Name hashes of the two scopes that are not functions (CHECK.md, Amendment 1).
+NOT_FUNCTIONS = {hashlib.sha1(scope.encode()).hexdigest()[:10] for scope in ("<file>", "<top>")}
 SEED = 20261218
 PER_REPO = 2
 WANTED = {"introduced": 20, "fixed": 10, "deleted": 10, "control-introduced": 5, "control-fixed": 5}
@@ -18,7 +21,10 @@ FIELDS = ["item", "repo", "sha", "head", "path", "rule", "line", "start", "end",
 
 
 def kind_of(row: dict) -> str | None:
-    """The kind an item of the pool can serve as; single marks only, so a claim is about one thing."""
+    """The kind an item of the pool can serve as; marks inside functions and single marks only,
+    so a claim is about one thing."""
+    if row["fn"] in NOT_FUNCTIONS:
+        return None
     if row["source"] == "kept":
         return "control-introduced"
     if row["moved"] == "1" or row["read"] != "1" or row["count"] != "1" or row["before"] != "0":

@@ -84,3 +84,28 @@ function holds.
 
 No source text, diffs, commit subjects, author names, function names or reader prose. The
 readers' answers are committed as item id, reader, answer.
+
+## Amendment 1 (2026-12-18, before the items are picked and before any reading)
+
+Two changes, made while the pool was being collected and before `check_pick.py` was run.
+
+1. **Readers get no shell.** The text above gave each reader a clone and a shell. Earlier reader
+   runs in this project (S3) kept readers without tools, because the material is code that
+   strangers wrote and a reader with a shell could be steered by it. The same holds here. Each
+   prompt is built by `check_prompts.py` from a clone and carries what the claim needs: the code
+   at S, the function of the same name in the parent version and the file's diff (introduced),
+   or the function of the same name at H (fixed, deleted), where the function's name appears
+   elsewhere in the repository (parent version or H, up to 15 lines), and for a deleted claim the
+   three functions of the later file that share the most words with the code at S (a neutral
+   lookup, so a reader can see a renamed or split-off copy). The operator reads every
+   prompt in full before it is sent, as in S3 (`check_read.py` refuses otherwise).
+2. **Items are marks inside functions.** File-level marks (file over 400 lines) and marks outside
+   any function (an unused import, a top-level `any`) have no function that could be mis-tracked,
+   which is what this check is about, and a prompt cannot show them usefully. They are left out
+   of the items; the pool still holds them. What the check says therefore covers function-level
+   marks only, and that is reported with the verdict.
+
+Limit that follows from 1: a reader sees where a name appears and the nearest functions of the
+same file, not the whole repository, so a function that was moved to another file under a new
+name can still read as deleted. Such a case counts for the
+tool when both readers accept it; the check cannot see it.
