@@ -1,0 +1,47 @@
+# New reuse tasks: count two sources before building anything (plan, 2026-12-18)
+
+Asked by the project owner on 2026-12-18 23:33 KST (decision card: "사람 PR 리뷰에서 새 과제 캐기"), after five
+candidate-search methods were all tuned and judged on the same 22 AIDev tasks (PARTS-RESULTS.md, 60ee542) and AIDev
+caps such tasks at 24. This step only counts candidates; no agent runs and no model calls. What to build from them is
+decided after the counts.
+
+## Repositories
+
+Public GitHub repositories whose main language is Python, TypeScript or JavaScript (MergeGrade's languages), at least
+1,000 stars, pushed in 2026, not archived, not forks; the 300 with the most stars. The repositories of the 22 tasks are
+left out, so those tasks stay a final check. Bot accounts (login ending in `[bot]` or `-bot`) are left out as PR authors
+and commenters.
+
+## Source R: review comments that point to an existing function
+
+1. PR review comments created 2025-07-01 to 2026-12-15 (`repos/{o}/{r}/pulls/comments`, sorted by creation, paged with
+   per_page=100&page=N).
+2. Text filter (case-insensitive): "already (have|exists?|exist|implemented)", "use (the )?existing", "there('s| is) (a|an)
+   (existing )?(helper|util|function|method)", "reuse", "duplicate(s|d)? (of|the|existing)", "we have .{0,40}(helper|util|
+   function|method)", "instead of (re)?implementing".
+3. Machine check, all must hold: the comment names an identifier in backticks or followed by `(`; a function or method
+   with that name exists at the PR's base commit outside the PR's changed files; the PR was merged; the merged code calls
+   that name on an added line in the file the comment is on.
+4. Counted: comments matching the filter; comments passing the machine check (one per PR); repositories they come from.
+
+## Source M: merged PRs that newly call a short existing function
+
+1. In 50 of the 300 repositories (every sixth by star rank), up to 40 PRs merged in 2026 with 10 to 400 added non-test
+   lines, by non-bot authors.
+2. Counted as a candidate if an added non-test line calls a function or method that exists at the base commit, has a
+   body of at most 20 lines, is defined in a file the PR does not change, and was not called anywhere in that file at
+   the base. One candidate per PR (the shortest such function).
+3. Counted: candidate PRs and repositories. Whether an agent would rewrite X instead of calling it is not checked here;
+   that needs agent runs and its own approval.
+
+## Records and limits
+
+Git gets only repository, PR number, comment id, X's name, file path and counts (dedup/tasksource-*.csv). Comment
+text and code stay on the Mac outside git. GitHub API only, under its rate limit; repositories fetched at depth needed
+for the base and merge commits and deleted after use; the 4 GB disk guard holds. Expected cost: no model spend.
+
+## Reading fixed in advance
+
+Source R with at least 200 machine-confirmed PRs is enough to split into a development half and an evaluation half of
+100 each. Fewer than 100 means R alone cannot replace AIDev. Source M is reported for size only; its validity (would
+a maintainer have asked for X) is open.
