@@ -34,6 +34,12 @@ W_REVIEW = ("Review that change. For each piece of logic it adds, check whether 
             "code as it is. Make no other changes.")  # LINEHINT-WRAP-PREREGISTRATION.md (77eae21)
 WRAP_SEED = 20261219
 SEARCH_SEED = 20261220
+# LINEHINT-OPEN-PREREGISTRATION.md (7f3bf2c): S0's text, this paragraph, FOOTER; S0's search permissions.
+O_PARA = ("Before you decide about each piece of logic the change adds (each new function, and each block of five or more "
+          "added lines inside an existing function), find the existing function in this repository that is closest to it, "
+          "open the file that defines it and read that function. Then, at the end of your final answer, write one line per "
+          "piece: `REUSE-CHECK: <piece, as file:line> | <existing function, as path:name> | used / not used | <one-line "
+          "reason>`. If you find nothing close for a piece, write the search words you tried in place of the path.")
 S2_PARA = ("Before you decide about each piece of logic the change adds, search the repository at least twice with "
            "different words: once for the names and literals it uses, and once for what it does (for example a verb and "
            "a noun from its job, or how similar code elsewhere would be named). Open the most likely candidate you find "
@@ -93,11 +99,11 @@ def worktree(task, work):
 
 
 def order_of(task):
-    return {("L", "V"): task["order"], ("W", "W0"): task["wrap_order"], ("S0", "S2"): task["search_order"]}[tuple(sorted(CONDS))]
+    return {("L", "V"): task["order"], ("W", "W0"): task["wrap_order"], ("S0", "S2"): task["search_order"], ("O",): ["O"]}[tuple(sorted(CONDS))]
 
 
 def agent_for(cond, wt, prompt):
-    if cond not in ("S0", "S2"):
+    if cond not in ("S0", "S2", "O"):
         return dedup_run.agent(wt, prompt)
     saved = dedup_run.BASE_CMD
     dedup_run.BASE_CMD = SEARCH_CMD
@@ -116,7 +122,8 @@ def run_task(task, done, out, work):
                "W": w_prompt + "\n\n" + msg + "\n\n" + dedup_run.FOOTER if msg else w_prompt + "\n\n" + dedup_run.FOOTER,
                "W0": w_prompt + "\n\n" + dedup_run.FOOTER,
                "S0": w_prompt + "\n\n" + dedup_run.FOOTER,
-               "S2": w_prompt + "\n\n" + S2_PARA + "\n\n" + dedup_run.FOOTER}
+               "S2": w_prompt + "\n\n" + S2_PARA + "\n\n" + dedup_run.FOOTER,
+               "O": w_prompt + "\n\n" + O_PARA + "\n\n" + dedup_run.FOOTER}
     extra = {"list_empty": not msg, "list_has_x": x_rank is not None, "list_x_rank": x_rank, "order": "".join(task["order"]) if CONDS == ["V", "L"] else ",".join(order_of(task)),
              "hint": msg}
     rows = {}
