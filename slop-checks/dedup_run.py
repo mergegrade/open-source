@@ -27,7 +27,7 @@ ALLOWED = ["Read", "Glob", "Grep", "Edit(./**)", "Write(./**)", "Bash(git diff:*
            "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(grep:*)", "Bash(wc:*)"]
 # Edits only inside the working copy; no git flag that writes a file or runs an external diff program.
 DENIED = ["Bash(git * --output*)", "Bash(git * --ext-diff*)", "Bash(git * --textconv*)",
-          "Edit(./.git/**)", "Write(./.git/**)", "Edit(**/.gitattributes)", "Write(**/.gitattributes)",
+          "Edit(./.git)", "Write(./.git)", "Edit(./.git/**)", "Write(./.git/**)", "Edit(**/.gitattributes)", "Write(**/.gitattributes)",
           "Edit(**/.gitconfig)", "Write(**/.gitconfig)"]
 # git run by the agent ignores system and user config and pages with cat
 AGENT_ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_PAGER": "cat",
@@ -50,7 +50,9 @@ REVIEW = ("Review the change you just made (git diff). For each piece of logic y
 def sh(d, *args, check=True, data=None):
     args = list(args)
     if args and args[0] == "git":  # the harness's own git ignores hooks, fsmonitor and external diff from the repo
-        args[1:1] = ["-c", "core.fsmonitor=", "-c", "core.hooksPath=/dev/null", "-c", "diff.external="]
+        if len(args) > 1 and args[1] == "diff":
+            args[2:2] = ["--no-ext-diff", "--no-textconv"]
+        args[1:1] = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.attributesFile=/dev/null"]
     return subprocess.run(args, cwd=d, capture_output=True, text=True, check=check, input=data)
 
 
@@ -79,6 +81,7 @@ def agent(cwd, prompt, resume=None):
 
 def snapshot(wt):
     """Tree of the working copy (tracked and untracked files), without touching HEAD."""
+    check_gitfile(wt)
     sh(wt, "git", "add", "-A")
     tree = sh(wt, "git", "write-tree").stdout.strip()
     sh(wt, "git", "read-tree", "HEAD")
@@ -86,6 +89,7 @@ def snapshot(wt):
 
 
 def restore(wt, tree):
+    check_gitfile(wt)
     sh(wt, "git", "reset", "-q", "--hard", "HEAD")
     sh(wt, "git", "clean", "-fdq")
     sh(wt, "git", "read-tree", tree)
@@ -94,8 +98,19 @@ def restore(wt, tree):
     # files in the tree but not in HEAD are now untracked working files, as the agent left them
 
 
+GITFILES = {}
+
+
+def check_gitfile(wt):
+    """The worktree's .git file must still point where setup() left it before the harness runs git there."""
+    with open(os.path.join(wt, ".git"), encoding="utf8") as fh:
+        if fh.read() != GITFILES[os.path.realpath(wt)]:
+            raise RuntimeError(f"{wt}/.git changed during the run; refusing to run git there")
+
+
 def measure(wt, base, task):
     """Uses X (calls on added lines of checked source files), added lines, files changed, still-unimplemented."""
+    check_gitfile(wt)
     sh(wt, "git", "add", "-A")
     diff = sh(wt, "git", "diff", "--cached", "--no-color", "-U0", "-M", base).stdout
     sh(wt, "git", "read-tree", "HEAD")
@@ -136,6 +151,8 @@ def setup(task, wt):
         sh(task["repo_dir"], "git", "worktree", "remove", "--force", wt, check=False)
         shutil.rmtree(wt, ignore_errors=True)
     sh(task["repo_dir"], "git", "worktree", "add", "-q", "--detach", wt, task["head"])
+    with open(os.path.join(wt, ".git"), encoding="utf8") as fh:
+        GITFILES[os.path.realpath(wt)] = fh.read()
     if task["set"] == "P":
         target = os.path.join(wt, task["path"])
         real_wt = os.path.realpath(wt)
@@ -223,7 +240,13 @@ def main():
             break
         if limit is not None and n_run >= limit:
             break
-        run_task(t, d, out, work)
+        try:
+            run_task(t, d, out, work)
+        except Exception:  # a harness failure on one task is logged and the task left for a rerun
+            import traceback
+            traceback.print_exc()
+            print(f"HARNESS-ERROR {t['task']}", flush=True)
+            teardown(t, os.path.join(work, re.sub(r"[^\w.-]", "_", t["task"])))
         n_run += 1
 
 
