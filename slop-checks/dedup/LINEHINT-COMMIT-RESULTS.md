@@ -47,3 +47,20 @@ visible). Changed in a visible part: 14 runs.
 - Cost was the same in both conditions (about $0.08 a run).
 - Limits: one run per task and condition; 22 tasks; 11 tasks partly visible; whether each X use is what the maintainer
   meant (same call site, all copies) was not checked beyond the diffs above.
+
+## Why X was not used (session logs read on the Mac after the run, 2026-12-18; not preregistered)
+
+The 32 runs without X, read in full (tool calls and results, not only the last answer). Classification on the Mac
+only (reasons.json, outside git).
+
+- X never appeared (not in the list, never searched or opened): 14.
+- X appeared in a list or search result but was not discussed: 5.
+- X was examined and declined: 13. Behaviour not identical (throws instead of returning null, returns a string where
+  a boolean is needed, a side effect, different output or error handling, a different error message a test checks):
+  10. X does a different job (bit length vs decimal digits): 2. Would need a new shared function, and the prompt said
+  to make no other changes: 1.
+- Of the 8 L runs with X in the list that did not use it, 7 examined X and declined; 1 passed over it.
+
+Reading: without X in front of it, the agent mostly did not find X; with X shown, it mostly declined it for a
+concrete behaviour difference. Some of those declines may be right (the difference is real); the maintainers asked
+for X anyway, accepting a small wrapper or change. Untested: an instruction that accepts small wrappers.
