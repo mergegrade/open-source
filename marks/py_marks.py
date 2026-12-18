@@ -56,7 +56,7 @@ def function_spans(tree: ast.AST, scope: tuple[str, ...] = ()) -> list[Span]:
         if isinstance(child, SCOPES):
             inner = (*scope, child.name)
         if isinstance(child, FUNCTIONS):
-            spans.append({"name": ".".join(inner), "start": child.lineno, "end": child.end_lineno or child.lineno, "hash": body_hash(child), "node": child})
+            spans.append({"name": ".".join(inner), "local": child.name, "start": child.lineno, "end": child.end_lineno or child.lineno, "hash": body_hash(child), "node": child})
         spans.extend(function_spans(child, inner))
     return spans
 
@@ -156,7 +156,7 @@ def marks_of(text: str, ruff=run_ruff) -> dict:
     marks = structure_marks(tree, spans) + cognitive_marks(text, spans) + ruff_marks(ruff(text), spans)
     if code_lines(text) > MAX_FILE_LINES:
         marks.append(mark("longFiles", FILE_SCOPE, 1, 1))
-    functions = [{key: span[key] for key in ("name", "start", "end", "hash")} for span in spans]
+    functions = [{key: span[key] for key in ("name", "local", "start", "end", "hash")} for span in spans]
     return {"parseError": False, "functions": functions, "marks": sorted(marks, key=lambda m: (m["line"], m["rule"]))}
 
 

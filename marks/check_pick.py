@@ -17,12 +17,15 @@ NOT_FUNCTIONS = {hashlib.sha1(scope.encode()).hexdigest()[:10] for scope in ("<f
 SEED = 20261218
 PER_REPO = 2
 WANTED = {"introduced": 20, "fixed": 10, "deleted": 10, "control-introduced": 5, "control-fixed": 5}
-FIELDS = ["item", "repo", "sha", "head", "path", "rule", "line", "start", "end", "claim"]
+# `via` and `at_*`: how the tool found the function at H and where (retry, Amendment 2); the
+# prompt shows that function. Empty in the first check's items.
+FIELDS = ["item", "repo", "sha", "head", "path", "rule", "line", "start", "end", "claim", "via", "at_path", "at_start", "at_end"]
 
 
 def kind_of(row: dict) -> str | None:
     """The kind an item of the pool can serve as; marks inside functions and single marks only,
-    so a claim is about one thing."""
+    so a claim is about one thing. A mark that lives on in another function (`elsewhere`) is
+    neither fixed nor deleted and serves as no item."""
     if row["fn"] in NOT_FUNCTIONS:
         return None
     if row["source"] == "kept":

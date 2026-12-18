@@ -24,7 +24,10 @@ CUTOFF = "2026-06-15"
 PER_REPO = 30
 FIRST = {"js": 18, "py": 12}
 KEPT_PER_COMMIT = 3
-FIELDS = ["repo", "sha", "head", "path", "source", "rule", "fn", "line", "start", "end", "count", "before", "moved", "read", "remains", "fixed", "deleted"]
+# `elsewhere`, `via` and `at_*` are filled from the retry on (CHECK.md, Amendment 2): the mark
+# lives on in another function; how the later function was found and where it is.
+FIELDS = ["repo", "sha", "head", "path", "source", "rule", "fn", "line", "start", "end", "count", "before", "moved", "read", "remains", "fixed", "deleted",
+          "elsewhere", "via", "at_path", "at_start", "at_end"]
 
 
 def repositories(retry: bool) -> list[str]:
@@ -48,10 +51,11 @@ def evenly(items: list[str], n: int) -> list[str]:
 
 
 def sampled_commits(repo_dir: str) -> list[str]:
-    """First-parent commits dated up to CUTOFF that have a parent in the clone, evenly spaced."""
+    """First-parent commits dated up to CUTOFF that have a parent in the clone, evenly spaced.
+    The head itself is left out: its later state would be read at the same revision."""
     rows = [line.split("\t") for line in marks_git.git(repo_dir, "log", "--first-parent", "--format=%H\t%P\t%cI").splitlines()]
     known = {row[0] for row in rows}
-    usable = [row[0] for row in rows if row[1] and row[1].split()[0] in known and row[2][:10] <= CUTOFF]
+    usable = [row[0] for row in rows[1:] if row[1] and row[1].split()[0] in known and row[2][:10] <= CUTOFF]
     return evenly(usable, PER_REPO)
 
 
@@ -76,14 +80,16 @@ def kept_rows(repo_dir: str, sha: str, versions: list[tuple]) -> list[dict]:
     return rows[:KEPT_PER_COMMIT]
 
 
-def commit_rows(repo: str, repo_dir: str, sha: str, head: str, script: marks.ScriptMarks) -> list[dict]:
+def commit_rows(repo: str, repo_dir: str, sha: str, head: str, seen: marks_git.Versions) -> list[dict]:
+    script = seen.script
     versions = marks_git.commit_versions(repo_dir, sha, script)
     if not versions:
         return []
     rows: list[dict] = []
-    for record in marks_git.commit_marks(repo_dir, sha, script, versions) or []:
-        state = None if record["moved"] else marks_git.record_state(repo_dir, sha, head, record, script)
-        rows.append({**record, "source": "introduced", "moved": int(record["moved"]), "read": int(state is not None), **(state or {})})
+    for record in marks_git.commit_marks(repo_dir, sha, script, versions, seen) or []:
+        state, where = (None, marks_git.NOWHERE) if record["moved"] else marks_git.locate_later(repo_dir, sha, head, record, script, seen)
+        found = {"via": where["via"], "at_path": where["path"], "at_start": where["start"], "at_end": where["end"]}
+        rows.append({**record, "source": "introduced", "moved": int(record["moved"]), "read": int(state is not None), **(state or {}), **found})
     rows.extend({**row, "source": "kept"} for row in kept_rows(repo_dir, sha, versions))
     return [{**row, "repo": repo, "sha": sha, "head": head, "fn": name_hash(row["fn"])} for row in rows]
 
@@ -96,9 +102,10 @@ def repo_rows(repo: str, work: Path) -> tuple[str, str, list[dict]]:
         head = marks_git.git(repo_dir, "rev-parse", "HEAD").strip()
         rows: list[dict] = []
         with marks.ScriptMarks() as script:
+            seen = marks_git.Versions(repo_dir, script)
             commits = sampled_commits(repo_dir)
             for sha in commits:
-                rows.extend(commit_rows(repo, repo_dir, sha, head, script))
+                rows.extend(commit_rows(repo, repo_dir, sha, head, seen))
         return repo, f"ok {len(commits)} commits", rows
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError, OSError) as error:
         return repo, f"failed {type(error).__name__}", []

@@ -109,3 +109,99 @@ Limit that follows from 1: a reader sees where a name appears and the nearest fu
 same file, not the whole repository, so a function that was moved to another file under a new
 name can still read as deleted. Such a case counts for the
 tool when both readers accept it; the check cannot see it.
+
+## First check: fail (2026-12-18)
+
+`check_verdict.py` on the committed answers (b516563): 15 of 40 real items confirmed (34
+needed). By kind: introduced 13 of 20, fixed 2 of 10, deleted 0 of 10. Controls rejected: Aside
+10 of 10, codex 9 of 10, so the readers were usable. Aside answered 39 of 50 items (a call in
+which the reader used a tool is thrown away; 11 items were lost twice), codex all 50.
+
+What the readers found, by cause (the operator's reading of their answers; no reader prose is
+kept here):
+
+- **Tool, losing a function.** A function that still existed at H under another qualified name
+  (an anonymous callback whose title changed, a method renamed from `_x` to `#x`, a renamed
+  enclosing scope) read as deleted, and the same on the commit side read as introduced.
+- **Tool, a mark that moved.** Marked code that was moved into another function, or a variable
+  that was only renamed, read as fixed in the old place and as introduced in the new one.
+- **Prompt.** For fixed and deleted claims a reader saw the function of the same name at H and a
+  word search, which is not enough to rule a move in or out: many `cannot_tell`. The word search
+  was noise for common names (hundreds of lines, most of them in vendored bundles).
+- **Readers.** A few miscounts of a measurement (a function of exactly 60 lines, nesting depth).
+
+## Amendment 2 (2026-12-18, the one retry; before the retry pool is collected)
+
+The retry the Verdict section allows, with the tracker changed once. Everything not named here
+stands: the retry pool is the other 20 dev repositories (`check_pool.py --retry`), 50 new items
+by the same picking rule and seed, the same two readers, the same pass line (readers usable,
+at least 85% of the real items confirmed), and a second fail stops experiments 2 and 3 as designed.
+
+### Tracker
+
+1. **Same function.** A function is the same one in another version when it has the same
+   qualified name, or else the same body hash (`marks.same_function`).
+2. **Code search.** When the function is not found that way, or the mark is gone from it, its
+   up to 3 longest distinct lines (trimmed, 25 to 200 characters) are searched as fixed strings
+   in the code files of the other revision, vendored and built folders left out (`node_modules`,
+   `.yarn`, `dist`, `build`, `vendor`, `third_party`, `.next`, `out`, `*.min.js`). A function
+   that contains at least 2 of them is a holder; per file the one with the most, over the 5
+   files with the most. A function with fewer than 2 such lines is not searched for.
+3. **Later state** (`marks_git.locate_later`). A fourth state, `elsewhere`, beside remains,
+   fixed and deleted: the mark is gone from the function, or the function is gone, and a holder
+   carries the same mark (same rule and detail). It is neither fixed nor deleted. A holder does
+   not count when a function of its name already held those lines at S (a sibling is where
+   similar code was, not where the code went), nor, for a function that still exists, when the
+   holder already carried the mark at S. A function that is gone by name and body but has a
+   holder without the mark is fixed, compared with that holder. When there is no holder and the
+   file has exactly one function of the same own name, as it had at S, that one is the function
+   (its scope was renamed). Otherwise deleted. A callback whose name is only its position
+   among its siblings (`then()#2`) is not taken as the same function by that name when the
+   function of that position holds none of the longest lines and another function holds them.
+4. **Introduced side** (`marks_git.came_from_elsewhere`). A record is `moved`, not introduced,
+   when a function of the parent revision holds the marked function's longest lines and carries
+   the mark, and the commit took the mark away from it (its file is gone, or it carries fewer).
+   A holder the commit left as it was is a copy's source, and a copy stays new code.
+5. **Renamed detail.** A function's introduced marks of a rule are at most the rise of its marks
+   of that rule in all, so an unused variable that was only renamed is no new mark.
+6. The pool leaves out the head commit itself (its later state would be read at the same
+   revision). New pool columns: `elsewhere`, and how and where the later function was found
+   (`via`, `at_path`, `at_start`, `at_end`).
+
+### Items
+
+Rows with `elsewhere` are no items (not fixed, not deleted, and "remains" controls stay marks
+found in the same function). The share of introduced records in each later state, `elsewhere`
+included, is reported with the verdict.
+
+### Prompts
+
+- The reader is told to use no tool and to answer `cannot_tell` when the material is not enough.
+- Fixed and deleted claims show the function the tool compared with at H, at the recorded place,
+  with how it was found (same name, same body, same own name, longest lines), in place of the
+  lookup by name; or that the tool found none.
+- Every claim shows the longest lines of the code at S, where they are found in the other
+  revision (H, or the parent of S for an introduced claim; up to 15 places) and up to 3 functions
+  that hold at least 2 of them (80 lines each). This replaces the "most shared words" lookup of
+  Amendment 1, which looked only in the same file.
+- The word search leaves out vendored and built folders and is not shown for a word on more
+  than 40 lines.
+- Each function shown carries its line count and an approximate count without blank and
+  comment-only lines; the rule wording says how the linter counts (length without blank and
+  comment lines; a finding belongs to the innermost function).
+- Claim wording now allows what the tracker now follows: "fixed" says the function may be under
+  another name or in another file; "deleted" says no function at H is this one under another
+  name or in another file with largely the same code; "introduced" says a new name, file or
+  enclosing scope for code that had the problem is not a new problem.
+- Aside's stderr is kept beside the answers (outside this repository), so a discarded call can
+  be looked at.
+
+### Where it runs
+
+The retry pool is collected in the cloud: the Mac mini has no interpreter with complexipy 9.0.0
+and ruff 0.17.6, and nothing is installed there without the owner's word. Prompts are built and
+read on the Mac mini as before (the prompt builder runs no Python rule).
+
+Limit that stays: the code search needs two long lines. A short function that was renamed and
+moved to another file at once still reads as deleted; the readers now see the same search, so
+such a case is neither caught nor counted against the tool.

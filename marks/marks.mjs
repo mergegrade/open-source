@@ -29,7 +29,7 @@ const CLASSES = new Set(["ClassDeclaration", "ClassExpression"]);
 const MEMBERS = new Set(["MethodDefinition", "Property", "PropertyDefinition", "TSAbstractMethodDefinition"]);
 const SUFFIXES = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 
-/** @typedef {{ name: string, start: number, end: number, startColumn: number, endColumn: number, hash: string }} FunctionSpan */
+/** @typedef {{ name: string, local: string, start: number, end: number, startColumn: number, endColumn: number, hash: string }} FunctionSpan */
 /** @typedef {{ rule: string, fn: string, detail: string, line: number, endLine: number }} Mark */
 /** @typedef {{ parseError: boolean, functions: FunctionSpan[], marks: Mark[] }} FileMarks */
 
@@ -125,7 +125,7 @@ const functionsRule = {
       }
       names.set(node, local);
       const loc = owner(node).loc;
-      const span = { name: [...scope, local].join("."), start: loc.start.line, end: loc.end.line, startColumn: loc.start.column + 1, endColumn: loc.end.column + 1, hash: bodyHash(node, source) };
+      const span = { name: [...scope, local].join("."), local, start: loc.start.line, end: loc.end.line, startColumn: loc.start.column + 1, endColumn: loc.end.column + 1, hash: bodyHash(node, source) };
       context.report({ node, messageId: "fn", data: { json: JSON.stringify(span) } });
     };
     return { FunctionDeclaration: enter, FunctionExpression: enter, ArrowFunctionExpression: enter };

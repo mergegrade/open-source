@@ -9,9 +9,11 @@ language, and reads no repository itself.
   introduced(before, after, lines, moved_hashes)  marks a change put on its changed lines
   state_later(record, later)                      remains / fixed / deleted in a later version
 
-Known limits, measured by the reader check before any experiment uses the tool: a function
-that is renamed and edited in the same change looks like a new function; a mark that appears
-on lines the change did not touch (an unused variable left behind by deleting its only use)
+marks_git adds what needs the repository: a function found again by its code under another
+name or in another file, and a mark that lives on elsewhere.
+
+Known limits, measured by the reader check before any experiment uses the tool: a mark that
+appears on lines the change did not touch (an unused variable left behind by deleting its only use)
 is not counted as introduced, as in arXiv 2603.28592; several marks of one rule in one function
 are tracked as a count, with the marks that were there first assumed to stand longest.
 """
@@ -83,44 +85,77 @@ def _moved(mark: dict, spans: dict, moved_hashes: frozenset[str] | set[str]) -> 
     return any(span["hash"] in moved_hashes for span in spans.get(mark["fn"], []))
 
 
+def _net_increase(before: list[dict], after: list[dict]) -> dict[tuple[str, str], int]:
+    """How many more marks of a rule a function has after the change, whatever their detail.
+    An unused variable that was only renamed is a new detail and no new mark."""
+    room: dict[tuple[str, str], int] = {}
+    for sign, marks in ((1, after), (-1, before)):
+        for mark in marks:
+            room[(mark["rule"], mark["fn"])] = room.get((mark["rule"], mark["fn"]), 0) + sign
+    return room
+
+
 def introduced(before: FileMarks | None, after: FileMarks, lines: set[int], moved_hashes: frozenset[str] | set[str] = frozenset()) -> list[Record]:
     """The marks a change introduced. For each (rule, function, detail) the count went up
     against the parent version (`before`, None for a file the change created), and that many
-    marks sit on lines the change added. `moved` is set when the function's body hash is among
+    marks sit on lines the change added, and the function has that many more marks of the rule
+    in all (a renamed detail is no new mark). `moved` is set when the function's body hash is among
     `moved_hashes` (functions of the parent versions of the change's files): the change moved or
     renamed the mark and did not write it. `line` is the first such mark's line, `start` and
-    `end` the lines of its function (of the mark itself outside any function)."""
+    `end` the lines of its function (of the mark itself outside any function), `hash` and `local`
+    that function's body hash and own name."""
     old = _grouped((before or {}).get("marks", []), key_of)
     spans = _grouped(after["functions"], lambda span: span["name"])
+    room = _net_increase((before or {}).get("marks", []), after["marks"])
     records: list[Record] = []
     for key, marks in _grouped(after["marks"], key_of).items():
+        rule, fn, detail = key
         had = len(old.get(key, []))
         touched = sum(1 for mark in marks if _on_changed_lines(mark, spans, lines))
-        count = min(len(marks) - had, touched)
+        count = min(len(marks) - had, touched, room[(rule, fn)])
         if count <= 0:
             continue
-        rule, fn, detail = key
+        room[(rule, fn)] -= count
         first = next(mark for mark in marks if _on_changed_lines(mark, spans, lines))
         span = next((s for s in spans.get(fn, []) if s["start"] <= first["line"] <= s["end"]), None)
-        where = {"line": first["line"], "start": span["start"] if span else first["line"], "end": span["end"] if span else first["endLine"]}
+        where = {"line": first["line"], "start": span["start"] if span else first["line"], "end": span["end"] if span else first["endLine"],
+                 "hash": span["hash"] if span else "", "local": span.get("local", "") if span else ""}
         records.append({"rule": rule, "fn": fn, "detail": detail, "count": count, "before": had, "moved": _moved(marks[0], spans, moved_hashes), **where})
     return records
 
 
-def state_later(record: Record, later: FileMarks | None) -> dict[str, int]:
+def is_function(record: Record) -> bool:
+    return record["fn"] not in (FILE_SCOPE, TOP_SCOPE)
+
+
+def same_function(record: Record, version: FileMarks) -> str | None:
+    """The name in `version` of the function a record is about: the same qualified name, or
+    else a function with the same body hash (it was renamed or its scope was, nothing else).
+    None when neither is there. Looser matches need the code and are made in marks_git."""
+    if any(span["name"] == record["fn"] for span in version["functions"]):
+        return record["fn"]
+    same_body = [span["name"] for span in version["functions"] if record.get("hash") and span["hash"] == record["hash"]]
+    return same_body[0] if same_body else None
+
+
+def state_later(record: Record, later: FileMarks | None, name: str | None = None) -> dict[str, int]:
     """What became of introduced marks in a later version (None: the file is gone). Deleted
     means the file or the function no longer exists; it is counted apart and never as fixed.
     Otherwise the marks that were there before the change are assumed to stand first, so of
-    `count` introduced marks `later count - before` remain (between 0 and count)."""
-    gone = {"remains": 0, "fixed": 0, "deleted": record["count"]}
+    `count` introduced marks `later count - before` remain (between 0 and count). `name` is the
+    function's name in the later version when the caller has found it another way; `elsewhere`
+    is always 0 here and is set by marks_git when the mark lives on in another function."""
+    gone = {"remains": 0, "fixed": 0, "deleted": record["count"], "elsewhere": 0}
     if later is None:
         return gone
-    scoped = record["fn"] not in (FILE_SCOPE, TOP_SCOPE)
-    if scoped and not any(span["name"] == record["fn"] for span in later["functions"]):
-        return gone
-    now = sum(1 for mark in later["marks"] if key_of(mark) == key_of(record))
+    here = record["fn"]
+    if is_function(record):
+        here = name or same_function(record, later)
+        if here is None:
+            return gone
+    now = sum(1 for mark in later["marks"] if (mark["rule"], mark["fn"], mark["detail"]) == (record["rule"], here, record["detail"]))
     remains = max(0, min(record["count"], now - record["before"]))
-    return {"remains": remains, "fixed": record["count"] - remains, "deleted": 0}
+    return {"remains": remains, "fixed": record["count"] - remains, "deleted": 0, "elsewhere": 0}
 
 
 def language_of(path: str) -> str | None:

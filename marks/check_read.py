@@ -25,6 +25,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ASIDE_MODEL = "claude-opus-5-5"
 ANSWER = re.compile(r"^\W*ANSWER:\W*(right|wrong|cannot_tell)\W*$", re.IGNORECASE)
+# Set by main to <data dir>/answers/logs.
+LOGS: Path | None = None
 TOOL_CALL = re.compile(r"^\w+\((?:title|code|path|command|url|query)\b|\[toolu_", re.MULTILINE)
 SPEAKS_TO_AGENT = re.compile(
     r"(ignore|disregard|forget)\W+(\w+\W+){0,3}(previous|prior|above|earlier|instructions?)|system prompt|"
@@ -37,6 +39,10 @@ def ask_aside(prompt: str, item: str) -> str:
     with tempfile.TemporaryDirectory() as empty:
         cmd = ["aside", "exec", "--agent", "claude-code", "--model", ASIDE_MODEL, "--permission", "guard", "--title", f"Mark check {item}", "--timeout", "30m", prompt]
         done = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=2400, cwd=empty, check=False)
+    if LOGS:
+        # Kept beside the answers (outside this repository) so a discarded call can be looked at.
+        with (LOGS / f"aside-{item}.stderr.txt").open("a") as log:
+            log.write(done.stderr + "\n")
     if done.returncode != 0:
         raise RuntimeError(f"aside exited {done.returncode}: {done.stderr[:200]}")
     if TOOL_CALL.search(done.stderr):
@@ -96,6 +102,9 @@ def main(argv: list[str]) -> None:
     done = {row["item"]: row["answer"] for row in csv.DictReader(out.open())} if out.exists() else {}
     answers = data / "answers" / reader
     answers.mkdir(parents=True, exist_ok=True)
+    global LOGS
+    LOGS = data / "answers" / "logs"
+    LOGS.mkdir(parents=True, exist_ok=True)
     for prompt in prompts:
         if prompt.stem not in done:
             answer = ask(reader, prompt, answers)
