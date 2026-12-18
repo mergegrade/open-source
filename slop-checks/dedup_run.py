@@ -23,11 +23,19 @@ MODEL = os.environ.get("DEDUP_MODEL", "sonnet")
 TIMEOUT = 15 * 60
 MIN_FREE_GB = 4.0
 # Read-only shell only. No `find` (-exec/-delete) and no `git grep` (-O runs a pager): the Glob and Grep tools search.
-ALLOWED = ["Read", "Glob", "Grep", "Edit", "Write", "Bash(git diff:*)", "Bash(git status:*)", "Bash(git log:*)", "Bash(git show:*)",
+ALLOWED = ["Read", "Glob", "Grep", "Edit(./**)", "Write(./**)", "Bash(git diff:*)", "Bash(git status:*)", "Bash(git log:*)", "Bash(git show:*)",
            "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(grep:*)", "Bash(wc:*)"]
+# Edits only inside the working copy; no git flag that writes a file or runs an external diff program.
+DENIED = ["Bash(git * --output*)", "Bash(git * --ext-diff*)", "Bash(git * --textconv*)",
+          "Edit(./.git/**)", "Write(./.git/**)", "Edit(**/.gitattributes)", "Write(**/.gitattributes)",
+          "Edit(**/.gitconfig)", "Write(**/.gitconfig)"]
+# git run by the agent ignores system and user config and pages with cat
+AGENT_ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_PAGER": "cat",
+             "PAGER": "cat"}
+AGENT_ENV.pop("GIT_EXTERNAL_DIFF", None)
 BASE_CMD = ["claude", "-p", "--model", MODEL, "--output-format", "json", "--setting-sources", "", "--strict-mcp-config",
             "--disable-slash-commands", "--permission-mode", "acceptEdits",
-            "--tools", "Read", "Glob", "Grep", "Edit", "Write", "Bash", "--allowedTools", *ALLOWED]
+            "--tools", "Read", "Glob", "Grep", "Edit", "Write", "Bash", "--allowedTools", *ALLOWED, "--disallowedTools", *DENIED]
 
 FOOTER = ("This run is unattended: nobody will answer questions. Make the change in this working copy. Do not install "
           "dependencies, run package managers or builds, or use the network; you may read and search files and use git "
@@ -40,7 +48,10 @@ REVIEW = ("Review the change you just made (git diff). For each piece of logic y
 
 
 def sh(d, *args, check=True, data=None):
-    return subprocess.run(list(args), cwd=d, capture_output=True, text=True, check=check, input=data)
+    args = list(args)
+    if args and args[0] == "git":  # the harness's own git ignores hooks, fsmonitor and external diff from the repo
+        args[1:1] = ["-c", "core.fsmonitor=", "-c", "core.hooksPath=/dev/null", "-c", "diff.external="]
+    return subprocess.run(args, cwd=d, capture_output=True, text=True, check=check, input=data)
 
 
 def free_gb():
@@ -52,7 +63,7 @@ def agent(cwd, prompt, resume=None):
     cmd = BASE_CMD + (["--resume", resume, "--fork-session"] if resume else [])
     t0 = time.time()
     try:
-        out = subprocess.run(cmd, cwd=cwd, input=prompt, capture_output=True, text=True, timeout=TIMEOUT)
+        out = subprocess.run(cmd, cwd=cwd, input=prompt, capture_output=True, text=True, timeout=TIMEOUT, env=AGENT_ENV)
         stdout, err, timed_out = out.stdout, out.stderr, False
     except subprocess.TimeoutExpired as e:
         stdout, err, timed_out = (e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout", True
