@@ -30,6 +30,47 @@ def session(sid):
     return uses, results
 
 
+def read_paths(cmd, sed=False, cwd=""):
+    """Files a Bash command prints, as (paths, new cwd). cat/head/tail as preregistered; with sed=True also `sed -n`
+    (sensitivity). `cd` is followed, within the command and (via the returned cwd) across commands; paths come out
+    relative to the repository root when they are not absolute."""
+    verbs = ("cat", "head", "tail", "sed") if sed else ("cat", "head", "tail")
+    got = []
+    for part in re.split(r"&&|;|\|\||\|", cmd):
+        w = part.split()
+        if not w:
+            continue
+        if w[0] == "cd" and len(w) > 1:
+            cwd = w[1] if w[1].startswith("/") else os.path.normpath(os.path.join(cwd, w[1]))
+            continue
+        if w[0] in verbs and (w[0] != "sed" or "-n" in w):
+            for a in w[1:]:
+                if a.startswith("-") or a.startswith(">") or re.fullmatch(r"[\d,$p;'\"]+", a) or "/dev/" in a:
+                    continue
+                if "/" in a or re.search(r"\.\w{1,5}$", a):
+                    got.append(a if a.startswith("/") else os.path.normpath(os.path.join(cwd, a)))
+    return got, cwd
+
+
+def opened_in_order(uses, results, sed=False):
+    """(order, path) for every successful Read and cat/head/tail (sed=True: also sed -n), and the last edit's order."""
+    order, last_edit, cwd, got = 0, -1, "", []
+    for uid, use in uses.items():
+        order += 1
+        name, i = use["name"], use.get("input", {})
+        ok = not results.get(uid, {}).get("is_error")
+        if name in ("Edit", "Write", "MultiEdit", "NotebookEdit") and ok:
+            last_edit = order
+        if name == "Read" and ok:
+            got.append((order, os.path.normpath(i.get("file_path", ""))))
+        if name == "Bash":
+            paths, new_cwd = read_paths(i.get("command", ""), sed, cwd)
+            cwd = new_cwd  # a cd sticks even when a later part of the command fails
+            if ok:
+                got += [(order, p) for p in paths]
+    return got, last_edit
+
+
 def terms(use):
     i = use.get("input", {})
     if use["name"] == "Grep":
@@ -48,6 +89,7 @@ def terms(use):
 def counts(row, x, x_files):
     uses, results = session(row["session_id"])
     searches, term_set, refused, opened, x_out, x_file_opened = 0, set(), 0, set(), False, False
+    opened_sed = set()
     for uid, use in uses.items():
         name, i = use["name"], use.get("input", {})
         res = results.get(uid, {})
@@ -64,11 +106,16 @@ def counts(row, x, x_files):
             opened.update(os.path.normpath(w) for w in i["command"].split()[1:] if not w.startswith("-") and "/" in w)
         if x and re.search(rf"\b{re.escape(x)}\b", text) and not res.get("is_error"):
             x_out = True
+    opened_sed = {p for _, p in opened_in_order(uses, results, sed=True)[0]}
     for f in opened:
         if any(f.endswith(os.path.normpath(xf)) for xf in x_files):
             x_file_opened = True
     return {"searches": searches, "distinct_terms": len(term_set), "refused": refused, "files_opened": len(opened),
-            "x_in_tool_output": x_out, "x_file_opened": x_file_opened if x_files else None}
+            "x_in_tool_output": x_out, "x_file_opened": x_file_opened if x_files else None,
+            # sensitivity, not preregistered: also counts `sed -n` prints and any cat/head/tail inside a pipeline
+            "files_opened_sed": len(opened_sed),
+            "x_file_opened_sed": any(f.endswith(os.path.normpath(xf)) for f in opened_sed for xf in x_files)
+            if x_files else None}
 
 
 def main():
@@ -82,7 +129,7 @@ def main():
             if not r.get("copied_from") and r.get("session_id"):
                 rows[(r["task"], r["cond"])] = r
     fields = ["task", "cond", "uses_x", "cost", "added_lines", "searches", "distinct_terms", "refused", "files_opened",
-              "x_in_tool_output", "x_file_opened"]
+              "x_in_tool_output", "x_file_opened", "files_opened_sed", "x_file_opened_sed"]
     with open(out, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=fields)
         w.writeheader()
