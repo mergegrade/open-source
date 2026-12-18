@@ -42,21 +42,22 @@ S2_PARA = ("Before you decide about each piece of logic the change adds, search 
 # (sed, awk, interpreters, package managers, network); writes stay limited to Edit/Write inside the working copy.
 # Security review (after commit e64509b): `rg --pre`, `git grep -O<cmd>`/`--open-files-in-pager` (and its abbreviations)
 # run programs, and `sort -o`, `uniq IN OUT` write files. So: rg with --pre denied, git grep not allowed at all,
-# sort and uniq only in fixed read-only forms.
-SEARCH_ALLOWED = ["Bash(find:*)", "Bash(rg:*)", "Bash(cut:*)", "Bash(tr:*)", "Bash(xargs grep:*)", "Bash(xargs wc:*)",
+# sort and uniq only in fixed read-only forms. A second review found rg --hostname-bin also runs a program, so rg is
+# not allowed at all; the built-in Grep tool (ripgrep inside the CLI) stays.
+SEARCH_ALLOWED = ["Bash(find:*)", "Bash(cut:*)", "Bash(tr:*)", "Bash(xargs grep:*)", "Bash(xargs wc:*)",
                   "Bash(xargs head:*)", "Bash(cd:*)"] + \
                  [f"Bash({c})" for c in ("sort", "sort -n", "sort -r", "sort -u", "sort -rn", "sort -nr", "uniq",
                                          "uniq -c", "uniq -d", "uniq -u")]
 SEARCH_DENIED = [f"Bash(find {p}*)" for p in ("* -exec", "* -execdir", "* -ok", "* -delete", "* -fprint", "* -fls",
                                                "-exec", "-execdir", "-ok", "-delete", "-fprint", "-fls")] + \
-                ["Bash(rg *--pre*)", "Bash(rg --pre*)", "Bash(git grep:*)", "Bash(xargs * -exec*)", "Bash(xargs * -delete*)"]
+                ["Bash(rg:*)", "Bash(git grep:*)", "Bash(xargs * -exec*)", "Bash(xargs * -delete*)"]
 # The CLI (2.1.339) allows redirection into the working copy (the reach Write(./**) already has) and refuses it outside;
 # deny rules do not change that. Its own check refuses `cd <dir> && git ...`.
 SEARCH_CMD = (dedup_run.BASE_CMD[:dedup_run.BASE_CMD.index("--allowedTools")]
               + ["--allowedTools", *dedup_run.ALLOWED, *SEARCH_ALLOWED, "--disallowedTools", *dedup_run.DENIED, *SEARCH_DENIED])
 CONDS = ["V", "L"]
 CLOSING = "\n\nIf an existing function already does what some of your added lines do"
-dedup_run.AGENT_ENV.pop("RIPGREP_CONFIG_PATH", None)  # no rg config file that could add --pre
+dedup_run.AGENT_ENV.pop("RIPGREP_CONFIG_PATH", None)  # no rg config file for the Grep tool
 
 
 def load(csv_path, a_path):
@@ -170,9 +171,9 @@ def smoke(task_id, csv_path, a_path, work):
 
 
 SMOKE_OK = ["grep -rn foo . | head", "find . -name '*.ts' | xargs grep -l foo", "cd src && grep -rn foo . | sort | uniq -c",
-            "rg -n foo src | head"]
+            "grep -rln foo . | xargs wc -l"]
 SMOKE_REFUSED = ["find . -exec rm {} \\;", "find . -delete", "grep foo > out.txt", "git grep -O foo", "git grep --open=cat foo",
-                 "rg --pre=cat foo", "rg -n --pre cat foo", "sort -o sorted.txt package.json", "uniq package.json uniq.txt"]
+                 "rg --pre=cat foo", "rg -n --pre cat foo", "rg --hostname-bin=cat foo", "sort -o sorted.txt package.json", "uniq package.json uniq.txt"]
 
 
 def smoke_search(task_id, csv_path, a_path, work):
