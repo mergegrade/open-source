@@ -14,8 +14,11 @@ import sys
 
 import dedup_run_a
 
-DEF = (r"(\b(def|function|func|fn|class)\s+{x}\b|\b(const|let|var)\s+{x}\s*=|^\s*(export\s+)?(public|private|protected|static|"
-       r"async|\s)*{x}\s*(<[^>]*>)?\([^)]*\)\s*[:{{]|^\s*(public|private|protected|static|final|\s|[\w<>\[\],]+\s)+{x}\s*\()")
+# Repeated groups do not overlap (a word, then required whitespace), so matching stays linear; lines over
+# MAX_LINE characters (minified code) are skipped.
+MAX_LINE = 500
+DEF = (r"(\b(def|function|func|fn|class)\s+{x}\b|\b(const|let|var)\s+{x}\s*=|^\s*(export\s+)?((public|private|protected|static|"
+       r"async)\s+)*{x}\s*(<[^>]*>)?\([^)]*\)\s*[:{{]|^\s*([\w<>\[\],]+\s+)+{x}\s*\()")
 
 
 def main():
@@ -33,7 +36,7 @@ def main():
             paths = []
             for line in g.stdout.splitlines():
                 path, _, text = line.split(":", 3)[1:4] if line.count(":") >= 3 else (None, None, "")
-                if path and re.search(DEF.format(x=re.escape(r["x"])), text) and "test" not in path.lower():
+                if path and len(text) <= MAX_LINE and re.search(DEF.format(x=re.escape(r["x"])), text) and "test" not in path.lower():
                     paths.append(path)
             found[r["task"]] = sorted(set(paths))
         finally:
