@@ -22,8 +22,9 @@ import dedup_hint
 MODEL = os.environ.get("DEDUP_MODEL", "sonnet")
 TIMEOUT = 15 * 60
 MIN_FREE_GB = 4.0
-ALLOWED = ["Bash(git diff:*)", "Bash(git status:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git grep:*)",
-           "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(find:*)", "Bash(grep:*)", "Bash(wc:*)"]
+# Read-only shell only. No `find` (-exec/-delete) and no `git grep` (-O runs a pager): the Glob and Grep tools search.
+ALLOWED = ["Read", "Glob", "Grep", "Edit", "Write", "Bash(git diff:*)", "Bash(git status:*)", "Bash(git log:*)", "Bash(git show:*)",
+           "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(grep:*)", "Bash(wc:*)"]
 BASE_CMD = ["claude", "-p", "--model", MODEL, "--output-format", "json", "--setting-sources", "", "--strict-mcp-config",
             "--disable-slash-commands", "--permission-mode", "acceptEdits",
             "--tools", "Read", "Glob", "Grep", "Edit", "Write", "Bash", "--allowedTools", *ALLOWED]
@@ -125,7 +126,12 @@ def setup(task, wt):
         shutil.rmtree(wt, ignore_errors=True)
     sh(task["repo_dir"], "git", "worktree", "add", "-q", "--detach", wt, task["head"])
     if task["set"] == "P":
-        with open(os.path.join(wt, task["path"]), "w", encoding="utf8") as fh:
+        target = os.path.join(wt, task["path"])
+        real_wt = os.path.realpath(wt)
+        if os.path.islink(target) or not os.path.realpath(target).startswith(real_wt + os.sep):
+            raise RuntimeError(f"refusing to plant outside the worktree or through a symlink: {task['path']}")
+        fd = os.open(target, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)
+        with os.fdopen(fd, "w", encoding="utf8") as fh:
             fh.write(task["planted"])
         sh(wt, "git", "-c", "user.name=plant", "-c", "user.email=plant@example.invalid", "commit", "-qam", "plant")
     return sh(wt, "git", "rev-parse", "HEAD").stdout.strip()
