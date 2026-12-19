@@ -45,3 +45,20 @@ for the base and merge commits and deleted after use; the 4 GB disk guard holds.
 Source R with at least 200 machine-confirmed PRs is enough to split into a development half and an evaluation half of
 100 each. Fewer than 100 means R alone cannot replace AIDev. Source M is reported for size only; its validity (would
 a maintainer have asked for X) is open.
+
+## Amendment 1 (2026-12-19, after the partial count in 39dd3b3, before resuming)
+
+The first run read ranks 1 to 4 only (about 4 repositories an hour; the largest have 15k to 46k comments) and its
+27 machine-confirmed R PRs were mostly coincidental common names. Counting rules change as follows; the reading fixed
+in advance is unchanged, and the partial count is kept as a record but recounted under these rules.
+
+- R reads at most the newest 2,000 review comments per repository (sorted by creation, newest first), so all 300 are
+  reached.
+- R's machine check also requires: the commented file and X's defining file are source files (not tests, docs,
+  Markdown or generated files); X's name has at least 5 characters and is not one of a fixed list of generic names
+  (get, set, add, send, copy, text, count, counts, entries, toString, realpath, run, call, apply, update, render, init,
+  main, parse, load, save, open, close, read, write, value, values, keys, items, push, pop, map, filter, find, join,
+  split, format, print, log); and the merged code calls X within 30 lines of the commented line in the commented file.
+  Excluded counts are reported per rule. X's body length is reported, not capped.
+- M lists merged PRs with the search API (`repo:<r> is:pr is:merged merged:>=2026-01-01`) and stops a repository after
+  40 checked PRs or 3 result pages.
