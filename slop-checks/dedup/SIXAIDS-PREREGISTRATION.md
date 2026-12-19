@@ -180,3 +180,12 @@ judged.
   hint, note, answer or comment text).
 - **On the Mac outside git:** notes, indexes, task texts, diffs, answers and logs.
 - **Mac mini rules:** one heavy job at a time, the 4 GB disk guard, fetches deleted after use.
+
+## Amendment 1 (2026-12-19, after the code commit 1dcbe68, before any task, aid or run)
+
+- F gives `mg-callers` and `mg-tests` only. Running the repository's tests is dropped: it would execute untrusted
+  repository code on the owner's Mac. `mg-tests` still shows where X is tested.
+- Implementation readings confirmed: A lists up to 200 merged PRs before the base (2 search pages) and keeps only X
+  still defined at the base; B's directory one-liners are written by Haiku from that directory's function lines; in C
+  the notes sentence appears only when a previous `self.md` exists, the append line always; D's message regex is
+  case-insensitive, with 30 minutes per repository; the parse check uses TypeScript 5.9.3.
