@@ -50,8 +50,7 @@ def coarse(line):
 
 
 def git(d, *args, check=False):
-    r = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=d, capture_output=True, text=True,
-                       errors="replace")
+    r = L.hgit(d, *args)
     if check and r.returncode:
         raise RuntimeError(r.stderr[-300:])
     return r.stdout

@@ -19,8 +19,7 @@ MAX_CALLERS = 50
 
 
 def grep(name):
-    r = subprocess.run(["git", "grep", "--untracked", "-n", "-w", "-F", "-e", name, "--", ".", f":(exclude){L.NOTES_DIR}"],
-                       capture_output=True, text=True)
+    r = L.hgit(os.getcwd(), "grep", "--untracked", "-n", "-w", "-F", "-e", name, "--", ".", f":(exclude){L.NOTES_DIR}")
     for line in r.stdout.split("\n"):
         m = re.match(r"([^:]+):(\d+):(.*)$", line)
         if m:

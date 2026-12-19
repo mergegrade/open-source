@@ -24,13 +24,12 @@ OPEN_BASH = ("cat", "head", "tail", "sed")
 
 
 def git(wt, *args):
-    return subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *args], cwd=wt,
-                          capture_output=True, text=True)
+    return L.hgit(wt, *args)
 
 
 def final_diff(wt, base):
     git(wt, "add", "-A", "--", ".", f":(exclude){L.NOTES_DIR}")
-    diff = git(wt, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-color", "-U0", "-M", base, "--", ".",
+    diff = git(wt, "diff", "--cached", "--no-color", "-U0", "-M", base, "--", ".",
                f":(exclude){L.NOTES_DIR}").stdout
     git(wt, "read-tree", "HEAD")
     return diff
@@ -110,6 +109,9 @@ def x_tokens(wt, base, task):
 
 
 def score(wt, base, task, session_id):
+    """Call only on a worktree made by dedup_run.setup: its .git file is checked before any git runs there."""
+    import dedup_run
+    dedup_run.check_gitfile(wt)
     diff = final_diff(wt, base)
     added = L.added_by_file(diff)
     repo = L.WorkRepo(wt)

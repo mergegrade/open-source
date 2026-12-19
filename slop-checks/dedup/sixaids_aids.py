@@ -397,8 +397,7 @@ def f_precheck(tasks_path, work, aids):
                             continue
                         got = subprocess.run([sys.executable, "-E", "-s", tool, "callers", name], cwd=wt,
                                              capture_output=True, text=True).stdout
-                        grep = subprocess.run(["git", "grep", "-n", "-w", "-F", "-e", name], cwd=wt, capture_output=True,
-                                              text=True).stdout
+                        grep = L.hgit(wt, "grep", "-n", "-w", "-F", "-e", name).stdout
                         with open(os.path.join(out_dir, f"pair{k:02d}.txt"), "w") as fh:
                             fh.write(f"# {full} {name} at {base}\n\n## mg-callers\n{got}\n## git grep -w\n{grep}")
                         rows.append({"pair": k, "repo": full, "name": name, "callers_listed": sum(1 for l in got.split("\n") if l and not l.startswith("(")),

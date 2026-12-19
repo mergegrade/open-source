@@ -146,6 +146,23 @@ def parses(path, text):
     return None
 
 
+# ---------------------------------------------------------------- git in a tree the agent could change
+
+HARDEN = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.attributesFile=/dev/null",
+          "-c", "diff.external=", "-c", "core.pager=cat"]
+GIT_ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_PAGER": "cat",
+           "GIT_TERMINAL_PROMPT": "0"}
+GIT_ENV.pop("GIT_EXTERNAL_DIFF", None)
+
+
+def hgit(d, *args):
+    """git with the repository's hooks, fsmonitor, attributes and external diff/textconv switched off."""
+    args = list(args)
+    if args and args[0] in ("diff", "show", "log", "grep"):
+        args[1:1] = ["--no-textconv"] + (["--no-ext-diff"] if args[0] != "grep" else [])
+    return subprocess.run(["git", *HARDEN, *args], cwd=d, capture_output=True, text=True, errors="replace", env=GIT_ENV)
+
+
 # ---------------------------------------------------------------- Amendment 3 resolution in a working tree
 
 class WorkRepo:
@@ -155,7 +172,7 @@ class WorkRepo:
         self.d = wt
 
     def files(self):
-        r = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=self.d, capture_output=True, text=True)
+        r = hgit(self.d, "ls-files", "-co", "--exclude-standard")
         return [p for p in r.stdout.split("\n") if p and not p.startswith(NOTES_DIR + "/")]
 
     def show(self, _sha, path):
@@ -166,8 +183,7 @@ class WorkRepo:
             return None
 
     def definitions(self, _sha, name, exclude):
-        r = subprocess.run(["git", "grep", "--untracked", "-l", "-w", "-F", "-e", name, "--", "."], cwd=self.d,
-                           capture_output=True, text=True)
+        r = hgit(self.d, "grep", "--untracked", "-l", "-w", "-F", "-e", name, "--", ".")
         out = []
         for path in r.stdout.split("\n"):
             if not path or path in exclude or family(path) is None or path.startswith(NOTES_DIR + "/"):

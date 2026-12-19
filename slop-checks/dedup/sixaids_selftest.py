@@ -106,12 +106,27 @@ def main():
         with open(os.path.join(d, L.NOTES_DIR, "self.md"), "w") as fh:
             fh.write("- note -> x\n")
         task = {"x": "slugifyTitle", "x_def_path": "src/util/strings.ts", "x_body_lines": 3}
-        r = SC.score(d, base, task, None)
+        R.dedup_run.GITFILES[os.path.realpath(d)] = "not a worktree"
+        try:
+            SC.score(d, base, task, None)
+            refused = False
+        except (RuntimeError, OSError):
+            refused = True
+        check("score refuses a tree whose .git is not the one setup left", refused)
+        wt = os.path.join(d, "..", os.path.basename(d) + "-wt")
+        R.dedup_run.setup({"repo_dir": d, "head": base, "set": "M"}, wt)
+        for p in ("src/app/feed.ts",):
+            os.replace(os.path.join(d, p), os.path.join(wt, p))
+        os.rename(os.path.join(d, L.NOTES_DIR), os.path.join(wt, L.NOTES_DIR))
+        r = SC.score(wt, base, task, None)
+        d_main, d = d, wt
         check("score: uses_x", r["uses_x"] is True)
         check("score: near copy", r["near_copy"] is True and r["max_copy_jaccard"] >= 0.5)
         check("score: notes not in change", r["files_changed"] == ["src/app/feed.ts"])
         check("score: parse ok", r["parse_ok"] is True)
         check("score: index left clean", sh(d, "git", "diff", "--cached", "--name-only") == "")
+        R.dedup_run.teardown({"repo_dir": d_main}, wt)
+        d = d_main
 
         # B: small functions and layout
         fns = A.small_functions(type("RR", (), {"d": d, "show": lambda self, sha, p: repo.show(None, p)})(), base)
