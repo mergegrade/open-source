@@ -205,12 +205,49 @@ def names_in(body):
 
 # ---------------------------------------------------------------- source R
 
+R_MAX_COMMENTS = 2000  # Amendment 1: newest 2,000 review comments per repository
+R_NEAR = 30
+R_MIN_NAME = 5
+GENERIC = set("get set add send copy text count counts entries toString realpath run call apply update render init main "
+              "parse load save open close read write value values keys items push pop map filter find join split format "
+              "print log".split())
+NOT_SOURCE = re.compile(r"(^|/)(docs?|documentation|dist|build|out|generated|__generated__|vendor|node_modules)/"
+                        r"|\.(min\.js|d\.ts)$|(^|/)\.[^/]+/", re.I)
+R_RULES = ["no_identifier", "not_merged", "comment_file_not_source", "generic_or_short_name", "file_not_in_pr",
+           "no_call_within_30_lines", "no_source_definition_at_base", "pr_already_confirmed"]
+
+
+def source_file(path):
+    return bool(path) and family(path) is not None and not TEST.search(path) and not NOT_SOURCE.search(path)
+
+
+def added_with_numbers(patch):
+    """(new line number, text) of added lines in a unified diff."""
+    out, new = [], None
+    for l in (patch or "").split("\n"):
+        m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", l)
+        if m:
+            new = int(m.group(1))
+            continue
+        if new is None:
+            continue
+        if l.startswith("+") and not l.startswith("+++"):
+            out.append((new, l[1:]))
+            new += 1
+        elif l.startswith("-"):
+            continue
+        else:
+            new += 1
+    return out
+
+
 def source_r(gh, full, repo, state, log):
     comments = matches = 0
     confirmed = []
+    excluded = {k: 0 for k in R_RULES}
     done_prs = set()
     pr_cache = {}
-    for page in range(1, 100000):
+    for page in range(1, R_MAX_COMMENTS // 100 + 2):
         got = gh.get(f"repos/{full}/pulls/comments?sort=created&direction=desc&per_page=100&page={page}")
         if not got:
             break
@@ -219,7 +256,7 @@ def source_r(gh, full, repo, state, log):
             created = c.get("created_at", "")
             if created > UNTIL:
                 continue
-            if created < SINCE:
+            if created < SINCE or comments >= R_MAX_COMMENTS:
                 stop = True
                 break
             comments += 1
@@ -231,57 +268,82 @@ def source_r(gh, full, repo, state, log):
                 continue
             n = int(m.group(1))
             state["r_matches"].append({"pr": n, "id": c["id"], "path": c.get("path")})
+
+            def drop(rule):
+                excluded[rule] += 1
+
             if n in done_prs:
+                drop("pr_already_confirmed")
                 continue
             names = names_in(c.get("body"))
             if not names:
+                drop("no_identifier")
                 continue
             if n not in pr_cache:
                 pr = gh.get(f"repos/{full}/pulls/{n}")
-                if not pr or not pr.get("merged_at"):
-                    pr_cache[n] = None
-                else:
-                    pr_cache[n] = (pr["base"]["sha"], pr.get("merge_commit_sha"), pr_files(gh, full, n))
+                pr_cache[n] = (pr["base"]["sha"], pr.get("merge_commit_sha"), pr_files(gh, full, n)) \
+                    if pr and pr.get("merged_at") else None
             info = pr_cache[n]
             if info is None:
+                drop("not_merged")
+                continue
+            path = c.get("path")
+            if not source_file(path):
+                drop("comment_file_not_source")
+                continue
+            names = [x for x in names if len(x) >= R_MIN_NAME and x not in GENERIC]
+            if not names:
+                drop("generic_or_short_name")
                 continue
             base, merge, files = info
             changed = {f["filename"] for f in files} | {f.get("previous_filename") for f in files if f.get("previous_filename")}
-            path = c.get("path")
             f = next((f for f in files if f["filename"] == path), None)
             if f is None:
+                drop("file_not_in_pr")
                 continue
-            lines = added_lines(f.get("patch"))
+            lines = added_with_numbers(f.get("patch"))
             if not f.get("patch") and merge and repo.fetch(base) and repo.fetch(merge):
-                lines = added_lines(git(repo.d, "diff", "--no-color", "-U0", base, merge, "--", path, check=False))
+                lines = added_with_numbers(git(repo.d, "diff", "--no-color", "-U0", base, merge, "--", path, check=False))
+            at = c.get("line") or c.get("original_line")
+            near = [t for no, t in lines if at is None or abs(no - at) <= R_NEAR]
+            hit = None
             for name in names:
-                if not call_lines(lines, name):
-                    continue
-                if not repo.fetch(base):
-                    break
-                defs = repo.definitions(base, name, changed)
-                if defs:
-                    confirmed.append({"repo": full, "pr": n, "comment_id": c["id"], "x": name, "path": path,
-                                      "x_def_path": defs[0][0], "x_body_lines": defs[0][1]})
-                    done_prs.add(n)
-                    log(f"  R confirmed {full}#{n} {name}")
-                    break
+                if call_lines(near, name):
+                    hit = name if hit is None else hit
+                    if not repo.fetch(base):
+                        break
+                    defs = [(p, b) for p, b in repo.definitions(base, name, changed) if source_file(p)]
+                    if defs:
+                        p, b = min(defs, key=lambda x: x[1])
+                        confirmed.append({"repo": full, "pr": n, "comment_id": c["id"], "x": name, "path": path,
+                                          "x_def_path": p, "x_body_lines": b})
+                        done_prs.add(n)
+                        log(f"  R confirmed {full}#{n} {name}")
+                        break
+            else:
+                drop("no_call_within_30_lines" if hit is None else "no_source_definition_at_base")
         if stop or len(got) < 100:
             break
-    return comments, matches, confirmed
+    return comments, matches, confirmed, excluded
 
 
 # ---------------------------------------------------------------- source M
 
 def source_m(gh, full, repo, log):
+    """Amendment 1: merged PRs from the search API, at most 3 result pages or 40 checked PRs per repository."""
     checked, candidates = 0, []
-    for page in range(1, 200):
-        got = gh.get(f"repos/{full}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page={page}") or []
-        stop = not got or got[-1].get("updated_at", "") < "2026-01-01"
-        for pr in got:
+    for page in range(1, 4):
+        q = urllib.parse.quote(f"repo:{full} is:pr is:merged merged:>=2026-01-01")
+        got = gh.get(f"search/issues?q={q}&sort=created&order=desc&per_page=100&page={page}") or {}
+        time.sleep(2.2)  # search API: 30 a minute
+        items = got.get("items", [])
+        for it in items:
             if checked >= M_PRS:
                 break
-            if not (pr.get("merged_at") or "").startswith("2026") or is_bot(pr.get("user")):
+            if is_bot(it.get("user")):
+                continue
+            pr = gh.get(f"repos/{full}/pulls/{it['number']}")
+            if not pr or not (pr.get("merged_at") or "").startswith("2026"):
                 continue
             files = pr_files(gh, full, pr["number"])
             code = [f for f in files if family(f["filename"]) and not TEST.search(f["filename"])]
@@ -324,7 +386,7 @@ def source_m(gh, full, repo, log):
                             "member_call": int(member)}
             if best:
                 candidates.append(best)
-        if stop or checked >= M_PRS:
+        if checked >= M_PRS or len(items) < 100:
             break
     return checked, candidates
 
@@ -377,9 +439,9 @@ def main():
         st = {"r_matches": []}
         try:
             c0 = gh.calls
-            comments, matches, conf = source_r(gh, r["repo"], repo, st, log)
+            comments, matches, conf, excl = source_r(gh, r["repo"], repo, st, log)
             m_checked, m_cands = source_m(gh, r["repo"], repo, log) if r["m"] else (0, [])
-            st.update(repo=r["repo"], rank=r["rank"], comments=comments, matches=matches, r_confirmed=conf,
+            st.update(repo=r["repo"], rank=r["rank"], comments=comments, matches=matches, r_confirmed=conf, r_excluded=excl,
                       m=r["m"], m_checked=m_checked, m_candidates=m_cands, calls=gh.calls - c0, status="ok")
         except SystemExit:
             raise
@@ -406,7 +468,8 @@ def write(state_dir, repos, prefix):
                      "comments_read": st.get("comments", ""), "filter_matches": st.get("matches", ""),
                      "r_confirmed": len(st.get("r_confirmed", [])), "m_repo": int(r["m"]),
                      "m_prs_checked": st.get("m_checked", ""), "m_candidates": len(st.get("m_candidates", [])),
-                     "api_calls": st.get("calls", "")})
+                     "api_calls": st.get("calls", ""),
+                     **{f"r_excl_{k}": st.get("r_excluded", {}).get(k, "") for k in R_RULES}})
         r_rows += st.get("r_confirmed", [])
         m_rows += st.get("m_candidates", [])
     for name, data, keys in (("repos", rows, list(rows[0]) if rows else []),
