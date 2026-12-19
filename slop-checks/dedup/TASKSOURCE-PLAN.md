@@ -62,3 +62,27 @@ in advance is unchanged, and the partial count is kept as a record but recounted
   Excluded counts are reported per rule. X's body length is reported, not capped.
 - M lists merged PRs with the search API (`repo:<r> is:pr is:merged merged:>=2026-01-01`) and stops a repository after
   40 checked PRs or 3 result pages.
+
+## Amendment 2 (2026-12-19, after run 2 in e6c5375; owner's card "머지 PR 쪽 거르고 다시 세기")
+
+Run 2 found 145 M candidates in 320 PRs of 12 repositories, mostly common names (get, resolve, push, filter) and
+member calls whose target was not checked. R is left as counted (9 PRs in 72 repositories). M is recounted on the same
+12 repositories with these filters, each candidate counted against the first rule it fails:
+
+1. The calling file and X's defining file are source files as in Amendment 1, and X's defining file is not a fixture,
+   example, test helper or mock (path parts `fixture`, `fixtures`, `__mocks__`, `mock`, `mocks`, `example`, `examples`).
+2. X's name has at least 5 characters and is not in Amendment 1's generic list or in this one: resolve, execute, test,
+   error, handle, callback, next, then, catch, emit, dispatch, create, build, fetch, start, stop, reset, clear, check,
+   validate. Names of language built-ins (for example `Error`, `Promise`, `len`, `isinstance`) are left out.
+3. A member call (`a.x(`) counts only if `a` is `this` or `self` and X is a method of the same class at the base, or
+   `a` is a module or namespace imported in the calling file and X is defined in that module at the base. Any other
+   member call is left out.
+4. One candidate per PR, as before, and at most 5 counted per repository in a separate column (so one repository
+   cannot dominate).
+
+Reported: candidates left per rule, clean candidates and their repositories, the share of checked PRs, the capped
+count, X's body length, and 10 examples (repository, PR, X) to spot-check.
+
+Reading fixed in advance: if the clean share is at least 10% of checked PRs, a full M scan of the 50 repositories is
+expected to give about 200 or more, enough to propose making tasks from M (agent re-implementation, which needs its
+own approval). Below 5%, M is not pursued. Between 5% and 10%, the owner decides.
