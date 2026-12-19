@@ -86,3 +86,20 @@ count, X's body length, and 10 examples (repository, PR, X) to spot-check.
 Reading fixed in advance: if the clean share is at least 10% of checked PRs, a full M scan of the 50 repositories is
 expected to give about 200 or more, enough to propose making tasks from M (agent re-implementation, which needs its
 own approval). Below 5%, M is not pursued. Between 5% and 10%, the owner decides.
+
+## Amendment 3 (2026-12-19, after the M recount in 3646ee4)
+
+The recount gave 58 clean candidates in 280 checked PRs of 11 repositories (20.7%; 31 with the cap of 5 per
+repository, 11.1%; next.js timed out). Reading names and paths, roughly 20 of the 58 bare calls look matched to the
+wrong definition (generated API clients, local variables such as a Promise's `reject`, hooks, one of several
+same-named definitions). Before the full scan, bare calls get the same kind of resolution as member calls:
+
+- A bare call `x(` counts only if `x` is imported by name in the calling file from a module of this repository whose
+  file defines X at the base (relative or package-internal import), or the calling file has no binding of `x` of its
+  own and exactly one non-test source file of the same package directory tree defines a function named X.
+- A name bound locally in the calling function or file (parameter, variable, destructured binding) is left out.
+
+Then the full M scan: the 50 M repositories (the 11 recounted under this rule, next.js and the other 38 new), up to 40
+checked PRs each, 30 minutes per repository, a 10-hour overall stop with a clear partial count. The reading fixed in
+Amendment 2 applies to the capped share: at least 10% of checked PRs means propose making tasks from M (agent
+re-implementation, its own approval); below 5% means stop; in between the owner decides.
