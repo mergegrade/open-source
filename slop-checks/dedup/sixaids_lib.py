@@ -224,10 +224,51 @@ class WorkTree(m3.Tree):
         self._pkgs = None
 
 
+_JS_REEXPORT = re.compile(r"export\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['\"]([^'\"]+)['\"]", re.S)
+_JS_REEXPORT_ALL = re.compile(r"export\s+\*\s+from\s*['\"]([^'\"]+)['\"]")
+
+
+def reexports(repo, tree, mod_file, name, def_path):
+    """True if `mod_file` re-exports `name` from `def_path` (SIXAIDS Amendment 4): Python `from .x import name`,
+    JavaScript/TypeScript `export { name } from './x'` or `export * from './x'`."""
+    text = repo.show(None, mod_file) or ""
+    fam = family(mod_file)
+    if fam == "py":
+        for mod, names in m3._PY_FROM.findall(text):
+            items = [i.strip().split(" as ") for i in names.strip("()").replace("\n", " ").split(",")]
+            if any(len(i) == 1 and i[0].strip() == name or len(i) == 2 and i[0].strip() == name == i[1].strip()
+                   for i in items) and def_path in tree.resolve_py(mod, mod_file):
+                return True
+        return False
+    if fam == "js":
+        specs = [spec for braces, spec in _JS_REEXPORT.findall(text)
+                 if any(re.split(r"\s+as\s+", it.replace("type ", "").strip()) in ([name], [name, name])
+                        for it in braces.split(","))]
+        specs += _JS_REEXPORT_ALL.findall(text)
+        return any(f == def_path for spec in specs for f, _ in tree.resolve_js(spec, mod_file))
+    return False
+
+
 def resolves(repo, tree, name, recv, caller_path, caller_text, def_path):
-    """Amendment 3 (bare) or Amendment 2 rule 3 (member) resolution of one call to `name` onto `def_path`."""
+    """Amendment 3 (bare) or Amendment 2 rule 3 (member) resolution of one call to `name` onto `def_path`, with
+    SIXAIDS Amendment 4: calls inside the defining file count (bare, or this/self to a method of it), and a bare call
+    counts through one module that re-exports `name` from `def_path`."""
+    if caller_path == def_path:
+        return recv is None or (recv in ("this", "self") and name in m2.methods_in_classes(caller_text, caller_path))
     if recv is None:
-        return m3.bare_rule(repo, tree, None, name, caller_path, caller_text, def_path, set()) is None
+        rule = m3.bare_rule(repo, tree, None, name, caller_path, caller_text, def_path, set())
+        if rule is None:
+            return True
+        if rule != "unresolved_bare_call":
+            return False
+        for spec in m3.imported(caller_text, caller_path, name) or []:
+            if family(caller_path) == "js":
+                mods = [f for f, _ in tree.resolve_js(spec, caller_path) if f]
+            else:
+                mods = tree.resolve_py(spec, caller_path)
+            if any(m != def_path and reexports(repo, tree, m, name, def_path) for m in mods):
+                return True
+        return False
     if recv in ("this", "self"):
         return name in m2.methods_in_classes(repo.show(None, def_path) or "", def_path) and \
             def_path in set(m2.imported_modules(caller_text, caller_path, tree.paths).values())

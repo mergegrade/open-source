@@ -26,13 +26,14 @@ def grep(name):
             yield m.group(1), int(m.group(2)), m.group(3)
 
 
-def callers(name):
+def resolved_sites(name, keep):
+    """file:line of calls to NAME that resolve onto one of its definitions, in files `keep(path)` accepts."""
     repo = L.WorkRepo(os.getcwd())
     tree = L.WorkTree(repo)
     defs = [p for p, _ in repo.definitions(None, name, set())]
     texts, out = {}, []
     for path, ln, text in grep(name):
-        if L.family(path) is None or not L.ts.call_lines([text], name):
+        if L.family(path) is None or not keep(path) or not L.ts.call_lines([text], name):
             continue
         if path not in texts:
             texts[path] = repo.show(None, path) or ""
@@ -40,16 +41,18 @@ def callers(name):
             if nm == name and any(L.resolves(repo, tree, nm, recv, path, texts[path], d) for d in defs):
                 out.append(f"{path}:{ln}")
                 break
-        if len(out) >= MAX_CALLERS:
-            break
     return out
 
 
+def callers(name):
+    return resolved_sites(name, lambda p: True)
+
+
 def tests(name):
-    pat = re.compile(rf"(?<![\w$]){re.escape(name)}\s*\(")
     seen = []
-    for path, _ln, text in grep(name):
-        if L.ts.TEST.search(path) and pat.search(text) and path not in seen:
+    for site in resolved_sites(name, lambda p: bool(L.ts.TEST.search(p))):
+        path = site.rsplit(":", 1)[0]
+        if path not in seen:
             seen.append(path)
     return seen
 
@@ -59,8 +62,13 @@ def main():
     if len(sys.argv) != 2 or not re.fullmatch(r"[A-Za-z_$][\w$]*", sys.argv[1]):
         print("usage: mg-callers NAME | mg-tests NAME", file=sys.stderr)
         sys.exit(2)
-    got = callers(sys.argv[1]) if cmd.endswith("callers") else tests(sys.argv[1])
-    print("\n".join(got) if got else f"(no {'call sites' if cmd.endswith('callers') else 'test files'} found)")
+    if cmd.endswith("callers"):
+        got = callers(sys.argv[1])
+        print("\n".join(got[:MAX_CALLERS]) if got else "(no call sites found)")
+        print(f"(total call sites: {len(got)}{', first 50 shown' if len(got) > MAX_CALLERS else ''})")
+    else:
+        got = tests(sys.argv[1])
+        print("\n".join(got) if got else "(no test files found)")
 
 
 if __name__ == "__main__":

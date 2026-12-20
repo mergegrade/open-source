@@ -41,6 +41,13 @@ def make_repo(d):
         "py/pkg/helpers.py": "def normalize_name(s):\n    s = s.strip()\n    return s.lower()\n",
         "py/pkg/use.py": "from .helpers import normalize_name\n\n\ndef go(v):\n    return normalize_name(v)\n",
         "py/pyproject.toml": "[project]\nname='pkg'\n",
+        "src/util/index.ts": "export { slugifyTitle } from './strings';\nexport * from './more';\n",
+        "src/util/more.ts": "export function padLeftText(s: string) {\n  return ' ' + s;\n}\n",
+        "src/app/nav.ts": "import { slugifyTitle, padLeftText } from '../util/index';\nexport const a = slugifyTitle('x');\n"
+                          "export const b = padLeftText('y');\n",
+        "py/pkg/sub/__init__.py": "from .core import tidy_label\n",
+        "py/pkg/sub/core.py": "def tidy_label(s):\n    t = s.strip()\n    return t\n\n\ndef twice(s):\n    return tidy_label(tidy_label(s))\n",
+        "py/pkg/user.py": "from .sub import tidy_label\n\n\ndef go(v):\n    return tidy_label(v)\n",
     }
     for p, t in files.items():
         os.makedirs(os.path.dirname(os.path.join(d, p)) or d, exist_ok=True)
@@ -89,10 +96,26 @@ def main():
         use = repo.show(None, "py/pkg/use.py")
         check("resolve: python relative import", L.resolves(repo, tree, "normalize_name", None, "py/pkg/use.py", use,
                                                            "py/pkg/helpers.py"))
+        nav = repo.show(None, "src/app/nav.ts")
+        check("resolve: one re-export hop (export {X} from)", L.resolves(repo, tree, "slugifyTitle", None, "src/app/nav.ts",
+                                                                       nav, "src/util/strings.ts"))
+        check("resolve: one re-export hop (export * from)", L.resolves(repo, tree, "padLeftText", None, "src/app/nav.ts",
+                                                                      nav, "src/util/more.ts"))
+        check("resolve: python package re-export", L.resolves(repo, tree, "tidy_label", None, "py/pkg/user.py",
+                                                             repo.show(None, "py/pkg/user.py"), "py/pkg/sub/core.py"))
+        check("resolve: call inside the defining file", L.resolves(repo, tree, "tidy_label", None, "py/pkg/sub/core.py",
+                                                                  repo.show(None, "py/pkg/sub/core.py"), "py/pkg/sub/core.py"))
+        check("resolve: re-export of another file is not X", not L.resolves(repo, tree, "padLeftText", None, "src/app/nav.ts",
+                                                                           nav, "src/util/strings.ts"))
         tool = os.path.join(L.DEDUP, "mg_tools.py")
         out = subprocess.run([sys.executable, "-E", "-s", tool, "callers", "slugifyTitle"], cwd=d, capture_output=True,
                              text=True).stdout.split()
-        check("mg-callers lists resolved call sites only", "src/app/page.ts:4" in out and not any(o.startswith("src/app/other.ts") for o in out))
+        check("mg-callers lists resolved call sites only", "src/app/page.ts:4" in out and "src/app/nav.ts:2" in out and
+              not any(o.startswith("src/app/other.ts") for o in out))
+        check("mg-callers prints the total", "sites:" in out)
+        out2 = subprocess.run([sys.executable, "-E", "-s", tool, "callers", "tidy_label"], cwd=d, capture_output=True,
+                              text=True).stdout.split()
+        check("mg-callers: same file and package re-export", {"py/pkg/sub/core.py:7", "py/pkg/user.py:5"} <= set(out2))
         out = subprocess.run([sys.executable, "-E", "-s", tool, "tests", "slugifyTitle"], cwd=d, capture_output=True,
                              text=True).stdout.split()
         check("mg-tests", out == ["src/util/strings.test.ts"])
