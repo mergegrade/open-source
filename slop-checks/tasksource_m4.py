@@ -7,7 +7,9 @@
   (dedup/commit-tasks.csv). Repositories that timed out under Amendment 3 are not retried.
 - Each repository runs in its own child process (its own process group) that is killed at 30 minutes; it is then
   recorded as timed out and its partial count is not used. Its clone is deleted after it, killed or not.
-- Overall stop at 12 hours; the 4 GB disk guard stops the run (the child exits with code 3).
+- Overall stop at 12 hours (--until keeps the first run's stop time on a resume). The 4 GB disk guard: before a
+  repository the run stops if under 4 GB; a repository whose fetch meets the guard (the child exits with code 3) is
+  recorded as skipped_disk, its partial count unused, its clone deleted, and the run goes on.
 - After each repository: PREFIX-m4.csv and PREFIX-m4-repos.csv, the same columns as the Amendment 3 files.
 Counting rules are tasksource_m3.count_repo, unchanged.
 """
@@ -61,11 +63,15 @@ def main():
         return one(*sys.argv[2:5])
     run_state, work, m3_state, m4_state, prefix = sys.argv[1:6]
     hours = float(sys.argv[sys.argv.index("--hours") + 1]) if "--hours" in sys.argv else 12.0
+    # --until EPOCH: the overall stop of a resumed run stays at the first run's start plus 12 hours
+    until = float(sys.argv[sys.argv.index("--until") + 1]) if "--until" in sys.argv else None
     os.makedirs(m4_state, exist_ok=True)
     os.makedirs(work, exist_ok=True)
     todo = order(run_state, m3_state)
     print(f"{len(todo)} repositories: " + ", ".join(f"{k}:{r}" for k, r in todo), flush=True)
     t0, stop = time.time(), False
+    if until is not None:
+        t0, hours = until - 12 * 3600, 12.0
     for rank, full in todo:
         out = os.path.join(m4_state, full.replace("/", "__") + ".json")
         if os.path.exists(out):
@@ -89,9 +95,10 @@ def main():
         shutil.rmtree(os.path.join(work, full.replace("/", "__")), ignore_errors=True)
         minutes = round((time.time() - r0) / 60, 1)
         if code == DISK_EXIT:
-            print("stopped: disk guard", flush=True)
-            break
-        if code is None or code != 0 or not os.path.exists(out):
+            # coordinator, 2026-12-20: the repository is skipped (partial count unused) and the run goes on
+            s = {"repo": full, "status": "skipped_disk", "rows": []}
+            print(f"{full}: skipped by the disk guard after {minutes} minutes", flush=True)
+        elif code is None or code != 0 or not os.path.exists(out):
             killed_by_overall = code is None and time.time() - t0 >= hours * 3600
             s = {"repo": full, "status": "timed_out" if code is None else "error", "rows": []}
             print(f"{full}: {'timed out' if code is None else f'error (exit {code})'} after {minutes} minutes", flush=True)
