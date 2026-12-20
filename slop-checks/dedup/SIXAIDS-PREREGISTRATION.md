@@ -211,3 +211,16 @@ A's second source as written (up to 200 merged PRs before each base, each checke
 - Each repository's pass runs in a child process killed at 45 minutes. The number of PRs checked is recorded per
   repository.
 - A's precheck and pass bar are unchanged, so a thinner note shows up as lower coverage rather than being hidden.
+
+## Amendment 4 (2026-12-21, during F's precheck, before any agent run)
+
+- Resolution gains one re-export hop, both in `mg-callers` / `mg-tests` and in the outcome `uses_x`. A name imported
+  from a module of this repository counts as X when that module imports and re-exports X from X's defining file
+  (Python `from .x import X` in a package `__init__` or similar module; JavaScript and TypeScript `export { X } from`
+  or `export * from`). Without this, calling X through the package's public module, the usual way in some
+  repositories, would count as not using X. Calls inside X's own defining file count as well (bare, or `this.` /
+  `self.` for a method).
+- F's precheck for a pair counts as exactly right when every listed site is a true call of that function, and:
+  - with fewer than 50 listed, no true call is missing;
+  - with 50 listed (the output limit), there are at least 50 true calls.
+  The tool prints the total number of call sites it found.
