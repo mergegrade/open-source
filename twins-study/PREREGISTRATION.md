@@ -81,3 +81,25 @@ from the tool. Owner approved this follow-up ("진행해", 23:17 KST). Nothing a
 - Verdict (`analyze_t3.py`): **tool adds** if T1 − T3 ≥ 0.20 and the judge favours T1 in more than half of T1–T3 pairs;
   else **instruction alone suffices** if T3 meets the original three criteria against C0; else **inconclusive**.
 - Known weakness: T3 runs hours after C0/T1 (same model id); a T3 run that touches `tools/twins.mjs` is reported.
+
+## Amendment 2 (2026-12-21 00:2x KST): the T3 sentence on real-PR tasks
+
+Why: the synthetic tasks showed the sentence alone works (Amendment 1), but on 22 real reviewer-flagged tasks (12-18)
+a similar instruction moved nothing. Owner chose "실제 PR 과제로" on the decision card (00:13 KST). Nothing above changes.
+
+- **Tasks:** source M, exactly as SIXAIDS-PREREGISTRATION.md "Tasks" builds them (branch claude/project-thread-wsecnd,
+  `slop-checks/dedup/sixaids_tasks.py`; pool = tasksource m3 + m4, capped at 5 per repository, TASKSOURCE Amendment 4):
+  PR base commit, title and body with X scrubbed, scope rule. Both splits (development and evaluation) are used; this
+  study has no tuning stage. If the six-aids tasks file already exists it is reused as is.
+- **Conditions:** N (task text + footer) and T3 (task text + the Amendment 1 sentence + footer). One run each per task,
+  order per task from the harness's seeded draw.
+- **Harness:** `real/twins_real.py`, which runs `sixaids_run.py` unchanged apart from adding T3 (Claude Code headless on
+  the Mac mini, Sonnet, read-only search permissions as S0, 20 minutes, fresh session, no installs or network).
+- **Outcome:** `uses_x` from `sixaids_score.py` (an added line calls X, resolved by import or member rules).
+  Also: near-copies of X (token 3-gram Jaccard ≥ 0.5), added lines, cost.
+- **Verdict** (`real/analyze_real.py`, the project's paired rule): **T3 better** if T3 − N ≥ 10 points in uses_x share,
+  more T3-only than N-only tasks with a two-sided sign test p ≤ 0.05, and leaving out any one repository keeps
+  T3-only − N-only > 0; "at a cost" if the median cost or added lines of T3 is above 1.3 × N. **No verdict** with
+  fewer than 20 pairs, fewer than 6 discordant pairs, or N above 70%. Otherwise **not shown**.
+- **Spend:** at most 110 USD list price for this amendment (study total ≤ 150), enforced per run by the harness.
+- Diffs and task texts stay on the Mac; per-run numbers only (`sixaids_run.py --strip`) are committed.
