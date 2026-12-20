@@ -197,3 +197,17 @@ judged.
 - D's two readers both run on the Mac: codex as planned, and Claude through Claude Code headless (Sonnet, a fresh
   isolated session per candidate, no tools) in place of "Claude in the cloud", because the candidates' code stays on
   the Mac. The labels, rule and pass bar are unchanged.
+
+## Amendment 3 (2026-12-21, after tasks were built in 372f7e1, before A is built)
+
+Tasks: 84 (87 minus 3 dropped by the leak check), development 32 from 9 repositories, evaluation 52 from 16.
+
+A's second source as written (up to 200 merged PRs before each base, each checked by the M rules) would take about
+25 to 60 hours. It changes to:
+
+- Per repository, one pass, newest first, over merged PRs older than that repository's latest task base. Each task
+  then uses only records merged before its own base.
+- PRs already checked in the m3 and m4 scans are reused without fetching again.
+- Each repository's pass runs in a child process killed at 45 minutes. The number of PRs checked is recorded per
+  repository.
+- A's precheck and pass bar are unchanged, so a thinner note shows up as lower coverage rather than being hidden.
