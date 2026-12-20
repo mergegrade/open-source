@@ -1,6 +1,7 @@
 """Aid builders and prechecks for the six-aids study (dedup/SIXAIDS-PREREGISTRATION.md, "The six aids").
 
-  python -E -s dedup/sixaids_aids.py a-records TASKS.jsonl WORK AIDS_DIR          # A: R comments and M PRs before base
+  python -E -s dedup/sixaids_aids.py a-pass    TASKS.jsonl WORK AIDS_DIR M3_STATE M4_STATE  # A: one pass per repository
+  python -E -s dedup/sixaids_aids.py a-records TASKS.jsonl WORK AIDS_DIR          # A: records before each base
   python -E -s dedup/sixaids_aids.py a-notes   TASKS.jsonl WORK AIDS_DIR LEDGER   # A: Haiku lines, reuse.md, precheck
   python -E -s dedup/sixaids_aids.py b-index   TASKS.jsonl WORK AIDS_DIR LEDGER [--dry]  # B: helpers.md, precheck
   python -E -s dedup/sixaids_aids.py c-precheck TASKS.jsonl WORK AIDS_DIR          # C: chains and proxy
@@ -19,6 +20,7 @@ import re
 import statistics
 import subprocess
 import sys
+import time
 
 import sixaids_lib as L
 
@@ -79,38 +81,117 @@ def function_body(repo, sha, path, name, want_lines=None):
 
 # ---------------------------------------------------------------- A: reuse notes from reviews and earlier reuse
 
-def a_records(tasks_path, work, aids):
-    """Per task: X candidates from (i) review comments before base passing the Source R check and (ii) merged PRs before
-    base passing the Source M rules; only X that still exists at the task's base. Saved as AIDS/<task>/a-records.json."""
+A_PASS_SECONDS = 45 * 60
+A_PAGES = 10  # the search API lists at most 1,000 results
+
+
+def a_one(full, until, work, out_dir, m3_state, m4_state):
+    """Child: one repository's pass (SIXAIDS Amendment 3). R records with comments before `until`, then merged PRs
+    older than `until`, newest first, by the Amendment 3 M rules. Written as they are found, so a kill keeps them."""
     gh = ts.GH(print)
+    repo = ts.Repo(work, full)
+    os.makedirs(out_dir, exist_ok=True)
+    try:
+        saved = ts.UNTIL
+        ts.UNTIL = until
+        try:
+            _c, _m, conf, _ex = ts.source_r(gh, full, repo, {"r_matches": []}, print)
+        finally:
+            ts.UNTIL = saved
+        with open(os.path.join(out_dir, "r.jsonl"), "w") as fh:
+            for c in conf:
+                pr = gh.get(f"repos/{full}/pulls/{c['pr']}") or {}
+                if pr.get("merged_at"):
+                    fh.write(json.dumps({"src": "R", "pr": c["pr"], "when": pr["merged_at"], "x": c["x"],
+                                         "path": c["x_def_path"]}) + "\n")
+        repo.close()
+        known = {}
+        for st in (m3_state, m4_state):
+            f = os.path.join(st, full.replace("/", "__") + ".json")
+            if os.path.exists(f):
+                for r in json.load(open(f)).get("rows", []):
+                    known.setdefault(r["pr"], []).append(r)
+        mpath, prog = os.path.join(out_dir, "m.jsonl"), os.path.join(out_dir, "m-checked.txt")
+        open(mpath, "w").close()
+
+        def on_checked(n, rows):
+            with open(mpath, "a") as fh:
+                for r in rows:
+                    fh.write(json.dumps({"src": "M", "pr": r["pr"], "when": r["merged_at"], "x": r["x"],
+                                         "path": r["x_def_path"], "reused": r.get("reused", 0)}) + "\n")
+            with open(prog, "w") as fh:
+                fh.write(str(n))
+
+        m3.count_repo(gh, full, repo, print, merged=f"<{until}", pages=A_PAGES, max_checked=10 ** 9, with_dates=True,
+                      known=known, on_checked=on_checked)
+        open(os.path.join(out_dir, "done"), "w").close()
+    except SystemExit as e:
+        print(f"stopped: {e}", flush=True)
+        sys.exit(3)
+    finally:
+        repo.close()
+
+
+def a_pass(tasks_path, work, aids, m3_state, m4_state):
+    """Parent: one child per repository, killed at 45 minutes; one repository at a time."""
+    import shutil
+    import signal
+    rows = []
     for full, mine in by_repo(load(tasks_path)).items():
+        out_dir = os.path.join(aids, "a-pass", full.replace("/", "__"))
+        until = max(t["base_date"] for t in mine)
+        if not os.path.exists(os.path.join(out_dir, "status.json")):
+            if ts.free_gb(work) < ts.MIN_FREE_GB:
+                raise SystemExit(f"disk guard: {ts.free_gb(work):.1f} GB free")
+            t0 = time.time()
+            p = subprocess.Popen([sys.executable, "-E", "-s", "-u", os.path.abspath(__file__), "a-one", full, until, work,
+                                  out_dir, m3_state, m4_state], start_new_session=True)
+            try:
+                code = p.wait(timeout=A_PASS_SECONDS)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+                code = None
+            shutil.rmtree(os.path.join(work, full.replace("/", "__")), ignore_errors=True)
+            if code == 3:
+                raise SystemExit("disk guard in a pass")
+            prog = os.path.join(out_dir, "m-checked.txt")
+            st = {"repo": full, "until": until, "status": "done" if os.path.exists(os.path.join(out_dir, "done"))
+                  else ("killed_45min" if code is None else f"exit_{code}"),
+                  "prs_checked": int(open(prog).read()) if os.path.exists(prog) else 0,
+                  "minutes": round((time.time() - t0) / 60, 1)}
+            os.makedirs(out_dir, exist_ok=True)
+            json.dump(st, open(os.path.join(out_dir, "status.json"), "w"))
+            print(json.dumps(st), flush=True)
+        rows.append(json.load(open(os.path.join(out_dir, "status.json"))))
+    write_csv(os.path.join(aids, "sixaids-a-pass.csv"), rows, ["repo", "until", "status", "prs_checked", "minutes"])
+
+
+def a_records(tasks_path, work, aids):
+    """Per task: the repository's pass records merged before the task's base, other than the task's own PR, whose X
+    still exists at the task's base. Saved as AIDS/<task>/a-records.json."""
+    for full, mine in by_repo(load(tasks_path)).items():
+        out_dir = os.path.join(aids, "a-pass", full.replace("/", "__"))
+        recs_all = []
+        for name in ("r.jsonl", "m.jsonl"):
+            f = os.path.join(out_dir, name)
+            if os.path.exists(f):
+                recs_all += [json.loads(l) for l in open(f) if l.strip()]
         repo = ts.Repo(work, full)
         try:
             for t in mine:
                 out = os.path.join(tdir(aids, t), "a-records.json")
-                if os.path.exists(out):
-                    continue
-                recs = []
-                saved = ts.UNTIL
-                ts.UNTIL = t["base_date"]
-                try:
-                    _c, _m, conf, _ex = ts.source_r(gh, full, repo, {"r_matches": []}, print)
-                finally:
-                    ts.UNTIL = saved
-                for c in conf:
-                    pr = gh.get(f"repos/{full}/pulls/{c['pr']}") or {}
-                    if pr.get("merged_at") and pr["merged_at"] < t["base_date"] and c["pr"] != t["pr"]:
-                        recs.append({"src": "R", "pr": c["pr"], "when": pr["merged_at"], "x": c["x"], "path": c["x_def_path"]})
-                _s, rows = m3.count_repo(gh, full, repo, print, merged=f"<{t['base_date']}", pages=A_PRS_LISTED_PAGES,
-                                         max_checked=10 ** 9, with_dates=True)
-                recs += [{"src": "M", "pr": r["pr"], "when": r["merged_at"], "x": r["x"], "path": r["x_def_path"]}
-                         for r in rows if r["pr"] != t["pr"] and r["merged_at"] < t["base_date"]]
-                if not repo.fetch(t["base"]):
-                    raise RuntimeError(f"fetch {full} {t['base']}")
+                recs = [r for r in recs_all if r["when"] < t["base_date"] and r["pr"] != t["pr"]]
                 keep = []
-                for r in recs:
-                    if any(p == r["path"] for p, _ in repo.definitions(t["base"], r["x"], set())):
-                        keep.append(r)
+                if recs:
+                    if not repo.fetch(t["base"]):
+                        raise RuntimeError(f"fetch {full} {t['base']}")
+                    defs = {}
+                    for r in recs:
+                        if r["x"] not in defs:
+                            defs[r["x"]] = {p for p, _ in repo.definitions(t["base"], r["x"], set())}
+                        if r["path"] in defs[r["x"]]:
+                            keep.append(r)
                 json.dump(keep, open(out, "w"))
                 print(f"{t['task']}: A records {len(recs)}, at base {len(keep)}", flush=True)
         finally:
@@ -415,7 +496,11 @@ def f_precheck(tasks_path, work, aids):
 
 def main():
     cmd, args = sys.argv[1], sys.argv[2:]
-    if cmd == "a-records":
+    if cmd == "a-one":
+        a_one(*args[:6])
+    elif cmd == "a-pass":
+        a_pass(*args[:5])
+    elif cmd == "a-records":
         a_records(*args[:3])
     elif cmd == "a-notes":
         a_notes(*args[:4])

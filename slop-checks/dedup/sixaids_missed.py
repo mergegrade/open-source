@@ -225,36 +225,69 @@ def scan_repo(full, work, out_rows, log):
         shutil.rmtree(d, ignore_errors=True)
 
 
+class _Sink(list):
+    """Candidates written as they are found, so a killed repository keeps what it found."""
+
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+        open(path, "w").close()
+
+    def append(self, row):
+        super().append(row)
+        with open(self.path, "a") as fh:
+            fh.write(json.dumps(row) + "\n")
+
+
+def scan_one(full, work, part):
+    try:
+        s = scan_repo(full, work, _Sink(part), print)
+    except SystemExit as e:
+        print(f"stopped: {e}", flush=True)
+        sys.exit(3)
+    with open(part + ".status", "w") as fh:
+        json.dump(s, fh)
+
+
 def scan(run_state, work, out_dir):
+    """One child process per repository, killed at 30 minutes (its candidates so far are kept, status timed_out)."""
     os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(work, exist_ok=True)
     repos = [r["repo"] for r in json.load(open(os.path.join(run_state, "repos.json"))) if r["m"]]
     state_path = os.path.join(out_dir, "d-repos.jsonl")
     done = {json.loads(l)["repo"] for l in open(state_path)} if os.path.exists(state_path) else set()
-
-    def alarm(*_):
-        raise Timeout()
-
-    signal.signal(signal.SIGALRM, alarm)
+    keys = ["repo", "commit", "parent", "date", "fix_path", "fix_start", "fix_lines", "fix_function", "copy_path",
+            "copy_start", "copy_lines", "copy_function", "jaccard"]
     for full in repos:
         if full in done:
             continue
         if L.ts.free_gb(work) < L.ts.MIN_FREE_GB:
             print(f"stop: disk guard {L.ts.free_gb(work):.1f} GB", flush=True)
             break
-        rows, t0 = [], time.time()
-        signal.alarm(REPO_SECONDS)
+        part, t0 = os.path.join(out_dir, "part.jsonl"), time.time()
+        for f in (part, part + ".status"):
+            if os.path.exists(f):
+                os.remove(f)
+        p = subprocess.Popen([sys.executable, "-E", "-s", "-u", os.path.abspath(__file__), "scan-one", full, work, part],
+                             start_new_session=True)
         try:
-            s = scan_repo(full, work, rows, print)
-        except Timeout:
-            s = {"repo": full, "status": "timed_out", "candidates": len(rows)}
-            shutil.rmtree(os.path.join(work, "d-" + full.replace("/", "__")), ignore_errors=True)
-        finally:
-            signal.alarm(0)
+            code = p.wait(timeout=REPO_SECONDS)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+            code = None
+        shutil.rmtree(os.path.join(work, "d-" + full.replace("/", "__")), ignore_errors=True)
+        if code == 3:
+            print("stop: disk guard in a repository", flush=True)
+            break
+        rows = [json.loads(l) for l in open(part)] if os.path.exists(part) else []
+        if code == 0 and os.path.exists(part + ".status"):
+            s = json.load(open(part + ".status"))
+        else:
+            s = {"repo": full, "status": "timed_out" if code is None else f"exit_{code}", "candidates": len(rows)}
         s["minutes"] = round((time.time() - t0) / 60, 1)
         cands = os.path.join(out_dir, "d-candidates.csv")
         new = not os.path.exists(cands)
-        keys = ["repo", "commit", "parent", "date", "fix_path", "fix_start", "fix_lines", "fix_function", "copy_path",
-                "copy_start", "copy_lines", "copy_function", "jaccard"]
         with open(cands, "a", newline="") as fh:
             w = csv.DictWriter(fh, keys)
             if new:
@@ -318,7 +351,9 @@ def sample(out_dir, work):
 
 
 def main():
-    if sys.argv[1] == "scan":
+    if sys.argv[1] == "scan-one":
+        scan_one(*sys.argv[2:5])
+    elif sys.argv[1] == "scan":
         scan(*sys.argv[2:5])
     elif sys.argv[1] == "sample":
         sample(*sys.argv[2:4])

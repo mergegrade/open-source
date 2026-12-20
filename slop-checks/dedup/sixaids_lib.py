@@ -170,12 +170,19 @@ class WorkRepo:
 
     def __init__(self, wt):
         self.d = wt
+        self._show, self._defs = {}, {}
 
     def files(self):
         r = hgit(self.d, "ls-files", "-co", "--exclude-standard")
         return [p for p in r.stdout.split("\n") if p and not p.startswith(NOTES_DIR + "/")]
 
     def show(self, _sha, path):
+        if path in self._show:
+            return self._show[path]
+        self._show[path] = self._read(path)
+        return self._show[path]
+
+    def _read(self, path):
         try:
             with open(os.path.join(self.d, path), encoding="utf8", errors="replace") as fh:
                 return fh.read()
@@ -183,6 +190,12 @@ class WorkRepo:
             return None
 
     def definitions(self, _sha, name, exclude):
+        key = (name, frozenset(exclude))
+        if key not in self._defs:
+            self._defs[key] = self._definitions(name, exclude)
+        return self._defs[key]
+
+    def _definitions(self, name, exclude):
         r = hgit(self.d, "grep", "--untracked", "-l", "-w", "-F", "-e", name, "--", ".")
         out = []
         for path in r.stdout.split("\n"):
@@ -225,11 +238,13 @@ def calls_in_lines(lines):
     """(name, receiver or None) of calls on these lines, as tasksource_m2.calls_of reads them."""
     out = []
     for l in lines:
+        if len(l) > 5000:  # minified or generated
+            continue
         for mm in ts._CALL.finditer(l):
             nm = mm.group(1)
             if nm in ts._NOT_CALLS or len(nm) < 2:
                 continue
-            before = l[:mm.start()].rstrip()
+            before = l[max(0, mm.start() - 300):mm.start()].rstrip()  # a bounded tail: minified lines are huge
             recv = None
             if before.endswith("."):
                 m = re.search(rf"({ts.IDENT})\s*\??\.$", before)

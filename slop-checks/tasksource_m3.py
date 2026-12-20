@@ -215,9 +215,12 @@ def bare_rule(repo, tree, base, name, caller_path, caller_text, def_path, change
     return None
 
 
-def count_repo(gh, full, repo, log, merged=None, pages=3, max_checked=None, with_dates=False):
-    """Amendment 3 count for one repository. The defaults are the scan's; the six-aids notes (aid A) pass their own
-    merged range, two pages (200 listed PRs) and no checked cap, and ask for merge dates."""
+def count_repo(gh, full, repo, log, merged=None, pages=3, max_checked=None, with_dates=False, known=None,
+               on_checked=None):
+    """Amendment 3 count for one repository. The defaults are the scan's. The six-aids notes (aid A, SIXAIDS Amendment 3)
+    pass their own merged range, more pages and no checked cap, ask for merge dates, give `known` ({PR number: its
+    clean rows} for PRs already checked in the m3/m4 scans, reused without fetching their files again) and
+    `on_checked(checked, new_rows)`, called after each checked PR so a killed pass keeps what it found."""
     max_checked = ts.M_PRS if max_checked is None else max_checked
     checked, rows, left = 0, [], {k: 0 for k in RULES}
     any_orig = 0
@@ -234,12 +237,22 @@ def count_repo(gh, full, repo, log, merged=None, pages=3, max_checked=None, with
             pr = gh.get(f"repos/{full}/pulls/{it['number']}")
             if not pr or not pr.get("merged_at") or (merged is None and not pr["merged_at"].startswith("2026")):
                 continue
+            if known is not None and pr["number"] in known:
+                checked += 1
+                new = [{**r, "merged_at": pr["merged_at"], "base": pr["base"]["sha"], "reused": 1} for r in known[pr["number"]]]
+                rows += new
+                if on_checked:
+                    on_checked(checked, new)
+                continue
+            n_rows = len(rows)
             files = ts.pr_files(gh, full, pr["number"])
             code = [f for f in files if family(f["filename"]) and not ts.TEST.search(f["filename"])]
             added = sum(len(ts.added_lines(f.get("patch"))) for f in code)
             if not (ts.M_MIN <= added <= ts.M_MAX) or any(f.get("patch") is None and f.get("additions") for f in code):
                 continue
             checked += 1
+            if on_checked:
+                on_checked(checked, [])
             changed = {f["filename"] for f in files} | {f.get("previous_filename") for f in files if f.get("previous_filename")}
             defined, calls = m2.calls_of(code)
             base = pr["base"]["sha"]
@@ -301,6 +314,8 @@ def count_repo(gh, full, repo, log, merged=None, pages=3, max_checked=None, with
             rows.append({"repo": full, "pr": pr["number"], "x": nm, "path": fpath, "x_def_path": p, "x_body_lines": b,
                          "call_form": "bare" if recv is None else ("self" if recv in ("this", "self") else "module"),
                          **({"merged_at": pr["merged_at"], "base": base} if with_dates else {})})
+            if on_checked:
+                on_checked(checked, rows[n_rows:])
         if checked >= max_checked or len(items) < 100:
             break
     for k, r in enumerate(rows):
