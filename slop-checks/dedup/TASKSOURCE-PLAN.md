@@ -103,3 +103,20 @@ Then the full M scan: the 50 M repositories (the 11 recounted under this rule, n
 checked PRs each, 30 minutes per repository, a 10-hour overall stop with a clear partial count. The reading fixed in
 Amendment 2 applies to the capped share: at least 10% of checked PRs means propose making tasks from M (agent
 re-implementation, its own approval); below 5% means stop; in between the owner decides.
+
+## Amendment 4 (2026-12-20, after the full-scan run in 7a0bad9; owner's card "남은 26곳과 12곳 더 세기")
+
+The run under Amendment 3 stopped at 9.97 hours with 24 of the 50 M repositories tried (20 counted, 4 timed out),
+525 PRs checked, 58 clean candidates (11.0%) and 38 after the cap of 5 per repository (7.2%, 11 repositories). That
+pool is too small for SIXAIDS-PREREGISTRATION.md (30 development tasks and at least 40 evaluation tasks). The rules of
+Amendments 2 and 3 are unchanged; the counting continues as follows.
+
+- Repositories: the 26 of the 50 not yet tried, then 12 more from the same 300: ranks 4, 10, 16, ... (every sixth
+  starting at rank 4), the first 12 that are not repositories of the 22 AIDev tasks. The 4 repositories that timed out
+  are not retried.
+- Each repository runs in a child process that is killed at 30 minutes, so a blocking git command or request cannot
+  overrun; a killed repository is reported as timed out and its partial count is not used.
+- Overall stop at 12 hours, with a clear partial count. Clones are deleted after each repository; the 4 GB disk guard
+  holds.
+- Records: dedup/tasksource-m4.csv and dedup/tasksource-m4-repos.csv, locations, names and counts only. The pool for
+  SIXAIDS is m3 plus m4, capped at 5 per repository.
