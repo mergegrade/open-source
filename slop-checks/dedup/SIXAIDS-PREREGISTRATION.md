@@ -224,3 +224,5 @@ A's second source as written (up to 200 merged PRs before each base, each checke
   - with fewer than 50 listed, no true call is missing;
   - with 50 listed (the output limit), there are at least 50 true calls.
   The tool prints the total number of call sites it found.
+- Clarification (same day, before F's precheck finished): Python `from .x import *` counts as a re-export of X, as
+  JavaScript `export * from` does, when X's name does not start with `_` or the source module's `__all__` lists it.
