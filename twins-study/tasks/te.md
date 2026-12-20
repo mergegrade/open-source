@@ -1,0 +1,2 @@
+Add `installationRepoNames(credentials: AppCredentials, installationId: number, fetcher?: Fetch): Promise<string[]>` under src/github/. It returns the full names (owner/name) of every repository an installation of the MergeGrade GitHub App can access, sorted, across all pages (an installation can have thousands of repositories). It authenticates as that installation. Failures surface as the GitHub error type the rest of src/github uses.
+Add vitest tests with an injected fetch.

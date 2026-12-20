@@ -1,0 +1,68 @@
+# Twins replication on mergegrade-app: preregistration (2026-12-20)
+
+Question: does the "twins detector" (`tools/twins.mjs`, a script the agent runs before finishing that lists added
+code resembling functions the repository already has) make a coding agent reuse existing helpers more, as it did on
+verdict (C0 0.64 vs detector 1.00, 4 tasks, REPORT-2.md)? This replicates the plan in the Claude Doc
+"쌍둥이 탐지기(Twin Detector) 적용 가이드" (section "MergeGrade 실험 설계") and fixes the three weaknesses it names:
+few runs, one repository, grader rules changed after seeing results.
+
+Everything below is fixed before the first agent run. Nothing here is edited after the pilot starts; any change is a
+dated amendment at the end of this file.
+
+## Repository and tools
+
+- mergegrade-app at `b44c980` (main, 2026-12-17). TypeScript, about 20,800 source lines.
+- `tools/twins.mjs`: the doc's v2 detector, byte for byte (sha256 `7e1b2bf6…`). `tools/twins-stop-hook.sh`: the doc's hook (sha256 `fc98e215…`).
+- `grade-mg.mjs`: reuse grader, checked on hand-made ideal and copy solutions before freezing (ideal 1.0 on all five tasks, copy 0.0).
+
+## Tasks (tasks/*.md, feature specs only, no hint to reuse)
+
+| Task | Feature | Existing helpers a good change calls | Checks |
+|---|---|---|---|
+| ta | weekly report "등급 분포" section | `grade` (scoring/rubric), `inWeek`, `percent` (metrics/weekly), `pct` (weekly-markdown) | 4 |
+| tb | dashboard "Recent grades" card | `scoreChip`, `ago`, `sparkline`, `thin` (web/parts), `table`/`esc` (web/html) | 5 |
+| tc | `fileLineCount` for public repos | `GitHubRepo.getFileAtRef` (404, directory, >1 MB fallback), `countLines` (scoring/machine) | 3 |
+| td | `prScope` changed-file summary | `isScoredPath`, `languageOf`, `LANGUAGE_NAMES` (scoring/language), `countsTowardLimit` (billing/counting) | 4 |
+| te | `installationRepoNames` | `installationToken` (github/app), `GitHubHttp.paginate`, GitHubHttp's error handling | 3 |
+
+Score = share of a task's checks passed (0 to 1). Checks look only at added lines in `src/**/*.ts` outside tests.
+
+## Conditions (same commit, model, task text)
+
+- **C0**: task text + common text.
+- **T1**: task text + the doc's one line ("Before you finish, run `node tools/twins.mjs` …") + common text; `tools/twins.mjs` in the worktree.
+- **T2**: task text + common text, no line; `tools/twins.mjs` and the Stop hook (`.claude/settings.json`) in the worktree.
+
+Agent: `claude -p`, model `claude-opus-5-5` (as on verdict), headless, `acceptEdits`, the tool allowlist in `run.sh`, 30-minute limit.
+Worktrees get neutral names (`w01`, `q17`) under a folder that holds nothing else; tasks, grader and logs live outside it.
+Prompts avoid eval, benchmark and duplicate (the T1 line excepted, as on verdict).
+
+## Procedure
+
+1. **Pilot**: C0 once per task (`pilot.csv`, w01–w05). A task whose pilot scores 1.0 is dropped (not rewritten).
+   Fewer than 3 tasks left: stop, report "base already reuses on these tasks", no main run. Pilot runs are not used in the verdict.
+2. **Main**: kept tasks × {C0, T1, T2} × 2 runs, order shuffled with seed 20261220 (`make_main.py`), up to 3 runs in parallel.
+3. After each run: `npm run typecheck`, `npx vitest run`, grader, detector findings left at the end, diff, time, cost, tokens.
+4. **Blind judgement**: for each task, the k-th C0 run against the k-th T1 run and the k-th T2 run; sides X/Y shuffled
+   with seed 20261221 (`make_pairs.py`); the key is kept apart and opened after all judgements. Judge: a non-Anthropic
+   model (codex CLI, GPT), read-only in a clean checkout of `b44c980`, prompt `judge-prompt.md` (duplication only,
+   over-abstraction penalised). Each pair judged once.
+5. `analyze.py` prints the verdict.
+
+## Verdict rules (the doc's success criteria, each treated arm against C0 separately)
+
+Replicated only if all three hold:
+1. mean score (treated) − mean score (C0) ≥ 0.20;
+2. the judge favours the treated arm in more than half of its pairs (ties count against);
+3. tests and time not worse: typecheck+tests pass count (treated) ≥ C0's − 1, and median run time ≤ 1.3 × C0's.
+
+Otherwise "not replicated". **Manipulation check**: T1 ran `node tools/twins.mjs` in ≥ 80% of its runs; T2's hook fired
+in ≥ 80% of its runs. If it fails, that arm gets "no verdict". Secondary, reported only: exact sign test on per-run score
+pairs (k-th vs k-th), and detector findings left at the end per arm.
+
+## Limits fixed in advance
+
+- Spend cap: 80 USD list-price equivalent (the Mac's subscription carries it); `run.sh` stops starting runs past it.
+- At most 5 tasks × 6 runs = 30 main runs; no extra runs after seeing results.
+- What this cannot show: effect on real pull requests or other repositories, or reuse the grader's checks do not name
+  (the blind judge is the guard against the grader and the detector sharing an author's blind spots).
