@@ -189,3 +189,11 @@ judged.
   still defined at the base; B's directory one-liners are written by Haiku from that directory's function lines; in C
   the notes sentence appears only when a previous `self.md` exists, the append line always; D's message regex is
   case-insensitive, with 30 minutes per repository; the parse check uses TypeScript 5.9.3.
+
+## Amendment 2 (2026-12-21, after the task pool is known, before any task is built)
+
+- Pool: m3 plus m4 under TASKSOURCE Amendment 4, 87 capped candidates from 25 repositories (6910ba6), before the
+  scrub and leak checks.
+- D's two readers both run on the Mac: codex as planned, and Claude through Claude Code headless (Sonnet, a fresh
+  isolated session per candidate, no tools) in place of "Claude in the cloud", because the candidates' code stays on
+  the Mac. The labels, rule and pass bar are unchanged.
