@@ -48,6 +48,11 @@ def make_repo(d):
         "py/pkg/sub/__init__.py": "from .core import tidy_label\n",
         "py/pkg/sub/core.py": "def tidy_label(s):\n    t = s.strip()\n    return t\n\n\ndef twice(s):\n    return tidy_label(tidy_label(s))\n",
         "py/pkg/user.py": "from .sub import tidy_label\n\n\ndef go(v):\n    return tidy_label(v)\n",
+        "py/pkg/star/__init__.py": "from ._impl import *\n",
+        "py/pkg/star/_impl.py": "__all__ = ['_hidden_join']\n\n\ndef merge_parts(a):\n    b = list(a)\n    return b\n\n\n"
+                                "def _hidden_join(a):\n    b = ','.join(a)\n    return b\n\n\ndef _secret_bit(a):\n    return a\n",
+        "py/pkg/staruse.py": "from .star import merge_parts, _hidden_join, _secret_bit\n\nx = merge_parts([1])\n"
+                             "y = _hidden_join(['a'])\nz = _secret_bit(1)\n",
     }
     for p, t in files.items():
         os.makedirs(os.path.dirname(os.path.join(d, p)) or d, exist_ok=True)
@@ -107,6 +112,13 @@ def main():
                                                                   repo.show(None, "py/pkg/sub/core.py"), "py/pkg/sub/core.py"))
         check("resolve: re-export of another file is not X", not L.resolves(repo, tree, "padLeftText", None, "src/app/nav.ts",
                                                                            nav, "src/util/strings.ts"))
+        su = repo.show(None, "py/pkg/staruse.py")
+        check("resolve: python star re-export of a public name", L.resolves(repo, tree, "merge_parts", None,
+                                                                           "py/pkg/staruse.py", su, "py/pkg/star/_impl.py"))
+        check("resolve: python star re-export of a name in __all__", L.resolves(repo, tree, "_hidden_join", None,
+                                                                               "py/pkg/staruse.py", su, "py/pkg/star/_impl.py"))
+        check("resolve: python star does not re-export a private name", not L.resolves(repo, tree, "_secret_bit", None,
+                                                                                       "py/pkg/staruse.py", su, "py/pkg/star/_impl.py"))
         tool = os.path.join(L.DEDUP, "mg_tools.py")
         out = subprocess.run([sys.executable, "-E", "-s", tool, "callers", "slugifyTitle"], cwd=d, capture_output=True,
                              text=True).stdout.split()

@@ -235,6 +235,13 @@ def reexports(repo, tree, mod_file, name, def_path):
     fam = family(mod_file)
     if fam == "py":
         for mod, names in m3._PY_FROM.findall(text):
+            if names.strip() == "*":  # 8588656: a star import re-exports a public name, or one the source's __all__ lists
+                if def_path in tree.resolve_py(mod, mod_file):
+                    src = repo.show(None, def_path) or ""
+                    m = re.search(r"^__all__\s*[:=][^\n]*?[\[(](.*?)[\])]", src, re.M | re.S)
+                    if not name.startswith("_") or (m and re.search(rf"['\"]{re.escape(name)}['\"]", m.group(1))):
+                        return True
+                continue
             items = [i.strip().split(" as ") for i in names.strip("()").replace("\n", " ").split(",")]
             if any(len(i) == 1 and i[0].strip() == name or len(i) == 2 and i[0].strip() == name == i[1].strip()
                    for i in items) and def_path in tree.resolve_py(mod, mod_file):
