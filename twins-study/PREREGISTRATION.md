@@ -66,3 +66,18 @@ pairs (k-th vs k-th), and detector findings left at the end per arm.
 - At most 5 tasks × 6 runs = 30 main runs; no extra runs after seeing results.
 - What this cannot show: effect on real pull requests or other repositories, or reuse the grader's checks do not name
   (the blind judge is the guard against the grader and the detector sharing an author's blind spots).
+
+## Amendment 1 (2026-12-20 23:2x KST, after the main results): instruction without the tool (T3)
+
+Why: in T1 the detector never reported a finding, so the gain may come from the end-of-task duty in the sentence, not
+from the tool. Owner approved this follow-up ("진행해", 23:17 KST). Nothing above changes.
+
+- **T3**: task text + "Before you finish, check the code you added against the functions the repo already has and list
+  any that look like them. Deal with each real finding (reuse or generalise the existing function), and check again
+  until nothing real is left." + common text. No `tools/` in the worktree. Same commit, model, harness (`run.sh` arm T3).
+- Tasks ta, tb, tc, te × 2 runs = 8 runs, q35–q42 (`t3.csv`, seed 20261222), up to 3 in parallel. Spend cap stays 80 USD in total.
+- Blind pairs (`make_pairs_t3.py`, seed 20261223): k-th T3 against k-th T1 and k-th C0 of the same task (16 pairs),
+  same judge prompt and judge (codex `gpt-6-luna`, read-only, clean checkout), key kept outside the prompt folder.
+- Verdict (`analyze_t3.py`): **tool adds** if T1 − T3 ≥ 0.20 and the judge favours T1 in more than half of T1–T3 pairs;
+  else **instruction alone suffices** if T3 meets the original three criteria against C0; else **inconclusive**.
+- Known weakness: T3 runs hours after C0/T1 (same model id); a T3 run that touches `tools/twins.mjs` is reported.

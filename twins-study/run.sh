@@ -1,6 +1,6 @@
 #!/bin/bash
 # One agent run for the twins replication. bash 3.2 safe (macOS).
-# usage: run.sh <id> <task ta..te> <arm C0|T1|T2>
+# usage: run.sh <id> <task ta..te> <arm C0|T1|T2|T3>
 # env: STUDY (this folder), REPO (a mergegrade-app clone), WROOT (neutral parent for worktrees),
 #      LOGS (output folder, outside WROOT), HOOKLOG (folder for hook-fired marks), MODEL (default claude-opus-5-5)
 set -u
@@ -22,6 +22,10 @@ if [ "$ARM" = T1 ] || [ "$ARM" = T2 ]; then
 fi
 if [ "$ARM" = T1 ]; then
   LINE=$'\n'"Before you finish, run \`node tools/twins.mjs\` from the repo root: it lists code you added that looks like functions the repo already has. Deal with each real finding (reuse or generalise the existing function), and rerun it until nothing real is left."
+fi
+if [ "$ARM" = T3 ]; then
+  # Amendment 1: the same duty as T1's line, with no tool in the worktree.
+  LINE=$'\n'"Before you finish, check the code you added against the functions the repo already has and list any that look like them. Deal with each real finding (reuse or generalise the existing function), and check again until nothing real is left."
 fi
 if [ "$ARM" = T2 ]; then
   cp "$STUDY/tools/twins-stop-hook.sh" "$WT/tools/twins-stop-hook.sh"
