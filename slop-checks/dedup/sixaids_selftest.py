@@ -122,8 +122,9 @@ def main():
         tool = os.path.join(L.DEDUP, "mg_tools.py")
         out = subprocess.run([sys.executable, "-E", "-s", tool, "callers", "slugifyTitle"], cwd=d, capture_output=True,
                              text=True).stdout.split()
-        check("mg-callers lists resolved call sites only", "src/app/page.ts:4" in out and "src/app/nav.ts:2" in out and
-              not any(o.startswith("src/app/other.ts") for o in out))
+        check("mg-callers lists calls of each definition of NAME (other.ts calls its own one-line one)",
+              "src/app/page.ts:4" in out and "src/app/nav.ts:2" in out and "src/app/other.ts:2" in out)
+        check("mg-callers skips non-calls", not any(o.startswith("src/util/index.ts") for o in out))
         check("mg-callers prints the total", "sites:" in out)
         out2 = subprocess.run([sys.executable, "-E", "-s", tool, "callers", "tidy_label"], cwd=d, capture_output=True,
                               text=True).stdout.split()

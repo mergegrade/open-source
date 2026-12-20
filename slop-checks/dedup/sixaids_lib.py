@@ -31,6 +31,19 @@ SYSTEM = "You are a careful code analyst. Follow the instructions exactly and ou
 _JSON = re.compile(r"\{.*\}", re.S)
 
 
+import slopc_functions as _sf  # noqa: E402
+
+
+def extract_all(path, text):
+    """slopc_functions.extract without its 3-line minimum: a one-line function is still a definition of its name."""
+    saved = _sf.MIN_LINES
+    _sf.MIN_LINES = 1
+    try:
+        return extract(path, text)
+    finally:
+        _sf.MIN_LINES = saved
+
+
 # ---------------------------------------------------------------- model calls (Haiku for A and B only)
 
 class Ledger:
@@ -205,7 +218,7 @@ class WorkRepo:
             if text is None or len(text) > 512 * 1024:
                 continue
             try:
-                fns = extract(path, text)
+                fns = extract_all(path, text)
             except Exception:
                 continue
             out += [(path, f["end"] - f["start"]) for f in fns if f["name"] == name]
