@@ -24,3 +24,18 @@ Preregistration bc57854, pilot f23bd26 (td dropped). 24 main runs on the Mac min
 - Effect on real pull requests or other repositories; 4 tasks written by the same author as the grader (the blind judge, 8/8, is the guard).
 
 Files: runs.txt (per run), judgements.csv, pairs-key.csv, ANALYZE.txt. Stream logs, diffs and judge transcripts stay on the Mac (private mergegrade-app code).
+
+## Amendment 1 result: instruction without the tool (T3, 8 runs, 2026-12-20)
+
+**Verdict: instruction alone suffices (tool adds nothing shown).** T3 mean 0.91 = T1 0.91 (C0 0.42); judge T3 over C0 8/8;
+T1 vs T3: T1 0, T3 4, tie 4. Tests 8/8, median 98 s (1.08 × C0), median added lines 22. No T3 run touched tools/twins.mjs.
+Total spend 37.89 USD.
+
+How T3 agents checked (stream logs): they searched before writing (q37 reused scoreChip, sparkline after a first check) and
+again after tests passed (1 to 3 greps per run), and that second check changed code: q35 swapped a hand-made table for
+`table()`, q42 generalised an existing installationRepos helper with a maxPages argument, q41 generalised an existing
+letter-mix helper (as T1's q31 did). In ta both T1 and T3 reused that letter-mix helper instead of calling `grade`
+directly, which the grader counts as a miss; the ta ceiling of 0.5 to 0.75 is partly a grader limit.
+
+Weakness noted in advance: T3 ran a few hours after C0 and T1 (same model id). Files: ANALYZE-T3.txt, judgements-t3.csv,
+pairs-key-t3.csv, runs.txt (q35 to q42).
