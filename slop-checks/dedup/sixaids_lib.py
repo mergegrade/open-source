@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 DEDUP = os.path.dirname(os.path.abspath(__file__))
@@ -46,6 +47,9 @@ def extract_all(path, text):
 
 # ---------------------------------------------------------------- model calls (Haiku for A and B only)
 
+_LEDGER_LOCK = threading.Lock()
+
+
 class Ledger:
     """List-price cost record (the subscription is not billed; this is the plan's stop rule)."""
 
@@ -54,6 +58,10 @@ class Ledger:
         self.spent = sum(json.loads(l).get("cost") or 0 for l in open(path)) if os.path.exists(path) else 0.0
 
     def add(self, what, cost, secs):
+        with _LEDGER_LOCK:
+            self._add(what, cost, secs)
+
+    def _add(self, what, cost, secs):
         self.spent += cost or 0
         with open(self.path, "a") as fh:
             fh.write(json.dumps({"what": what, "cost": cost, "secs": secs, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}) + "\n")
@@ -97,17 +105,30 @@ Answer with JSON only: {{"summary": "..."}}
 {items}"""
 
 
-def describe(bodies, words, ledger, what, cwd, batch=25):
-    """{key: body} -> {key: description}; Haiku sees only the bodies."""
+def describe(bodies, words, ledger, what, cwd, batch=40, workers=8):
+    """{key: body} -> {key: description}; Haiku sees only the bodies. Batches run on `workers` threads."""
+    from concurrent.futures import ThreadPoolExecutor
     keys, out = list(bodies), {}
-    for i in range(0, len(keys), batch):
-        chunk = keys[i:i + batch]
+    limit = f"in at most {words} words (count them; fewer is fine)" if words else "in one line"
+    chunks = [keys[i:i + batch] for i in range(0, len(keys), batch)]
+
+    def run(ci):
+        chunk = chunks[ci]
         items = "\n\n".join(f"## {k}\n```\n{bodies[key][:2500]}\n```" for k, key in enumerate(chunk, 1))
-        got = haiku_json(DESCRIBE.format(limit=f"in at most {words} words" if words else "in one line", items=items), ledger, f"{what}:{i}", cwd)
+        try:
+            got = haiku_json(DESCRIBE.format(limit=limit, items=items), ledger, f"{what}:{ci}", cwd)
+        except RuntimeError:
+            return {}
+        res = {}
         for k, key in enumerate(chunk, 1):
             v = got.get(str(k))
             if isinstance(v, str) and v.strip():
-                out[key] = " ".join(v.split()[:words]) if words else v.strip()
+                res[key] = " ".join(v.split()[:words]) if words else " ".join(v.split())
+        return res
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        for res in ex.map(run, range(len(chunks))):
+            out.update(res)
     return out
 
 

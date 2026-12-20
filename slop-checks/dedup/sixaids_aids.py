@@ -471,7 +471,8 @@ def f_precheck(tasks_path, work, aids):
                                capture_output=True)
                 try:
                     tests = subprocess.run([sys.executable, "-E", "-s", tool, "tests", t["x"]], cwd=wt, capture_output=True,
-                                           text=True).stdout.split()
+                                           text=True).stdout.split("\n")
+                    tests = [l for l in tests if l.strip() and not l.startswith("(")]
                     test_rows.append({"task": t["task"], "repo": full, "split": t["split"], "x_test_files": len(tests)})
                     for k, (r, name, base) in enumerate(pairs):
                         if r != full or base != t["base"]:
