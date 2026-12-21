@@ -159,3 +159,33 @@ exactly. This measures the ceiling of a correct MergeGrade finding, not a detect
 - **Records:** diffs, prompts and answers stay on the MacBook. Per-run numbers only (`--strip`) go into git.
 - **Not part of this amendment:** a realistic detector (LINEHINT stage 1 showed retrieval finds X in few N diffs),
   other models, and repeat runs.
+
+## Amendment 4 (2026-12-21 20:04 KST): can a model-free detector point at X from the agent's own diff?
+
+Owner: "진행해" (20:04 KST) after Amendment 3 ("P better": a `path:name` finding gets X used on 22 of 41 tasks at
+0.73× cost). Amendment 3 named X from the maintainer's PR; a product has only the agent's diff. This amendment
+measures how often a detector with no model call finds X from that diff, tied to the diff lines it would replace.
+No agent runs, no model calls. Nothing has been run.
+
+- **Tasks:** the 41 Amendment 3 tasks. Input per task: condition N's stored -U0 diff (Amendment 2) and the task's
+  base commit; X and its file from `sixaids-tasks.csv` (wsecnd 372f7e1), used only for scoring.
+- **Detectors (frozen code, run as is):**
+  - **L:** `slop-checks/line_hint.py` (wsecnd, LINEHINT stage 1; BM25 over each added hunk's identifiers, calls,
+    strings and constants against existing functions described by body and call sites; top 5 per query, up to 8
+    queries).
+  - **I:** `slop-checks/parts_norm.py` arm I (PARTS; small helper bodies, ≤15 lines, inlined in added code; token
+    3-gram Jaccard, fixed threshold 0.25).
+  - **L∪I.**
+- **Hit:** X (name and defining file) is among a detector's findings for some query/hunk of N's added lines. Also
+  recorded: X at rank 1 of its query; findings per task (the reviewer's load; a finding = one function named for
+  one hunk); whether the hit's hunk overlaps the 10 tasks where Amendment 3's P was declined as "no matching code".
+- **Bar (fixed here):** a detector is **"worth wiring"** if it hits X on ≥ 21 of 41 tasks (half) with a median of
+  ≤ 10 findings per task. With Amendment 3's acceptance (51–54%), that would turn about a quarter of the missed
+  reuses into reuses. Otherwise **"not yet"**. The earlier bar on 21 A tasks (LINEHINT stage 1: 11) is the same
+  half rule.
+- **Reported, not deciding:** expected yield = hits × 0.51 (P acceptance, corrected), per detector; hits on the 31
+  tasks that are not "no matching code".
+- **Environment:** cloud, Python venv with tree-sitter 0.27.0 and grammars javascript 0.25.0, typescript 0.23.2,
+  python 0.25.0, java 0.23.5; repositories shallow-fetched at each base commit. The N diffs come from the MacBook
+  (`twins-real-dev.jsonl`, `twins-real-eval.jsonl`) and stay out of git; git gets per-task numbers only.
+- **Spend:** 0 USD.
