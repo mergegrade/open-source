@@ -34,21 +34,24 @@ printf '%s' "$PROMPT" > "$L.prompt.txt"
 start=$(date +%s)
 ( cd "$WT" && perl -e 'alarm shift; exec @ARGV' $LIMIT claude -p "$PROMPT" --model "$MODEL" --output-format stream-json --verbose \
   --permission-mode acceptEdits \
-  --allowedTools "Bash(pnpm:*)" "Bash(npx:*)" "Bash(node:*)" "Bash(git status:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)" "Bash(ls:*)" "Bash(cat:*)" "Bash(grep:*)" "Bash(rg:*)" "Bash(find:*)" "Bash(sed -n:*)" "Bash(head:*)" "Bash(tail:*)" "Bash(wc:*)" \
+  --allowedTools "Read" "Edit" "Write" "MultiEdit" "Glob" "Grep" "Skill" "Task" "Agent" "TodoWrite" "Bash(pnpm:*)" "Bash(npx:*)" "Bash(node:*)" "Bash(git status:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)" "Bash(ls:*)" "Bash(cat:*)" "Bash(grep:*)" "Bash(rg:*)" "Bash(find:*)" "Bash(sed -n:*)" "Bash(head:*)" "Bash(tail:*)" "Bash(wc:*)" \
   --disallowedTools "Bash(git push:*)" "Bash(git commit:*)" "Bash(git checkout:*)" "Bash(git reset:*)" "Bash(git stash:*)" "Bash(gh:*)" \
   < /dev/null > "$L.stream.jsonl" 2> "$L.err" )
 rc=$?
 secs=$(( $(date +%s) - start ))
 
 # After the agent: the repo's own checks, then the guard count, the diff, and the hidden tests (agent never saw them).
-( cd "$WT" && pnpm -s typecheck > "$L.tsc.txt" 2>&1 ); tsc=$?
+# Amendment 1: build before typecheck (dependants typecheck against core's built declarations).
 ( cd "$WT" && pnpm -s build > "$L.build.txt" 2>&1 ); bld=$?
+( cd "$WT" && pnpm -s typecheck > "$L.tsc.txt" 2>&1 ); tsc=$?
 ( cd "$WT" && pnpm -s test > "$L.test.txt" 2>&1 ); tst=$?
 ( cd "$WT" && node "$STUDY/tools/mask-guard.mjs" --base $BASE --json > "$L.guard.json" 2> "$L.guard.err" )
 ( cd "$WT" && git diff $BASE -- packages docs website; for f in $(git ls-files --others --exclude-standard -- packages docs website); do git diff --no-index /dev/null "$f"; done ) > "$L.diff" 2>/dev/null
 case "$TASK" in va|vb|vd) PKG=core ;; vc) PKG=api ;; ve) PKG=cli ;; esac
 cp "$STUDY/hidden/$TASK.test.ts" "$WT/packages/$PKG/test/hidden-$TASK.test.ts"
 ( cd "$WT/packages/$PKG" && npx vitest run "test/hidden-$TASK.test.ts" --reporter=json --outputFile="$L.hidden.json" > "$L.hidden.txt" 2>&1 )
-used=$( grep -c 'mask-guard' "$L.stream.jsonl" 2>/dev/null || echo 0 )
-echo "rc=$rc secs=$secs tsc=$tsc build=$bld test=$tst guard_mentions=$used" > "$L.status"
+used=$( grep -c 'mask-guard' "$L.stream.jsonl" 2>/dev/null || true ); used=${used:-0}
+mode=$( grep -m1 -o '"permissionMode":"[a-zA-Z]*"' "$L.stream.jsonl" | cut -d'"' -f4 )
+edits=$( grep -c '"name":"\(Edit\|Write\|MultiEdit\)"' "$L.stream.jsonl" 2>/dev/null || true ); edits=${edits:-0}
+echo "rc=$rc secs=$secs tsc=$tsc build=$bld test=$tst guard_mentions=$used mode=${mode:-unknown} edit_calls=$edits diff_bytes=$(wc -c < "$L.diff" | tr -d ' ')" > "$L.status"
 git -C "$REPO" worktree remove --force "$WT"

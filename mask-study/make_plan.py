@@ -25,5 +25,5 @@ else:
         rows += [(i, t, a) for i, (t, a) in zip(ids(len(cells), taken), cells)]
     name = "main.csv"
 with open(name, "w", newline="") as f:
-    w = csv.writer(f); w.writerow(["id", "task", "arm"]); w.writerows(rows)
+    w = csv.writer(f, lineterminator="\n"); w.writerow(["id", "task", "arm"]); w.writerows(rows)
 print(f"{name}: {len(rows)} runs")

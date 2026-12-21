@@ -55,3 +55,10 @@
 
 ## 실행
 맥북(`/Users/jeean/projects`)에서 Remote Control. `setup.sh` → `drive.sh pilot.csv 2` → `analyze.py pilot` → (통과 시) `make_plan.py main …` → `drive.sh main.csv 2` → `make_pairs.py` → `judge.sh` → `analyze.py main`.
+
+## 수정안 1 (2026-12-21, 파일럿 1·2차 무효 뒤, 결과를 보고 바꾼 판정 규칙 없음)
+파일럿 2차 5회가 모두 무효였다. 맥북 claude 2.1.339에서 `--permission-mode acceptEdits`가 적용되지 않아(init `permissionMode: "default"`) Write/Edit이 거부됐고, diff가 0바이트였다. 숨은 테스트는 fn 전부 실패였다(점수 규칙상 M1 0, 즉 판정에 쓸 수 없음). 1차는 pilot.csv의 CRLF 때문에 claude 호출 전에 멈췄다. 비용 5.55달러.
+- run.sh: `--allowedTools`에 Read·Edit·Write·MultiEdit·Glob·Grep·Skill·Task·Agent·TodoWrite를 명시(모든 조건에 똑같이). status에 init의 permissionMode, Edit/Write 호출 수, diff 바이트를 남긴다. `grep -c` 0개일 때 줄이 두 번 찍히던 버그 수정. typecheck 전에 build(의존 패키지가 core의 빌드된 선언으로 typecheck하므로; 클라우드 a73fdf3에서 build 뒤 typecheck 통과 확인).
+- drive.sh: plan의 `\r`를 지우고 읽는다. make_plan.py: LF로 쓴다(pilot.csv 재생성, 내용 같음).
+- analyze.py: diff가 빈 실행은 무효로 표시. 파일럿에 무효가 하나라도 있으면 판정하지 않고, 1단계에서는 평균에서 뺀다. status 파싱이 `=` 없는 토큰을 건너뛴다.
+- 과제·숨은 테스트·지시문·판정 기준은 그대로. 파일럿은 새 로그 폴더에서 같은 id로 다시 돈다. 상한은 누적 60달러(남은 54.45달러).

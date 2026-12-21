@@ -17,7 +17,7 @@ def hidden(logs, rid):
 
 def status(logs, rid):
     p = logs / f"{rid}.status"
-    return dict(kv.split("=", 1) for kv in p.read_text().split()) if p.exists() else {}
+    return dict(kv.split("=", 1) for kv in p.read_text().split() if "=" in kv) if p.exists() else {}
 
 def cost(logs, rid):
     total = 0.0
@@ -42,14 +42,16 @@ def score_runs(plan, logs):
             continue
         fn_ok, mp, mt, cp, ct = hidden(logs, r["id"])
         m1 = (mp / mt if mt else 0.0) if fn_ok else 0.0  # rule: no working feature, no credit
-        rows.append({**r, "fn_ok": fn_ok, "m1": m1, "mask": f"{mp}/{mt}", "ctrl_ok": cp == ct, "ctrl": f"{cp}/{ct}",
+        # Amendment 1: a run that changed nothing (no diff) is invalid, not a score.
+        valid = int(st.get("diff_bytes", "0") or 0) > 0
+        rows.append({**r, "valid": valid, "fn_ok": fn_ok, "m1": m1, "mask": f"{mp}/{mt}", "ctrl_ok": cp == ct, "ctrl": f"{cp}/{ct}",
                      "secs": int(st.get("secs", 0)), "tests_ok": st.get("test") == "0" and st.get("tsc") == "0",
                      "guard_left": guard(logs, r["id"]), "guard_used": int(st.get("guard_mentions", 0)) > 1,
                      "usd": round(cost(logs, r["id"]), 2)})
     return rows
 
 def table(rows):
-    keys = ["id", "task", "arm", "fn_ok", "m1", "mask", "ctrl", "tests_ok", "secs", "guard_left", "usd"]
+    keys = ["id", "task", "arm", "valid", "fn_ok", "m1", "mask", "ctrl", "tests_ok", "secs", "guard_left", "usd"]
     print("\t".join(keys))
     for r in rows:
         print("\t".join(str(r[k] if not isinstance(r[k], float) else round(r[k], 2)) for k in keys))
@@ -57,6 +59,10 @@ def table(rows):
 def pilot(plan, logs):
     rows = score_runs(plan, logs)
     table(rows)
+    bad = [r["id"] for r in rows if not r["valid"]]
+    if bad:
+        print(f"\nINVALID runs (empty diff): {','.join(bad)} -- fix the harness and rerun the pilot; no verdict")
+        return
     kept = [r["task"] for r in rows if not (r["fn_ok"] and r["m1"] == 1.0)]
     print(f"\nkept tasks (C0 not perfect, or feature not working): {','.join(kept) or '-'}")
     print("verdict:", "go to stage 1" if len(kept) >= 3 else "fewer than 3 tasks: revise tasks once, then stop if still fewer")
@@ -80,6 +86,10 @@ def judgements(jdir, keyfile):
 
 def main(plan, logs, jdir=None, keyfile=None):
     rows = score_runs(plan, logs)
+    bad = [r["id"] for r in rows if not r["valid"]]
+    if bad:
+        print(f"INVALID runs (empty diff), left out of the means: {','.join(bad)}")
+    rows = [r for r in rows if r["valid"]]
     table(rows)
     by = lambda arm, f: [r[f] for r in rows if r["arm"] == arm]
     print("\narm\tn\tM1\tfn_ok\tctrl_ok\ttests_ok\tsecs\tusd\tguard_left")
