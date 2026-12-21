@@ -103,3 +103,59 @@ a similar instruction moved nothing. Owner chose "실제 PR 과제로" on the de
   fewer than 20 pairs, fewer than 6 discordant pairs, or N above 70%. Otherwise **not shown**.
 - **Spend:** at most 110 USD list price for this amendment (study total ≤ 150), enforced per run by the harness.
 - Diffs and task texts stay on the Mac; per-run numbers only (`sixaids_run.py --strip`) are committed.
+
+## Amendment 3 (2026-12-21 13:17 KST): a pointed reviewer finding against a generic one
+
+Proposed after the Amendment 2 result and drafted on the MacBook (owner: "그렇게 하자.", 13:14 KST). Approved on the
+decision card "초안대로 시작" (13:17 KST): commit this text, a 2-task pilot on the MacBook, then the main run. Nothing
+above changes. Nothing below has been run.
+
+Why: Amendment 2 was "not shown" (uses_x N 44%, T3 51%, p=0.21). In most misses the agent never opened X's file
+(N 43 of 47, T3 35 of 41), no run wrote a near-copy of X (Jaccard ≥ 0.5), and all 5 N-only tasks were T3 runs that
+changed nothing. The open question for MergeGrade: when a reviewer names the existing function, does the agent use
+it? The earlier hint studies answered a different question. In DEDUP H and LINEHINT L/W, the hint was a ranked list
+from a retrieval tool, and that list held X in only 4 of 21 N diffs (LINEHINT stage 1). Here the finding names X
+exactly. This measures the ceiling of a correct MergeGrade finding, not a detector.
+
+- **Tasks:** the Amendment 2 tasks where condition N made a non-empty change and did not use X. That is 41 tasks
+  from the stored N runs (twins-real-dev.jsonl and twins-real-eval.jsonl, 47 misses minus 6 empty diffs), both
+  splits. No new task is built.
+- **Start state:** a worktree at the task's base commit with N's stored final diff applied
+  (`git apply --unidiff-zero`; the diffs are -U0 and none was cut at 40,000 characters). A task whose diff does not
+  apply cleanly is left out and counted. The start state is checked: uses_x must be false on it.
+- **Session:** fresh (no resume), so both conditions start from the same files and the same text. Prompt: the task
+  text, then "You already made a change for this task in this working copy (see `git diff`). A reviewer left this
+  comment on it:", then the condition's comment, then the standard footer.
+- **Conditions** (one run each per task; order per task from a seeded draw, seed 20261221):
+  - **G (generic comment):** the Amendment 1 T3 sentence, unchanged.
+  - **P (pointed comment):** "Your change re-implements logic that `<x_def_path>`:`<x>` already provides. Use that
+    function (or generalise it) instead of your own code. If it truly cannot do the job, say what it lacks and keep
+    your code." X's path and name come from the task (the maintainer's PR). Nothing else from the PR is shown.
+- **Harness:** a new `real/pointer_real.py` on the `sixaids_run.py` machinery. It uses the same permissions, model
+  (Sonnet), 20-minute limit, scorer (`sixaids_score.py`, uses_x with Amendment 4 resolution) and disk guard. The
+  harness code is committed before the first run. A pilot on 2 tasks checks the start state and both prompts. Pilot
+  runs are kept if nothing changes.
+- **Outcome:** uses_x on the final diff against the base commit. Also recorded: zero-change runs (diff equals N's),
+  declines with a stated reason (P answers that name what X lacks, counted by one reader from the answer), X's file
+  opened, near-copies, added lines and cost.
+- **Wrong swap** (reported, not deciding): from the diff, one reader judges whether the new call changes behaviour
+  the task needs (for example, it throws where the code returned null). The reader sees the diff and the task
+  without the condition label.
+- **Verdict** (same paired rule as Amendment 2, `real/analyze_pointer.py`):
+  - **P better** if P − G ≥ 10 points in uses_x share, there are more P-only than G-only tasks with a two-sided sign
+    test p ≤ 0.05, and leaving out any one repository keeps P-only − G-only > 0.
+  - **"at a cost"** if P's median cost or added lines is above 1.3 × G.
+  - **No verdict** with fewer than 20 pairs, fewer than 6 discordant pairs, or G above 70%.
+  - Otherwise **not shown**.
+- **Reading fixed in advance:**
+  - If P is better, a correct MergeGrade finding is acted on, and the next question is detection: a separate
+    preregistration for a detector that names X from N's diff without the PR, judged against this P result as its
+    ceiling.
+  - If P is not better, naming the function is not enough. Agents decline or stall even when told where X is.
+    MergeGrade's agent-facing output would then need more than a pointer, and the declines' stated reasons are the
+    lead.
+- **Spend:** at most 40 USD list price, enforced per run by the harness (expected about 20 USD for 82 runs at
+  Amendment 2's 0.20 to 0.25 USD per run). Study total stays within the owner's approvals.
+- **Records:** diffs, prompts and answers stay on the MacBook. Per-run numbers only (`--strip`) go into git.
+- **Not part of this amendment:** a realistic detector (LINEHINT stage 1 showed retrieval finds X in few N diffs),
+  other models, and repeat runs.
