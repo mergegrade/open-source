@@ -64,3 +64,30 @@ What the sentence did (read from the answers of all 16 discordant tasks; texts s
 Reading: on the synthetic mergegrade-app tasks the same sentence closed most missed reuses (0.42 → 0.91). On real PR tasks it moves reuse by about 7 points, which 84 tasks cannot separate from noise, and part of its gain is offset by runs that stop instead of writing the change.
 
 Files: `runs-real.tsv` (per-run numbers, task names shortened to repo#PR). Full jsonl with diffs, prompts and answers stays on the MacBook (`~/projects/twins-real-data/`); the stripped `.git.jsonl` copies are there too.
+
+## Amendment 3 result: naming the function — **P better**
+
+Run on the MacBook, 2026-12-21 13:2x–13:56 KST, Sonnet, 41 tasks (every Amendment 2 task where N changed code but did not use X), each started from N's diff (41/41 rebuilt exactly, none left out). 82/82 runs including the 2-task pilot, 0 errors, 0 timeouts, list price 4.83 USD (cap 40).
+
+| | G (generic "check for duplicates") | P (`path`:`name` already does this) | rule |
+|---|---|---|---|
+| uses_x | 7/41 (17%) | 22/41 (54%) | P − G = 36.6 points ≥ 10 ✓ |
+| discordant | 1 G-only | 16 P-only | sign test p = 0.0003 ✓ |
+| leave-one-repo-out, worst | | 12 | > 0 ✓ |
+| median cost ratio P/G | | 0.73 | not "at a cost" |
+| zero-change runs | 15 | 17 | |
+
+Preregistered output in `ANALYZE-POINTER.txt`, per-run numbers in `runs-pointer.tsv`.
+
+Notes and deviations:
+- **Scorer false positive:** react#38708 P was counted because a comment line names the function ("this doesn't use getWorkInProgressRoot() ..."); the agent declined it (import cycle). Corrected: P 21/41 (51%), 15:1, p = 0.0005, still P better. The cause is `sixaids_score.calls_in_lines` counting calls inside comments; Amendment 2's counts may carry the same error and have not been rechecked.
+- **Wrong-swap reading** was done by one reader who knew the condition (the preregistration asked for a blind reader). Of 29 runs that used X, none broke behaviour the task needs; 5 P runs had small behaviour differences, each stated by the agent in its answer.
+
+Why P runs did not use X (19, read from all answers):
+- 10: "my diff has no code that function would replace". X was what the maintainer's own implementation called; N's implementation had no such spot. Several asked which lines were meant.
+- 7: "X can't do this job; generalising it would break other callers or add coupling", each naming what X lacks.
+- 2: switched to a different existing helper instead.
+
+In the 16 P-only tasks the G runs mostly searched (median 2) but ended with "no other duplication"; only 3 of them opened X's file.
+
+Reading (fixed in advance): a correct, specific finding is acted on — more often and more cheaply than a generic instruction (54% vs 17%, cost 0.73×). The bottleneck is detection, not acceptance. The next question is a detector that names X from N's diff without the PR, with this P result (51–54%) as its ceiling; the 10 "no matching code" declines say a finding should be tied to the diff lines it replaces.
