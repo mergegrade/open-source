@@ -39,3 +39,28 @@ directly, which the grader counts as a miss; the ta ceiling of 0.5 to 0.75 is pa
 
 Weakness noted in advance: T3 ran a few hours after C0 and T1 (same model id). Files: ANALYZE-T3.txt, judgements-t3.csv,
 pairs-key-t3.csv, runs.txt (q35 to q42).
+
+## Amendment 2 result: T3 sentence on real-PR tasks — **not shown**
+
+Run on the MacBook, 2026-12-21 09:00–12:30 KST, Sonnet (resolves to claude-sonnet-5-5), one run per task and condition, 84 tasks from the M pool (dev 32 from 9 repos, eval 52 from 16; task file identical to wsecnd 372f7e1 sixaids-tasks.csv). 168/168 runs, 0 errors, 0 timeouts. List-price spend 34.11 USD (cap 110).
+
+Preregistered verdict, both splits together (`ANALYZE-REAL.txt`):
+
+| | N | T3 | rule |
+|---|---|---|---|
+| uses_x | 37/84 (44%) | 43/84 (51%) | T3 − N = 7.1 points, needs ≥ 10 |
+| discordant | 5 N-only | 11 T3-only | sign test p = 0.21, needs ≤ 0.05 |
+| leave-one-repo-out (T3-only − N-only), worst | | 4 | > 0 ✓ |
+| median cost ratio T3/N | | 1.19 | ≤ 1.3 ✓ |
+| median added-lines ratio | | 1.01 | |
+| near-copies of X | 0 | 0 | |
+
+84 pairs, 16 discordant and N under 70%, so this is "not shown", not "no verdict". By split (reference only): dev 16 vs 20 (6:2, p = .29), eval 21 vs 23 (5:3, p = .73). An interim look at 11:38 (48 pairs, 9:2, p = .065) did not hold once eval finished.
+
+What the sentence did (read from the answers of all 16 discordant tasks; texts stay local):
+- T3 runs search more (median 6 vs 4 searches) and open X's file more often (31 vs 17 of 84). They end with a "duplicate check" section listing similar helpers and either reusing them or saying why they don't fit. All 11 T3-only wins came from that check (e.g. next.js#103387 switched to an existing query-conversion helper; CowAgent#4345 replaced a formatter it had first written).
+- All 5 N-only tasks are T3 runs that changed nothing (0 added lines vs 7–304 under N): react#38723, excalidraw#12638, vite#24075, academic-research-skills#1140, prettier#20719. The answers show the sentence turned the job into a review ("no code I added exists here", "the fix would need to generalise a function in a file I'm not allowed to touch"). Zero-change runs overall: T3 7, N 6.
+
+Reading: on the synthetic mergegrade-app tasks the same sentence closed most missed reuses (0.42 → 0.91). On real PR tasks it moves reuse by about 7 points, which 84 tasks cannot separate from noise, and part of its gain is offset by runs that stop instead of writing the change.
+
+Files: `runs-real.tsv` (per-run numbers, task names shortened to repo#PR). Full jsonl with diffs, prompts and answers stays on the MacBook (`~/projects/twins-real-data/`); the stripped `.git.jsonl` copies are there too.
