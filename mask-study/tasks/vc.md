@@ -1,0 +1,3 @@
+In `packages/api/src/github.ts`, add `fetchGithubFile(repo, path, cfg)` that returns the text of one file in a GitHub repository, so the hub can import a rubric straight from a repo.
+
+`repo` is `owner/name`. `cfg` is `{ apiUrl?: string; fetch?: typeof fetch; token?: string; ref?: string }`, with the same `apiUrl` default as `verifyGithubToken`. Use `GET /repos/{owner}/{name}/contents/{path}` (adding `?ref=` when `ref` is given) with the raw media type `application/vnd.github.raw+json`, and send the token as a Bearer `authorization` header when given. The function returns `Promise<string>`. Add tests.
