@@ -2,7 +2,8 @@
 
 usage: python3 -I gcb_pointer.py RUNS.jsonl[.gz] REPOS_DIR OUT.csv
   RUNS: PeiyangLiu/GoodCodeBench-Runs gate1 runs (one row per model x task, with candidate_patch).
-  REPOS_DIR: <repo owner>__<repo name> clones that contain each task's start_sha (only git grep is run there).
+  REPOS_DIR: <repo owner>__<repo name> clones that contain each task's start_sha (only git grep is run there),
+    or live-targets.json: the same existence check already run (cloud, 2026-12-21, before reading patches).
 tasks.jsonl (public data/tasks.jsonl of the PeiyangLiu/GoodCodeBench dataset) must sit next to this script; it is not committed.
 OUT.csv holds per-run numbers only (no patch text). Prints uptake, the main test and the secondary numbers.
 """
@@ -91,6 +92,9 @@ def main():
         if k not in TARGETS:
             continue
         patch = get(r, "candidate_patch", "patch")
+        if k not in live and repos_dir.endswith(".json"):
+            live[k] = json.load(open(repos_dir))[k]
+            dropped[k] = sorted(set(TARGETS[k]) - set(live[k]))
         if k not in live:
             t = tasks.get(tid, {})
             repo, sha = t.get("repo") or r.get("repo"), t.get("start_sha") or r.get("start_sha")
