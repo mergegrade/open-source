@@ -91,3 +91,28 @@ Why P runs did not use X (19, read from all answers):
 In the 16 P-only tasks the G runs mostly searched (median 2) but ended with "no other duplication"; only 3 of them opened X's file.
 
 Reading (fixed in advance): a correct, specific finding is acted on — more often and more cheaply than a generic instruction (54% vs 17%, cost 0.73×). The bottleneck is detection, not acceptance. The next question is a detector that names X from N's diff without the PR, with this P result (51–54%) as its ceiling; the 10 "no matching code" declines say a finding should be tied to the diff lines it replaces.
+
+## Amendment 4 result: model-free detector on N's diff — **not yet**
+
+Run in the cloud, 2026-12-22, on condition N's stored diffs for the 41 Amendment 3 tasks (`twins-study/detect/a4_eval.py`, frozen detectors from wsecnd `slop-checks`). No model calls, 0 USD.
+
+| detector | X hit (name + file) | median findings per task | expected yield (hits × 0.51) | bar: ≥ 21 hits and ≤ 10 findings |
+|---|---|---|---|---|
+| L (line_hint, top 5 per query) | 7/41 | 14 | 3.6 | not yet |
+| I (parts arm I, Jaccard ≥ 0.25) | 3/41 | 4 | 1.5 | not yet |
+| L∪I | 8/41 | 20 | 4.1 | not yet |
+
+Per-task numbers in `twins-study/detect/a4-out.csv`; the script's verdict output in `twins-study/detect/A4-SUMMARY.txt`.
+
+Other numbers:
+- L hits ranked 1–5 within their query (one at rank 1); 7 more tasks had X's name listed from another file.
+- I: X's best Jaccard score was ≥ 0.25 on 4 tasks, median 0.06 over the 38 tasks with an eligible X.
+- Splits: dev 5/14, eval 3/27 (L∪I).
+- Of the 21 tasks where Amendment 3's P used X (comment false positive removed), L∪I found X on 7. So "detector, then point" would have produced about 7 reuses on these 41 tasks, the same as the generic G instruction (7/41).
+- The preregistered count "hits on the 31 tasks that are not 'no matching code'" was not computed: that per-task list was read on the MacBook and is not in git. With 8 hits in total it cannot change the verdict.
+
+Deviations:
+1. **Generated files left out.** next.js holds 143 vendored, minified bundles (one line up to 330,000 characters); line_hint did not finish indexing that commit in 30 minutes. Both arms now skip files whose longest line passes 1,000 characters, on every task, and the run was repeated from the start. Of the 24 tasks finished before the change, only one number moved (career-ops#9474: 30 → 31 L findings).
+2. **Three tasks score as misses with an error label.** For academic-research-skills#1166, #1212 and #1262, X sits under `scripts/`, which the frozen detectors' path filter (`checked`) skips; N's diff was in the same folder, so neither arm had a query. The first run scored them 0 the same way; the rerun labels them.
+
+Reading (fixed in advance): neither detector is worth wiring. A correct `path:name` finding is acted on half the time (Amendment 3), but today's model-free retrieval names X for only 8 of 41 missed reuses and makes about 20 findings per task to do it. Detection is the bottleneck. The next detector would need to be judged against the same 41 tasks and this 8/41 baseline, with a fresh task set for confirmation.
