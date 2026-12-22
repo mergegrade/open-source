@@ -105,7 +105,7 @@ Run in the cloud, 2026-12-22, on condition N's stored diffs for the 41 Amendment
 Per-task numbers in `twins-study/detect/a4-out.csv`; the script's verdict output in `twins-study/detect/A4-SUMMARY.txt`.
 
 Other numbers:
-- L hits ranked 1–5 within their query (one at rank 1); 7 more tasks had X's name listed from another file.
+- L hits ranked 1–5 within their query (one at rank 1). Matching on the name alone, ignoring the file, adds no task (also 7).
 - I: X's best Jaccard score was ≥ 0.25 on 4 tasks, median 0.06 over the 38 tasks with an eligible X.
 - Splits: dev 5/14, eval 3/27 (L∪I).
 - Of the 21 tasks where Amendment 3's P used X (comment false positive removed), L∪I found X on 7. So "detector, then point" would have produced about 7 reuses on these 41 tasks, the same as the generic G instruction (7/41).
