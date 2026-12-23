@@ -50,3 +50,8 @@ finding was used, name-only hits, cost, time, reads outside the folder.
 - The 41 tasks have been used before by other methods, though not to write this prompt. A pass needs new tasks before anything ships.
 - X is one function; other good reuse findings count only in the number of findings. Whether findings are correct is not judged here.
 - The changes are public pull requests, so the model may have seen the merged version.
+
+## Correction before any result (2026-12-23)
+
+The first call failed because the Mac's command-line login had expired, and `fresh.py` recorded it as a task where nothing was found. A checker that never
+reached the model (failed twice at zero cost) is now a harness error: not recorded, run again. No model call had been made. Nothing else changed.
