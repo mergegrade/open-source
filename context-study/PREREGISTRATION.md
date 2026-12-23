@@ -82,3 +82,11 @@ four conditions of a task run next to each other in a seeded order.
 
 Real pull requests, other models or repositories, sessions longer than 300k tokens or after compaction, fatigue from long coding
 (the earlier conversation only reads), or the effect of ordinary lint and type checks.
+
+## Changes to the skip counter before step 0 passed (2026-12-23, no agent run yet)
+
+The first version (456aa29) failed check 1 on the 12-20 logs: C0 4 of 8 "checked" (limit 3). Reading the logs showed counting errors, not checks:
+code written through the shell was not seen as an edit (8 of 16 runs), runs with no edit seen counted as checked, script bodies were read as search
+commands, and files edited through the shell were not known as the run's own. All four are corrected and the rule (T3 ≥ 7, C0 ≤ 3) is unchanged.
+The definition was corrected on the same 16 logs it is checked on, so passing shows the counter reads logs as a person does, not an
+independent validation. For that reason every pilot run's count is also read by hand before the gates are applied.
