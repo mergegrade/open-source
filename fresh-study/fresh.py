@@ -171,7 +171,7 @@ def checker(prompt: str, wt: str, prefix: str) -> dict:
 
 def parse(answer: str) -> list[dict] | None:
     """The findings in the last JSON block of the answer, or None when there is no readable one."""
-    for block in reversed(re.findall(r"```(?:json)?\s*\n(.*?)```", answer, re.S) or [answer]):
+    for block in reversed(re.findall(r"^[ \t]*```\w*[ \t]*\n(.*?)^[ \t]*```[ \t]*$", answer, re.S | re.M) or [answer]):
         try:
             data = json.loads(block)
         except ValueError:
