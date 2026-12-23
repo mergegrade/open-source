@@ -70,7 +70,7 @@ The last two are not re-implementations in the added code, so a better prompt is
 - Findings past the fifth are not recorded in the output. In astronomer-cosmos#2467 a longer list would have scored a hit by name for the wrong function.
 - One checker for the whole change saw only part of two large changes (Aperant#1443, questdb#6751). Split saw all of both and still missed them.
 
-### What the rules allow next
+### Closed
 
-The prompt may be revised twice, but development stops at 22 USD and another split round costs about 15. Going on needs a higher limit from the
-owner; without it the study stops here.
+The prompt could be revised twice, but development stops at 22 USD and another split round costs about 15. The owner chose to stop here (2026-12-23)
+rather than raise the limit. Evaluation and step 2 were not run.
