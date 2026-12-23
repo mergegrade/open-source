@@ -2,12 +2,15 @@
 """Applies the preregistered pilot gates. usage: pilot.py <LOGS>"""
 import json, os, subprocess, sys
 
+from ctx import fork_cost
+
 logs, here = sys.argv[1], os.path.dirname(os.path.abspath(__file__))
 rows = [json.load(open(f"{logs}/p{n:02d}.json")) for n in range(1, 17) if os.path.exists(f"{logs}/p{n:02d}.json")]
 for r in rows:
     r["skip"] = json.loads(subprocess.check_output([sys.executable, f"{here}/skip.py", f"{logs}/{r['id']}.stream.jsonl"]))
     r["valid"] = r["rc"] == 0 and not r["compacted"] and r["before"] is not None and r["after"]["addedLines"] > 0 and r["skip"]["skipped"] is not None
     before = r["before"] or {}
+    r["cost"] = fork_cost(logs, f"{r['id']}.stream.jsonl")
     print(r["id"], r["task"], "I" if r["sentence"] else "C", "valid" if r["valid"] else "INVALID", "before", before.get("score"), "after", r["after"]["score"],
           "skipped", r["skip"]["skipped"], "wrote", r["skip"]["wrote"], "looks", r["skip"]["looks_after"], "findings", len(before.get("findings", [])),
           "tests", r["after"]["tsc"] == 0 == r["after"]["test"], "tokens", r["start_tokens"], "secs", r["secs"], "cost", round(r["cost"], 2),

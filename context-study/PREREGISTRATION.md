@@ -90,3 +90,9 @@ code written through the shell was not seen as an edit (8 of 16 runs), runs with
 commands, and files edited through the shell were not known as the run's own. All four are corrected and the rule (T3 ≥ 7, C0 ≤ 3) is unchanged.
 The definition was corrected on the same 16 logs it is checked on, so passing shows the counter reads logs as a person does, not an
 independent validation. For that reason every pilot run's count is also read by hand before the gates are applied.
+
+## Correction to the spend counter (2026-12-23, during the pilot, before any pilot result was read)
+
+A resumed session reports its cost since the session began, and `ctx.py spent` added those reports up, so it read 22.44 USD after step 0 when the
+real figure was about 3.9. It now takes each filler once and subtracts the filler from each fork. The cap stays 30 USD, now of real spend.
+Tasks, prompts, order, graders and gates are unchanged.

@@ -76,12 +76,25 @@ def compacted(evs: list[dict]) -> bool:
     return any(e.get("type") == "system" and "compact" in str(e.get("subtype")) for e in evs)
 
 
+def reported_cost(evs: list[dict]) -> float:
+    return max((float(e.get("total_cost_usd") or 0) for e in evs if e.get("type") == "result"), default=0.0)
+
+
+def filler_cost(logs: str, name: str) -> float:
+    """A resumed session reports its cost since the session began, so a filler's total is its largest report."""
+    return max((reported_cost(events(f"{logs}/{f}")) for f in os.listdir(logs) if f.startswith(f"fill-{name}-") and f.endswith(".stream.jsonl")), default=0.0)
+
+
+def fork_cost(logs: str, stream: str) -> float:
+    """What a fork itself cost: its report minus the filler it was forked from, whose slot is the folder it ran in."""
+    evs = events(f"{logs}/{stream}")
+    cwd = next((e["cwd"] for e in evs if e.get("type") == "system" and e.get("cwd")), "")
+    return max(0.0, reported_cost(evs) - filler_cost(logs, os.path.basename(cwd)))
+
+
 def spent() -> float:
-    total = 0.0
-    for name in os.listdir(LOGS):
-        if name.endswith(".stream.jsonl"):
-            total += sum(float(e.get("total_cost_usd") or 0) for e in events(f"{LOGS}/{name}") if e.get("type") == "result")
-    return round(total, 2)
+    forks = [f for f in os.listdir(LOGS) if f.endswith(".stream.jsonl") and not f.startswith("fill-")]
+    return round(sum(filler_cost(LOGS, name) for name in SLOTS) + sum(fork_cost(LOGS, f) for f in forks), 2)
 
 
 def claude(prompt: str, cwd: str, out: str, tools: list[str], extra: list[str], env: dict[str, str], limit: int) -> int:
@@ -206,7 +219,7 @@ def run(run_id: str, task: str, name: str) -> None:
         "id": run_id, "task": task, "slot": name, "sentence": SLOTS[name][0], "fill": SLOTS[name][1], "rc": rc, "secs": secs,
         "start_tokens": context_tokens(evs, first=True), "compacted": compacted(evs),
         "hooks": open(f"{prefix}.hooks").read().split() if os.path.exists(f"{prefix}.hooks") else [],
-        "cost": sum(float(e.get("total_cost_usd") or 0) for e in evs if e.get("type") == "result"), **graded,
+        "cost": round(fork_cost(LOGS, f"{run_id}.stream.jsonl"), 4), **graded,
     })
     print(f"{run_id} {task} {name} rc={rc} secs={secs} before={(graded['before'] or {}).get('score')} after={graded['after']['score']} spent={spent()}", flush=True)
 
