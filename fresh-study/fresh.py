@@ -226,7 +226,7 @@ def check(t: dict, wt: str, variant: str, prefix: str, template: str) -> dict:
         if first["ok"]:
             return {**first, "cut": cut}
         again = checker(prompt, wt, f"{prefix}.{i}b")
-        if not again["ok"] and first["cost"] + again["cost"] == 0:  # the model was never reached (login, network): not a miss
+        if not again["ok"] and again["cost"] == 0 and again["rc"] != 124:  # login, usage limit or network, not a timeout: not a miss
             raise OSError(f"the checker never reached the model, see {prefix}.{i}b.stream.jsonl")
         return {**again, "cost": first["cost"] + again["cost"], "cut": cut, "repeated": True}
 

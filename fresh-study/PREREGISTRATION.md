@@ -53,5 +53,6 @@ finding was used, name-only hits, cost, time, reads outside the folder.
 
 ## Correction before any result (2026-12-23)
 
-The first call failed because the Mac's command-line login had expired, and `fresh.py` recorded it as a task where nothing was found. A checker that never
-reached the model (failed twice at zero cost) is now a harness error: not recorded, run again. No model call had been made. Nothing else changed.
+The first call failed because the Mac's command-line login had expired, and `fresh.py` recorded it as a task where nothing was found. When
+the repeated call also fails without reaching the model (zero cost, not a timeout: login, usage limit, network), it is now a harness error: not recorded,
+run again. No model call had been made. `sonnet` resolves to `claude-sonnet-5-6` here; the 12-21 runs on the 41 tasks used `claude-sonnet-5-5`.
