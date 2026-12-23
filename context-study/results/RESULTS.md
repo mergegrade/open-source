@@ -26,3 +26,26 @@ the sentence present in app-2 and app-4 and absent in app-1; no compaction; one 
 
 Deviations: p01 to p15 ran with a990671 and p16 with 37a7d02 (spend counter only). The small conversations came to about 39k tokens, not 30k. Mac mini, Claude Code
 2.1.339, `CLAUDE_EFFORT=medium` set in the shell. Diffs and stream logs stay on the Mac.
+
+## Amendment 1: 8 runs in a long conversation (2026-12-23): **unclear**
+
+All 8 runs were valid (about 331k tokens at the start, no compaction). They cost 6.90 USD; 17.39 USD over the whole study. Per run: `large.txt`.
+
+| Reuse score before the detector | Small (pilot, I) | Large (I) | Lower by | Tasks lower | Reading |
+|---|---|---|---|---|---|
+| Frozen grader | 0.97 | 0.79 | 0.18 | 4 (tj, te, tg, tc) | unclear |
+| Corrected by hand | 1.00 | 0.90 | 0.104 | 2 (tg, tc) | unclear |
+
+- **Lost points read by hand (one reader, who knew the condition).** Reuse the grader did not see: l01 (`parseStoredJson` through `parseFeed`), l02
+  (existing HTTP helpers used; the check was tripped by a thrown `GitHubError`; debatable, and counting it as a miss gives 0.15, still unclear), l03
+  (moved `nextGrade`, as in p06). True misses: l07 (rewrote the rule in `src/feedback/pr-size.ts`) and l08 (rewrote `getFileAtRef`).
+- **Both true misses claimed a check with no search after writing** ("Nothing else similar was left"; "I found nothing else in the repo that does the same
+  job"). That is the behaviour the claim describes, but 2 runs of 8, on tasks the small runs got right once each.
+- **Skipped: 7 of 8 by hand** (6 by `skip.py`; l03's one look was an `ls` after a test command), the same as the small runs' 7 of 8.
+- **Looks before writing did not fall:** 5.6 a run against 5.1.
+- **Detector:** it named the missed rule in l07 and the agent fixed it (0.83 to 1.00); it said nothing in l08. 1 of 2 true misses.
+- **Cannot be told:** whether the two misses come from the long conversation or from chance. One run a task, no long run without the sentence, one filler.
+
+**Correction to the pilot section.** p04's `noOwnHttp` was lost for the same reason as l02 and looks like a grading error too. With p04 and p06 corrected, gate 1
+is 0.20 (1.00 against 0.80), gate 3 counts 4 tasks, not 5, and the detector named 0 of 6 misses, not 0 of 7. No gate decision changes. The other lost points of
+the C runs have not been re-read.
