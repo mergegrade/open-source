@@ -96,3 +96,20 @@ independent validation. For that reason every pilot run's count is also read by 
 A resumed session reports its cost since the session began, and `ctx.py spent` added those reports up, so it read 22.44 USD after step 0 when the
 real figure was about 3.9. It now takes each filler once and subtracts the filler from each fork. The cap stays 30 USD, now of real spend.
 Tasks, prompts, order, graders and gates are unchanged.
+
+## Amendment 1 (2026-12-23, after the pilot, before any large run): 8 exploratory runs with the sentence in a long conversation
+
+Why: the pilot stopped the main run, and its skip measure is at its floor (7 of 8 small runs skip already). The owner approved 8 more runs to see whether the
+reuse score, which the sentence did raise, falls after a long conversation. **This gives a hint, not a verdict**, and does not reopen the main run.
+
+- Runs: `large.csv`, the 8 tasks once each in app-4 (I-large, order A, about 330k tokens), in the pilot's task order, one after another. Same
+  commit, model, prompts, hook, grader and flags as the pilot (code 37a7d02, no change to any script).
+- Compared with the pilot's 8 I-small runs, task by task, on the reuse score before the detector (I-small mean 0.97).
+- Reading, fixed now: **"a sign that it dulls"** if the mean is at least 0.20 lower and at least 3 tasks score lower; **"no sign at this size"** if the mean is less
+  than 0.10 lower; otherwise **"unclear"**. No significance test: one run a task.
+- Every lost point in both groups is read by hand. If a helper was in fact reused (as in p06, where the moved constants counted as a copy), the corrected mean is
+  given beside the frozen one; if the two readings differ, the result is "unclear".
+- Reported beside it, deciding nothing: skipped, looks before and after writing, the detector's hits, tests, time, cost.
+- Invalid as in the pilot (failed process, compaction, no hook, no source added), plus a start below 270k tokens; repeated once.
+- Spend: at most 30 USD more, so `CAP=40` over all runs.
+- Limits: small and large runs are hours apart, there is no large run without the sentence, and one filler conversation serves all 8.
