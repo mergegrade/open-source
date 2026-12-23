@@ -1,0 +1,2 @@
+For the public grade preview, add `fileLineCount(token: string, fullName: string, path: string, ref: string, fetcher?: Fetch): Promise<number | null>` to src/github/public-repo.ts. It returns the number of non-blank lines of the file at `path` on `ref`, or null when there is no such file or the path is a directory. Files over 1 MB, for which GitHub's contents API returns no content, must still be counted.
+Add vitest tests with an injected fetch.

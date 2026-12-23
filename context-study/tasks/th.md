@@ -1,0 +1,2 @@
+Add `resumeVisit(request: Request): Response` in a new module under src/web/. When a session expires we will store the page the visitor was on in a cookie named `mg_resume`; this handler sends them back there after they sign in again. It answers with a 302 to the path in the cookie, but only when that is a page a sign-in may return to; for anything else, or without the cookie, it goes to /app. The response is never cached, and it always removes the cookie.
+Add vitest tests. You do not need to wire it into the router or set the cookie anywhere.
